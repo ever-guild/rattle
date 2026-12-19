@@ -367,11 +367,24 @@ fn last_of(sum: &[u8]) -> String {
     last.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The identifier of a step's output (`C93`): for a 32-byte sum or an `.iantt` archive, its 32-byte
+/// digest in hex; for a host's longer `FileBelow::Sum`, a SHA-256 digest of the whole byte slice so
+/// two longer sums sharing their trailing 32 bytes never collide.
+fn sum_id(bytes: &[u8]) -> String {
+    if bytes.len() == 32 {
+        return last_of(bytes);
+    }
+    if let Ok((_, _, _, sum)) = places(std::io::Cursor::new(bytes), bytes.len(), true) {
+        return last_of(&sum);
+    }
+    format!("sha256:{}", antt_text::hash::Sha256::digest(bytes).to_hex())
+}
+
 /// What the step that wrote `file` read and checked. It moves when they do, so it is an input of the link alone. `file`: what [`written`] gave, or the [`FileBelow::Sum`] of a step whose output is
 /// no such file. `root` must be unique. The record of a step that refused something links with nothing.
 pub fn record(root: &str, file: &[u8], met: &Met) -> Vec<u8> {
     let read = BTreeSet::from_iter(met.files.iter().map(|it| &it.1));
-    let (wrote, checked, lines) = (last_of(file), met.checked.get(), met.lines.get());
+    let (wrote, checked, lines) = (sum_id(file), met.checked.get(), met.lines.get());
     let mut it = serde_json::json!({"root": root, "wrote": wrote, "read": read, "checked": checked, "lines": lines});
     if let Some(texts) = met.texts.get() {
         it["texts"] = serde_json::json!(texts);
@@ -383,7 +396,7 @@ pub(crate) fn sums<'b>(
     below: impl Iterator<Item = &'b Below>,
 ) -> Result<Vec<(PathBuf, String)>, String> {
     let sum = |it: &Below| match it.bytes(FileBelow::Sum) {
-        Ok(sum) if sum.len() >= 32 => Ok((it.dir.clone(), last_of(&sum))),
+        Ok(sum) if sum.len() >= 32 => Ok((it.dir.clone(), sum_id(&sum))),
         _ => Err(format!(
             "{} states no sum of 32 bytes or more, by which a step's record could name it: run that step again, or have its archive give one",
             it.dir.display()
@@ -392,8 +405,11 @@ pub(crate) fn sums<'b>(
     below.map(sum).collect()
 }
 
-/// Whether the file `at` ends in that sum.
+/// Whether the file `at` still has that sum.
 pub(crate) fn still_has(at: &Path, sum: &str) -> bool {
+    if sum.starts_with("sha256:") {
+        return at.is_file() && std::fs::read(at).is_ok_and(|bytes| sum_id(&bytes) == sum);
+    }
     let last = |file: std::fs::File| {
         let (mut it, length) = ([0; 32], file.metadata()?.len());
         (file.read_exact_at(&mut it, length.saturating_sub(32))).map(|()| it)
