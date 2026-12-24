@@ -112,7 +112,13 @@ The checked steps use the return values of `counter`, `forward` and `bounce`, an
 
 Each entry in `verification-summary.json` records the input, expected outcome, observed result and test source for that revision
 
-The report keeps the compiler revision separate from the driver revision and records the model key, executable digest and [checked Bazel actions](src/graph.ts)
+Read `revision` for the compiler and `driver.revision` for the CLI identified by `doctor`
+
+A checkout can use a different compiler revision
+
+T20 requires both revisions to match the release commit
+
+The report also records the model key, executable digest and [checked Bazel actions](src/graph.ts)
 
 Use `measurements` for stage durations and the driver RSS high-water mark at each stage, `models[].resources` for Bazel wall time and peak RSS and `threads` for the AnTT thread count per proof action
 
