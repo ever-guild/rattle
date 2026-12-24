@@ -75,6 +75,10 @@ Replace the example hash with `account.code.hash`
 
 A rule can restrict the effective clock with inclusive `from` and `through` seconds, the network and the SHA-256 of the Acton configuration in `configSha256`
 
+For a rule, copy `emulator.cases[].configSha256` from the report
+
+Acton can serialize the same root differently, so the digest of the [original file](#reproduce-the-starting-state) in `metadata.configInputSha256` can differ
+
 For an assumption inferred from examples use `"evidence": "observed"` and give the reason in `reason`
 
 Inspect `versionSelection` for the layout, applicable rules, assumptions and exclusions
@@ -142,7 +146,7 @@ Keep the existing `account` and `messages` fields so the driver can check the su
 
 The case clock must reach the account's `lastPaid` time
 
-Use the full masterchain shard for a configuration anchor or a basechain shard that contains the account address
+Use the full masterchain shard for a configuration anchor or a basechain shard at depth 0 to 60 that contains the account address
 
 `origin.block` and `origin.lastTransaction` are descriptive labels, the driver checks the predecessor against the saved shard account
 

@@ -255,16 +255,21 @@ export async function snapshot(
             report.ruleEvidence = rule
             if (rule.connection === 'direct-adapter') report.checkedProperties.push('rule.' + rule.definition)
         }
-        if (bundle.cases.length !== cases.length) damaged('case count')
+        if (!Array.isArray(bundle.cases) || bundle.cases.length !== cases.length) damaged('case count')
         const pins = json(join(base, 'fixtures/baseline.json'))
         // Check every case before reporting the first model mismatch
         all = cases.map((c, i) => {
+            const bad = c.spec.id + ' emulator metadata'
+            if (!bundle.cases[i]) damaged(bad)
             const { metadata, configBoc, configSha256, steps } = bundle.cases[i]
             const clock = c.spec.clock ?? spec.emulator.clock
             const initial = shardMetadata(c, initialShard(c, clock), clock)
-            const bad = c.spec.id + ' emulator metadata'
             if (
+                !Array.isArray(steps) ||
+                steps.some((step) => typeof step?.lt !== 'string') ||
+                typeof configSha256 !== 'string' ||
                 !/^[a-f0-9]{64}$/.test(configSha256) ||
+                typeof metadata?.version !== 'string' ||
                 metadata.actonSha256 !== pins.actonSha256 ||
                 !metadata.version.startsWith('acton ' + spec.emulator.acton + ' ')
             )

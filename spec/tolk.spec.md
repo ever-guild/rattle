@@ -262,9 +262,15 @@ Without `history`, the [Acton harness](../tools/tolk/src/snapshot-acton.ts) buil
 
 For a [saved account and block configuration](../tools/tolk/README.md#reproduce-the-starting-state), require `history.version = 1` and the original `shardAccount` and `config` cells
 
+Check that the case clock is at least the account's `lastPaid` time
+
+Accept the full masterchain shard as a configuration reference or a basechain shard at depth 0 to 60 that contains the account address
+
 Match the address, balance, code and data against the account in the first cell before invoking the model, preserve the storage statistics and previous transaction identifiers, then check the installed configuration root
 
-The report records the block reference supplied by the caller, the Unix clock, the previous transaction hash and LT, each execution LT and the configuration digest
+Record the block reference supplied by the caller, the Unix clock, the previous transaction hash and LT, each execution LT and both configuration digests
+
+Use `metadata.configInputSha256` for the supplied file and `configSha256` for the BoC read back from Acton when selecting rules
 
 The manifest binds the case to those files without establishing inclusion in a block
 

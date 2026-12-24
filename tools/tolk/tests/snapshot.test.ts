@@ -940,7 +940,9 @@ test('Historical snapshots use the original account, configuration and transacti
     assert.equal(capture.metadata.source, 'synthetic')
     assert(capture.metadata.supplied.includes('usedCells'))
     const baseConfig = Cell.fromBase64(capture.configBoc)
-    const config = saveCell(cwd, 'block.boc', baseConfig)
+    const indexed = baseConfig.toBoc({ idx: true })
+    writeFileSync(join(cwd, 'block.boc'), indexed)
+    const config = { file: 'block.boc', sha256: sha(indexed), hash: baseConfig.hash().toString('hex') }
     const params = Dictionary.loadDirect(Dictionary.Keys.Int(32), Dictionary.Values.Cell(), baseConfig)
     const gas = params.get(21)!.beginParse()
     const prefix = gas.loadBits(72),
@@ -979,7 +981,13 @@ test('Historical snapshots use the original account, configuration and transacti
         return {
             ...input.cases[0],
             id: 'counter' + n,
-            history: { version: 1, shardAccount, config: n === 1 ? config : expensive, block }
+            history: {
+                version: 1,
+                shardAccount,
+                config: n === 1 ? config : expensive,
+                // The second case uses the deepest shard that contains the counter
+                block: n === 1 ? block : { ...block, workchain: 0, shard: '0202020202020208' }
+            }
         }
     })
     save(file, { ...input, cases })
@@ -998,7 +1006,12 @@ test('Historical snapshots use the original account, configuration and transacti
     for (const [i, c] of cases.entries()) {
         const { metadata } = report.emulator.cases[i]
         assert.equal(metadata.initialShard, c.history.shardAccount.hash)
-        assert.deepEqual(metadata.block, block)
+        assert.deepEqual(metadata.block, c.history.block)
+        assert.equal(metadata.configInputSha256, c.history.config.sha256)
+        if (i === 0) {
+            assert.equal(report.emulator.cases[i].configSha256, capture.configSha256)
+            assert.notEqual(metadata.configInputSha256, capture.configSha256)
+        }
         assert.equal(metadata.lastLt, String(i + 1))
         assert.equal(metadata.lastHash, (101 + i).toString(16).padStart(64, '0'))
         assert.equal(metadata.lastPaid, String(input.emulator.clock - 1000 * (i + 1)))
@@ -1110,6 +1123,18 @@ test('Replay checks the saved configuration and accepts legacy synthetic runs', 
             ['replay', report.bundle, '--case', 'counter', '--bundle-sha256', sha(readFileSync(path))],
             exit
         )
+    }
+    for (const row of [
+        null,
+        { ...original, steps: [null] },
+        { ...original, metadata: null },
+        { ...original, metadata: { ...original.metadata, version: undefined } },
+        { ...original, metadata: { ...original.metadata, version: 1 } }
+    ]) {
+        data.cases[0] = row
+        const { error } = replay(5)
+        assert.equal(error.code, 'SNAPSHOT_INTEGRITY')
+        assert.equal(error.message, 'counter emulator metadata')
     }
     const malformed = Buffer.of(42)
     data.cases[0] = { ...original, configBoc: malformed.toString('base64'), configSha256: sha(malformed) }
