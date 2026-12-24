@@ -1,5 +1,7 @@
 import type { Cell } from '@ton/core'
 
+export const snapshotSchema = 1
+
 export type Boc = { file: string; sha256: string; hash: string }
 export type SnapshotCase = {
     id: string
@@ -18,7 +20,7 @@ export type SnapshotCase = {
 export type Emulator = { acton: string; clock: number; seed: string }
 export type Snapshot = {
     profile: 'ton-snapshot-v1'
-    schema: 1
+    schema: typeof snapshotSchema
     emulator: Emulator
     model: string
     rule?: string
