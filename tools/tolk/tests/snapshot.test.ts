@@ -1214,7 +1214,10 @@ test('Compute can commit the same data before a successful send or an action rol
     const path = join(success.cwd, 'reference.json')
     save(path, json(join(success.cwd, first.bundle)).cases[0].steps)
     const saved = { file: 'reference.json', sha256: sha(readFileSync(path)) }
-    save(success.file, { ...success.input, cases: [{ ...success.input.cases[0], saved }] })
+    const reference = { ...success.input, cases: [{ ...success.input.cases[0], saved }] }
+    save(success.file, { ...reference, profile: 'ton-snapshot-v1' })
+    assert.equal(success.run(2).error.code, 'SNAPSHOT_FIELD')
+    save(success.file, reference)
     const repeated = success.run(0).coverage.counter.observations[0]
     assert.equal(repeated.savedTransaction, sent.transaction)
     assert.equal(repeated.post, sent.post)

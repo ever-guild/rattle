@@ -143,7 +143,7 @@ export function manifest(data: string) {
         for (const { interval, source } of version.rules)
             if ((interval.from ?? 0) > (interval.through ?? 4294967295))
                 throw new ToolError(2, 'RULE_INTERVAL', source)
-    if (v.profile === 'ton-snapshot-v1' && v.reconcileFees !== undefined)
+    if (v.profile !== 'ton-snapshot-phases-v1' && v.reconcileFees !== undefined)
         throw new ToolError(2, 'SNAPSHOT_PROFILE', 'reconcileFees requires ton-snapshot-phases-v1')
     const paths = new Set<string>()
     for (const { path, when, sources } of v.requiredFields ?? []) {
@@ -172,8 +172,8 @@ export function manifest(data: string) {
     for (const c of v.cases) {
         const a = address(c.account.address)
         if (
-            v.profile === 'ton-snapshot-v1' &&
             c.saved &&
+            v.profile !== 'ton-snapshot-phases-v1' &&
             !v.requiredFields?.some((f) => f.sources.includes('saved'))
         )
             throw new ToolError(2, 'SNAPSHOT_FIELD', 'No field requests saved evidence for ' + c.id)
