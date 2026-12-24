@@ -111,6 +111,15 @@ function fixture(t: test.TestContext) {
     return { cwd, input, cli, run }
 }
 
+test('Reject a delivery before the last storage payment even without a configuration', (t) => {
+    const { input, run } = fixture(t)
+    input.emulator.clock = clock - 1
+    const report = run(5)
+    assert.equal(report.error.code, 'SNAPSHOT_ACCOUNT')
+    assert.match(report.error.message, /lastPaid exceeds clock/)
+    assert.equal(report.schedules, undefined)
+})
+
 test('Two saved counters follow the original request and delayed reply in both orders', (t) => {
     const { cwd, input, run, cli } = fixture(t)
     const pinned = json('tests/fixtures/delivery/one.json')

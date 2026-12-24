@@ -88,8 +88,9 @@ export function checkReferences(c: LoadedCase) {
 }
 
 export function checkClock(c: LoadedCase, clock: number) {
-    if (!c.history) return
-    const paid = loadShardAccount(c.history.shardAccount.beginParse()).account!.storageStats.lastPaid
+    const shard = c.delivery?.before ?? c.history?.shardAccount
+    if (!shard) return
+    const paid = loadShardAccount(shard.beginParse()).account!.storageStats.lastPaid
     if (paid > clock)
         throw new ToolError(5, 'SNAPSHOT_ACCOUNT', c.spec.id + ' lastPaid exceeds clock', {
             expected: clock,

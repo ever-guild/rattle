@@ -9,7 +9,7 @@ import { parseUnique } from './json.ts'
 import { base, digest, json, save, sha } from './proof.ts'
 import { runActon } from './snapshot-acton.ts'
 import { outgoingCells } from './snapshot-forward.ts'
-import { shardMetadata } from './snapshot-history.ts'
+import { checkClock, shardMetadata } from './snapshot-history.ts'
 import { local } from './snapshot-input.ts'
 import { validateSteps } from './snapshot-trace.ts'
 import { ToolError } from './types.ts'
@@ -74,6 +74,7 @@ function schedule(input: DeliveryInput, order: string[], saved?: Capture[]) {
             before = shards[i],
             prior = state()
         const c = single(account, before, envelope, clock, config)
+        checkClock(c, clock)
         const capture = saved ? saved[steps.length] : runActon(c, emulator)
         if (!capture) damaged('Missing capture ' + id)
         const actual = cell(capture.configBoc)
