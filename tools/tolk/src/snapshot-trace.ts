@@ -81,6 +81,15 @@ function outgoing(tx: Transaction, encoded: string | null, pool: Address) {
 }
 
 export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulator): BoundaryStep[] {
+    return validateTransactions(c, steps, emulator, (tx, step, pool) => outgoing(tx, step.actions, pool))
+}
+
+export function validateTransactions<T>(
+    c: LoadedCase,
+    steps: RawStep[],
+    emulator: Emulator,
+    read: (tx: Transaction, step: RawStep, pool: Address) => T
+) {
     const clock = c.spec.clock ?? emulator.clock
     const pool = Address.parse(c.spec.account.address)
     let previous = initialShard(c, clock)
@@ -149,7 +158,7 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 post: data(post),
                 lt: step.lt,
                 hash: cell.hash().toString('hex'),
-                ...outgoing(tx, step.actions, pool)
+                ...read(tx, step, pool)
             }
         } catch (e) {
             const err = e instanceof ToolError ? e : new ToolError(5, 'SNAPSHOT_EVIDENCE', String(e))

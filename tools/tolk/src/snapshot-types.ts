@@ -55,6 +55,7 @@ export type RawStep = {
     shard_account_before: string
     shard_account: string
     actions: string | null
+    vmLog?: string
 }
 export type BoundarySend = {
     destination: string

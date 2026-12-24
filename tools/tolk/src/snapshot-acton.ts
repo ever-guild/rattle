@@ -29,11 +29,16 @@ export function initialShard(c: LoadedCase, clock: number) {
         .endCell()
 }
 
-export function runActon(c: LoadedCase, emulator: Emulator) {
+export function actonBinary() {
     const binary = spawnSync('which', ['acton'], { encoding: 'utf8' }).stdout?.trim()
     const pins = json(join(base, 'fixtures/baseline.json'))
     if (!binary || digest(binary) !== pins.actonSha256)
         throw new ToolError(5, 'ACTON_VERSION', 'Expected the pinned Acton executable')
+    return binary
+}
+
+export function runActon(c: LoadedCase, emulator: Emulator, traceSteps = false) {
+    const binary = actonBinary()
     const cwd = mkdtempSync(join(tmpdir(), 'snapshot-'))
     function acton(...args: string[]) {
         const r = spawnSync(binary!, args, { cwd, encoding: 'utf8', timeout: 120000 })
@@ -93,7 +98,15 @@ get fun \`test snapshot\`() {
     ${calls.join('\n    ')}
 }`
         )
-        acton('test', '--save-test-trace', 'traces', '--no-studio-reporting', '--fuzz-seed', '42')
+        acton(
+            'test',
+            ...(traceSteps ? ['--backtrace', 'full'] : []),
+            '--save-test-trace',
+            'traces',
+            '--no-studio-reporting',
+            '--fuzz-seed',
+            '42'
+        )
         const files = readdirSync(join(cwd, 'traces')).filter((f) => f.endsWith('_trace.json'))
         const fail = () => {
             throw new ToolError(5, 'TRACE_INCOMPLETE', c.spec.id)
@@ -105,14 +118,23 @@ get fun \`test snapshot\`() {
         const steps: RawStep[] = trace.traces.map((t: any) => {
             if (t.transactions.length !== 1 || t.failed_messages?.length || t.skipped_traces_count) fail()
             const { lt, raw_transaction, shard_account_before, shard_account, actions } = t.transactions[0]
-            return { lt, raw_transaction, shard_account_before, shard_account, actions }
+            const log = traceSteps ? t.transactions[0].vm_log_diff : undefined
+            if (traceSteps && typeof log !== 'string') fail()
+            return {
+                lt,
+                raw_transaction,
+                shard_account_before,
+                shard_account,
+                actions,
+                ...(traceSteps ? { vmLog: log } : {})
+            }
         })
         return {
             steps,
             configSha256: digest(join(cwd, 'config.boc')),
             metadata: {
                 version,
-                actonSha256: pins.actonSha256,
+                actonSha256: digest(binary),
                 initialShard: shard.hash().toString('hex'),
                 lastPaid: String(clock),
                 lastLt: '0',

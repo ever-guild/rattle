@@ -41,7 +41,7 @@ const message = object({
     bounce: { type: 'boolean' },
     body: boc
 })
-const item = object(
+export const snapshotCaseSchema = object(
     {
         id: { type: 'string', pattern: '^[A-Za-z0-9_-]+$' },
         clock,
@@ -86,7 +86,7 @@ const valid = new Ajv2020().compile<Snapshot>(
             versions: snapshotVersionsSchema,
             requiredFields: { type: 'array', minItems: 1, maxItems: 256, items: field },
             assumptions: { type: 'array', items: text },
-            cases: { type: 'array', minItems: 1, maxItems: 64, items: item }
+            cases: { type: 'array', minItems: 1, maxItems: 64, items: snapshotCaseSchema }
         },
         ['rule', 'ruleCheck', 'properties', 'model', 'decoder', 'versions', 'requiredFields']
     )
@@ -132,6 +132,18 @@ export function manifest(data: string) {
             throw new ToolError(2, 'SNAPSHOT_FIELD', path)
         paths.add(path)
     }
+    const ids = validateCases(v)
+    if (v.ruleCheck && !v.rule) throw new ToolError(2, 'RULE_MISSING', 'ruleCheck requires rule')
+    const names = new Set<string>()
+    for (const p of v.properties ?? []) {
+        if (names.has(p.id) || p.scope.cases?.some((id) => !ids.has(id)))
+            throw new ToolError(2, 'SNAPSHOT_PROPERTY', p.id)
+        names.add(p.id)
+    }
+    return v
+}
+
+export function validateCases(v: Pick<Snapshot, 'cases' | 'emulator' | 'requiredFields'>) {
     const ids = new Set<string>()
     function address(value: string) {
         try {
@@ -156,14 +168,7 @@ export function manifest(data: string) {
             if (BigInt(m.value) >= 1n << 120n) throw new ToolError(2, 'SNAPSHOT_RANGE', 'value')
         }
     }
-    if (v.ruleCheck && !v.rule) throw new ToolError(2, 'RULE_MISSING', 'ruleCheck requires rule')
-    const names = new Set<string>()
-    for (const p of v.properties ?? []) {
-        if (names.has(p.id) || p.scope.cases?.some((id) => !ids.has(id)))
-            throw new ToolError(2, 'SNAPSHOT_PROPERTY', p.id)
-        names.add(p.id)
-    }
-    return v
+    return ids
 }
 
 export function loadCase(root: string, spec: SnapshotCase, missing: 2 | 5 = 2) {

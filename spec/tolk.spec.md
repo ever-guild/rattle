@@ -230,6 +230,26 @@ Use English for diagnostics and field names, identify skipped stages on every co
 
 ## Project format and generation
 
+### Instruction traces
+
+Use [snapshot trace](../tools/tolk/README.md#follow-a-tvm-branch) with `ton-trace-v1` to observe instructions in execution order independently of the development model
+
+Check the account and transaction chain before comparing a [declared path](../tools/tolk/README.md#compare-a-declared-path)
+
+For each selected guard compare the code root, cell hash, bit offset and decision in order
+
+Retain the first discrepancy even if the exit code agrees
+
+Distinguish a guard after an early return from a decision missing from a partial trace
+
+Keep executions and distinct outcomes by version, excluding partial transactions
+
+Use [the source map](../tools/tolk/README.md#find-an-instruction-in-the-source) only for the corresponding compiler inputs and code
+
+Record all matches and keep the two incoming producers when a supported pair of inline continuations rejoins
+
+Mapping an instruction to source establishes no translation theorem
+
 ### Saved active accounts
 
 Use [`ton-snapshot-v1`](../tools/tolk/src/snapshot-types.ts) to compare one transaction per request when the deployed address, balance, code and data are available but the deployment history is missing

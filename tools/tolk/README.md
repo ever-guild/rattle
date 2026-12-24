@@ -248,6 +248,94 @@ Keep these files private and replay only trusted projects because the decoder an
 
 Replay needs neither Acton nor a compiler
 
+## Follow a TVM branch
+
+The [Branch example](tests/fixtures/tvm-mapping/contracts/Branch.tolk) rejects both a small amount and a low limit with exit 409
+
+On input `1, 7` both checks would reject and only the amount check runs
+
+Use the saved account and message format above, set `profile` to `ton-trace-v1` and give a `limit` from 1 to 10000 complete steps per transaction
+
+The [trace manifest](src/snapshot-vm.ts) takes `schema`, `profile`, `emulator`, `cases` and `limit`
+
+It accepts optional `sources` and `paths` and runs without a model executable
+
+```bash
+rattle-tolk snapshot trace --manifest trace.json --json > trace-report.json
+jq '.coverage.branch.observations[0].trace.steps[] | select(.opcode == "THROWIFNOT 409")' trace-report.json
+```
+
+[Acton](src/snapshot-acton.ts) supplies the ordered execution log with `--backtrace full`
+
+Read `executionIndex` for order, including jumps to a lower offset
+
+Read `codeVersion` for the code root and `codeCellHash`, `bitOffset` and `instructionLength` for the instruction
+
+Implicit transfers have zero width
+
+Stack slots start at zero at the bottom
+
+The [step reader](src/tvm-steps.ts) follows supported direct reads from `c4` through references to integer loads and checks the value against the original storage
+
+Other origins stay unknown
+
+The final complete record remains available when the log stops early or reaches the limit
+
+Incomplete transactions contribute no branch counts
+
+### Compare a declared path
+
+Use the code root as `codeVersion` and identify each guard by its code cell and bit offset
+
+In this example replace both placeholders with the hashes from the same build
+
+```json
+{
+  "paths": [{
+    "case": "branch",
+    "message": 1,
+    "codeVersion": "<code root>",
+    "exit": 409,
+    "guards": [
+      { "id": "amount", "codeCellHash": "<code cell>", "bitOffset": 104, "branch": "taken" },
+      { "id": "limit", "codeCellHash": "<code cell>", "bitOffset": 144, "branch": "unreached" }
+    ]
+  }]
+}
+```
+
+For a conditional throw, `taken` means the instruction threw and `not-taken` means it continued
+
+Use one entry for each selected guard, in the order expected by the model
+
+The [comparison](src/tvm-guards.ts) reports the first different decision and its operands even when the final state and exit agree
+
+A mismatch gives exit `4`, a missing prefix or suffix gives exit `5` when there is no earlier mismatch
+
+`branchCoverage` separates executions, distinct outcomes and incomplete transactions by code version
+
+### Find an instruction in the source
+
+Set `sources` to an object mapping a code root hash to the relative path of its Tolk entry point
+
+The [mapper](src/tvm-mapping.ts) requires the fresh build to reproduce the supplied code cell
+
+Keep the private build artifact named under `programs` with its SHA-256
+
+It contains the source files, compiler settings, Fift output, source map, BoC and disassembly
+
+Use `sourceToInstructions` for every matching instruction on a line and `source` on a mapped instruction for the reverse lookup
+
+For a pair of inline continuations selected by IFELSE, the join block records the supported producers from both arms
+
+Without a source map only the bytecode locations remain available
+
+An edited file invalidates its saved mapping
+
+The map identifies locations and leaves translation `not-verified`
+
+The original `snapshot run` command keeps step logging off
+
 ## Install the release
 
 On Linux x86-64 with AVX2, install Git, curl, jq, GNU tar and [GitHub CLI](https://cli.github.com/), then sign in with `gh auth login`
