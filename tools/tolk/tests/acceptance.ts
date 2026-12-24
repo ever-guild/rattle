@@ -7,7 +7,15 @@ import { failureControls } from './compat/failures.ts'
 import { authorFiles, imported, scopeControls, graphControls } from './compat/coverage.ts'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync, chmodSync } from 'node:fs'
+import {
+    cpSync,
+    existsSync,
+    mkdtempSync,
+    readFileSync,
+    realpathSync,
+    writeFileSync,
+    chmodSync
+} from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { base, digest, save, json, readLock } from '../src/proof.ts'
@@ -103,13 +111,12 @@ try {
     ])
     assert.deepEqual(a.coverage.single, b.coverage.single)
     assert.equal(replay(pair, 'relay-bounce').traceCheck, 'matched')
+    const { driverInfo } = run(pair, ['doctor'])
+    assert.equal(driverInfo.path, realpathSync(tool))
+    assert.match(driverInfo.revision, /^[a-f0-9]{40}$/)
     report.revision = b.revision
-    report.driver = {
-        revision:
-            process.env.GITHUB_SHA ??
-            spawnSync('git', ['rev-parse', 'HEAD'], { cwd: base, encoding: 'utf8' }).stdout.trim(),
-        digest: b.driver
-    }
+    report.driver = { revision: driverInfo.revision, digest: b.driver }
+    if (installed !== base) assert.equal(report.driver.revision, b.revision)
     report.versions = b.versions
     report.measurements = { single: a.measurements, pair: b.measurements }
     report.threads = b.model.graph.threads
@@ -357,6 +364,10 @@ try {
         ]
     })
     if (installed !== base && process.env.RATTLE_ARCHIVE && process.env.TOLK_ARCHIVE) {
+        const checkout =
+            process.env.GITHUB_SHA ??
+            spawnSync('git', ['rev-parse', 'HEAD'], { cwd: base, encoding: 'utf8' }).stdout.trim()
+        assert.equal(checkout, b.revision)
         assert.equal(readFileSync(join(installed, 'REVISION'), 'utf8').trim(), b.revision)
         report.archives = {
             compiler: digest(process.env.RATTLE_ARCHIVE),
@@ -367,7 +378,6 @@ try {
             encoding: 'utf8'
         })
         assert.equal(legacy.status, 0, legacy.stderr)
-        assert.equal(report.driver.revision, b.revision)
         record('T20', {
             legacy: legacy.stdout.trim().split('\n').at(-1),
             templates: ['single', 'pair', 'evaa'],

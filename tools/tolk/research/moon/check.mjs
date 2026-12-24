@@ -1,20 +1,35 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import { readFileSync, writeFileSync, existsSync, realpathSync } from 'node:fs'
 import { resolve, join } from 'node:path'
 import { createHash } from 'node:crypto'
 
-const cli = process.env.RATTLE_TOLK_CLI ?? resolve(import.meta.dirname, '../../src/cli.ts')
 const cwd = resolve(process.argv[2] ?? '.')
 if (!existsSync(join(cwd, 'snapshot.json'))) {
     console.error('BLOCKED: run prepare.mjs with the original captures')
     process.exit(5)
 }
+const { RATTLE_TOLK_HOME, RATTLE_TOLK_CLI, RATTLE_SOURCE } = process.env
+let installed
+if (RATTLE_TOLK_HOME) {
+    const { installedSnapshotDriver } = await import('../../tests/compat/snapshot-driver.ts')
+    try {
+        installed = installedSnapshotDriver(RATTLE_TOLK_HOME, RATTLE_SOURCE)
+        if (RATTLE_TOLK_CLI && realpathSync(RATTLE_TOLK_CLI) !== realpathSync(installed.cli))
+            throw new Error('RATTLE_TOLK_CLI selects a different driver')
+    } catch (e) {
+        console.error('BLOCKED: ' + e.message)
+        process.exit(5)
+    }
+}
+const cli = installed?.cli ?? RATTLE_TOLK_CLI ?? resolve(import.meta.dirname, '../../src/cli.ts')
 function call(args, exit, offline = false) {
     const env = offline ? { ...process.env, PATH: '', RATTLE_SOURCE: '/absent' } : process.env
     const r = spawnSync(process.execPath, [cli, ...args, '--json'], { cwd, env, encoding: 'utf8' })
+    if (r.error) throw r.error
     assert.equal(r.status, exit, r.stderr + r.stdout)
     const result = JSON.parse(r.stdout)
+    if (exit === 0 || exit === 4) installed?.checkModel(result.model)
     assert.notEqual(result.status, 'pass')
     assert.equal(result.tolkEquivalence, 'not-proved')
     return result
@@ -78,7 +93,10 @@ function verify(result) {
 const checkedProperties = []
 if (process.argv.includes('--prove-rule')) {
     const rule = JSON.parse(
-        execFileSync('bash', [join(import.meta.dirname, 'check-rule.sh')], { encoding: 'utf8' })
+        execFileSync('bash', [join(import.meta.dirname, 'check-rule.sh')], {
+            encoding: 'utf8',
+            env: installed ? { ...process.env, RATTLE_SOURCE: installed.source } : process.env
+        })
     )
     assert.equal(
         rule.source,
@@ -164,6 +182,7 @@ change(
 console.log(
     JSON.stringify(
         {
+            installation: installed?.identity,
             checkedProperties,
             matched: first.runId,
             restored: restored.runId,

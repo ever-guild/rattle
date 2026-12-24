@@ -26,6 +26,33 @@ The local suite writes `verification-summary.json`, with status `experimental` a
 
 The [release job](../../.github/scripts/tolk-package.sh) checks the selected compiler archive, installs the packaged CLI and requires the complete report before publication
 
+## Snapshot acceptance
+
+The [Counter checks](tests/snapshot.test.ts) start in fresh directories with the selected compiler and no checked model
+
+The first run adds seven, the control adds eight and replay returns the same difference at `/counter/n` after the source has been restored
+
+A separate run checks the rule against its specification
+
+To check an installed pair from `tools/tolk`, install the [test dependencies](package-lock.json) and select the release directory
+
+```bash
+release=$(realpath -e "${RATTLE_PREFIX:-$HOME/.local}/share/rattle/${tag:-current}")
+RATTLE_TOLK_HOME="$release/tool" npm run test:snapshot
+```
+
+The [release job](../../.github/scripts/tolk-package.sh) runs both tests against the unpacked candidate before collecting the T01–T20 report
+
+On Linux with user namespaces enabled, run the development comparison and replay without a network interface
+
+```bash
+RATTLE_TOLK_HOME="$release/tool" RATTLE_TOLK_RULE_TEST=1 \
+    unshare --user --map-root-user --net -- node --test \
+    --test-name-pattern='^Snapshot acceptance replays' tests/snapshot.test.ts
+```
+
+These checks use synthetic accounts and leave the [four captured pools](research/moon/README.md#run-offline) to a separate run
+
 ## EVAA positions
 
 The [reference check](research/evaa/reference/check.sh) compiles the original FunC sources and the ports of Master, User and Blank
@@ -85,7 +112,13 @@ The checked steps use the return values of `counter`, `forward` and `bounce`, an
 
 Each entry in `verification-summary.json` records the input, expected outcome, observed result and test source for that revision
 
-The report keeps the compiler revision separate from the driver revision and records the model key, executable digest and [checked Bazel actions](src/graph.ts)
+Read `revision` for the compiler and `driver.revision` for the CLI identified by `doctor`
+
+A checkout can use a different compiler revision
+
+T20 requires both revisions to match the release commit
+
+The report also records the model key, executable digest and [checked Bazel actions](src/graph.ts)
 
 Use `measurements` for stage durations and the driver RSS high-water mark at each stage, `models[].resources` for Bazel wall time and peak RSS and `threads` for the AnTT thread count per proof action
 

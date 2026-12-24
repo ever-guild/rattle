@@ -37,6 +37,7 @@ import { phaseResult } from '../src/snapshot-phases.ts'
 import { validateSteps } from '../src/snapshot-trace.ts'
 import type { RawStep, RequiredField } from '../src/snapshot-types.ts'
 import { ToolError } from '../src/types.ts'
+import { installedSnapshotDriver } from './compat/snapshot-driver.ts'
 
 const failure = (exit: number) => (e: unknown) => e instanceof ToolError && e.exit === exit
 type Edit = (source: string) => string
@@ -196,8 +197,7 @@ test('Only snapshot run accepts --manifest with --dev', () => {
 
 // CI runs the driver tests before installing Rattle
 // The compiler stub copies a shell oracle into the same cache as a development build
-function project(t: test.TestContext, sends: boolean | 'seeded' = false, extraMode?: number, edit?: Edit) {
-    const { cwd, input } = counter(t, sends, extraMode, edit)
+function stubCompiler(cwd: string) {
     const tool = join(cwd, 'tool'),
         build = join(cwd, 'source/rattle/build')
     mkdirSync(build, { recursive: true })
@@ -220,10 +220,14 @@ chmod +x "$2"
 `,
         { mode: 0o700 }
     )
+    return tool
+}
+
+function snapshotFiles(t: test.TestContext, sends: boolean | 'seeded', extraMode?: number, edit?: Edit) {
+    const { cwd, input } = counter(t, sends, extraMode, edit)
     const main = join(cwd, 'main.rt'),
         decoder = join(cwd, input.decoder),
         file = join(cwd, 'snapshot.json')
-    writeFileSync(main, '#!/bin/sh\necho "$(($1 + $2))"\n')
     writeFileSync(
         decoder,
         `
@@ -246,6 +250,13 @@ export const send = ({body,destination,mode,bounce}) => ({
 `
     )
     save(file, input)
+    return { cwd, input, main, decoder, file }
+}
+
+function project(t: test.TestContext, sends: boolean | 'seeded' = false, extraMode?: number, edit?: Edit) {
+    const { cwd, input, file, main, decoder } = snapshotFiles(t, sends, extraMode, edit)
+    const tool = stubCompiler(cwd)
+    writeFileSync(main, '#!/bin/sh\necho "$(($1 + $2))"\n')
     function cli(args: string[], exit: number) {
         const offline = args[0] === 'replay'
         const r = spawnSync(process.execPath, [join(tool, 'src/cli.ts'), ...args, '--json'], {
@@ -827,25 +838,104 @@ test('Use a separate model and decoder for 16-bit and 32-bit counters, including
     )
 })
 
+test('Snapshot checks use the installed CLI and the compiler named by its lock', (t) => {
+    const dir = mkdtempSync(join(tmpdir(), 'installed snapshot '))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const home = stubCompiler(dir)
+    const source = join(dir, 'source')
+    const binary = join(source, 'rattle/build/rattle')
+    const lock = 'examples/pair/verification/toolchain.lock.json'
+    const revision = 'a'.repeat(40)
+    const compiler = sha(readFileSync(binary))
+    mkdirSync(join(home, 'examples/pair/verification'), { recursive: true })
+    save(join(home, lock), { ...json(lock), revision, compiler })
+
+    const selected = installedSnapshotDriver(home, source)
+    assert.equal(selected.cli, join(home, 'src/cli.ts'))
+    assert.equal(selected.identity.driver, sha(readFileSync(selected.cli)))
+    selected.checkModel({ revision, compiler })
+    assert.throws(() => selected.checkModel({ revision: 'b'.repeat(40), compiler }), /revision/)
+    assert.throws(() => selected.checkModel({ revision, compiler: '0'.repeat(64) }), /digest/)
+    assert.throws(() => installedSnapshotDriver(home, dir), /RATTLE_SOURCE/)
+
+    const manifest = join(dir, 'snapshot.json')
+    save(manifest, {})
+    function blocked(message: RegExp, cli = selected.cli) {
+        const r = spawnSync(process.execPath, ['research/moon/check.mjs', dir], {
+            encoding: 'utf8',
+            env: { ...process.env, RATTLE_TOLK_HOME: home, RATTLE_SOURCE: source, RATTLE_TOLK_CLI: cli }
+        })
+        assert.equal(r.status, 5, r.stderr + r.stdout)
+        assert.match(r.stderr, message)
+        assert.deepEqual(json(manifest), {})
+        assert(!existsSync(join(dir, '.rattle-tolk')))
+    }
+    blocked(/RATTLE_TOLK_CLI/, resolve('src/cli.ts'))
+    writeFileSync(selected.cli, 'console.log(JSON.stringify({commands: ["doctor"]}))')
+    blocked(/has no snapshot run command/)
+    writeFileSync(binary, 'different compiler')
+    blocked(/Unexpected compiler digest/)
+    writeFileSync(join(home, 'REVISION'), 'b'.repeat(40))
+    assert.throws(() => installedSnapshotDriver(home), /REVISION/)
+})
+
 // Acceptance runs after the pinned compiler is installed
-if (process.env.RATTLE_TOLK_RULE_TEST === '1')
-    test('Checked snapshot rule follows the direct call and its exact specification', (t) => {
-        const { cwd, input, file, main } = project(t, true)
-        const root = resolve('tests/fixtures/rule')
-        cpSync(root, cwd, { recursive: true })
-        const ruleCheck = { definition: 'add', spec: 'Spec.antt', proof: 'Proof.antt' }
-        save(file, { ...input, rule: 'lib.rt', ruleCheck, properties: [invariant] })
+if (process.env.RATTLE_TOLK_RULE_TEST === '1') {
+    const home = process.env.RATTLE_TOLK_HOME
+    const installed = home ? installedSnapshotDriver(home, process.env.RATTLE_SOURCE) : undefined
+    const cli = installed?.cli ?? resolve('src/cli.ts')
+    const root = resolve('tests/fixtures/rule')
+    const args = ['snapshot', 'run', '--dev', '--manifest', 'snapshot.json']
+
+    function acceptanceProject(t: test.TestContext) {
+        const files = snapshotFiles(t, true)
+        cpSync(root, files.cwd, { recursive: true })
         function run(args: string[], status = 0) {
             const offline = args[0] === 'replay'
-            const r = spawnSync(process.execPath, [resolve('src/cli.ts'), ...args, '--json'], {
+            const r = spawnSync(process.execPath, [cli, ...args, '--json'], {
                 encoding: 'utf8',
-                cwd,
+                cwd: files.cwd,
                 env: offline ? { ...process.env, PATH: '', RATTLE_SOURCE: '/absent' } : process.env
             })
+            if (r.error) throw r.error
             assert.equal(r.status, status, r.stderr + r.stdout)
-            return JSON.parse(r.stdout)
+            const report = JSON.parse(r.stdout)
+            if (status === 0 || status === 4) installed?.checkModel(report.model)
+            return report
         }
-        const args = ['snapshot', 'run', '--dev', '--manifest', 'snapshot.json']
+        return { ...files, run }
+    }
+
+    test('Snapshot acceptance replays the original executable after restoring the source', (t) => {
+        const { cwd, input, file, main, run } = acceptanceProject(t)
+        assert(!existsSync(join(cwd, '.rattle-tolk')))
+        save(file, { ...input, rule: 'lib.rt' })
+        const matched = run(args)
+        assert.equal(matched.traceCheck, 'matched')
+        assert.equal(matched.modelProof, 'unproved')
+        assert.notEqual(matched.status, 'pass')
+        assert.deepEqual(matched.checkedProperties, [])
+        assert.equal(json(join(cwd, matched.bundle)).ruleReceipt, undefined)
+        const replay = (report: typeof matched, exit = 0) =>
+            run(['replay', report.bundle, '--case', 'counter', '--bundle-sha256', report.bundleSha256], exit)
+        assert.equal(replay(matched).traceCheck, 'matched')
+        const source = readFileSync(main, 'utf8')
+        writeFileSync(main, source.replace('rule::add(x, y)', 'rule::add(x, y) + 1'))
+        const changed = run(args, 4)
+        writeFileSync(main, source)
+        assert.equal(changed.error.step, 1)
+        assert.equal(changed.error.path, '/counter/n')
+        assert.equal(changed.error.expected, '8')
+        assert.equal(changed.error.actual, '7')
+        assert.notEqual(changed.model.executable, matched.model.executable)
+        assert.equal(run(args).traceCheck, 'matched')
+        assert.deepEqual(replay(changed, 4).error, changed.error)
+    })
+
+    test('Snapshot acceptance checks the direct call and its exact specification', (t) => {
+        const { cwd, input, file, main, run } = acceptanceProject(t)
+        const ruleCheck = { definition: 'add', spec: 'Spec.antt', proof: 'Proof.antt' }
+        save(file, { ...input, rule: 'lib.rt', ruleCheck, properties: [invariant] })
         const report = run(args)
         assert.equal(validReport(report), true, JSON.stringify(validReport.errors))
         assert.equal(report.modelProof, 'unproved')
@@ -877,6 +967,7 @@ if (process.env.RATTLE_TOLK_RULE_TEST === '1')
         assert.equal(inline.model.rule, report.model.rule)
         assert.equal(inline.coverage.counter.observations[0].ruleCall, undefined)
     })
+}
 
 test('Compare predicted storage and message bodies after the decoded fields', (t) => {
     const { input, run, cli, decoder } = project(t, true)
