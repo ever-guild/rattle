@@ -31,7 +31,8 @@
         "ton-internal-v1",
         "ton-snapshot-v1",
         "ton-snapshot-phases-v1",
-        "ton-delivery-v1"
+        "ton-delivery-v1",
+        "ton-trace-v1"
       ]
     },
     "status": {
@@ -127,7 +128,7 @@
         },
         "profiles": {
           "type": "array",
-          "items": { "enum": ["ton-internal-v1", "ton-snapshot-v1", "ton-snapshot-phases-v1", "ton-delivery-v1"] },
+          "items": { "enum": ["ton-internal-v1", "ton-snapshot-v1", "ton-snapshot-phases-v1", "ton-delivery-v1", "ton-trace-v1"] },
           "minItems": 1,
           "uniqueItems": true
         },
@@ -395,14 +396,20 @@
     "actual": {},
     "bindings": {"type": "object"},
     "versionSelection": {"type":"object"},
-    "crossVersion": {"type":"object"}
+    "crossVersion": {"type":"object"},
+    "programs": {"type": "object"},
+    "branchCoverage": {"type": "object"},
+    "translation": {"const": "not-verified"}
   },
   "dependentSchemas": {
     "bindings": {"properties": {"profile": {"enum": ["ton-snapshot-v1", "ton-snapshot-phases-v1"]}}},
     "versionSelection": {"properties": {"profile": {"enum": ["ton-snapshot-v1", "ton-snapshot-phases-v1"]}}},
     "crossVersion": {"properties": {"profile": {"enum": ["ton-snapshot-v1", "ton-snapshot-phases-v1"]}}},
     "schedules": {"properties": {"profile": {"const": "ton-delivery-v1"}}},
-    "scheduleCoverage": {"properties": {"profile": {"const": "ton-delivery-v1"}}}
+    "scheduleCoverage": {"properties": {"profile": {"const": "ton-delivery-v1"}}},
+    "programs": {"properties": {"profile": {"const": "ton-trace-v1"}}},
+    "branchCoverage": {"properties": {"profile": {"const": "ton-trace-v1"}}},
+    "translation": {"properties": {"profile": {"const": "ton-trace-v1"}}}
   },
   "additionalProperties": false,
   "if": {"properties": {"profile": {"enum": ["ton-snapshot-v1", "ton-snapshot-phases-v1"]}}},
@@ -548,7 +555,28 @@
   "else": {
     "if": {"properties": {"profile": {"const": "ton-delivery-v1"}}},
     "then": {"$ref": "#/$defs/delivery"},
-    "else": {"$ref": "#/$defs/internal"}
+    "else": {
+      "if": {"properties": {"profile": {"const": "ton-trace-v1"}}},
+      "then": {
+        "properties": {
+          "modelProof": {"const": "not-run"},
+          "ruleEvidence": false,
+          "properties": false,
+          "coverage": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "required": ["codeVersion", "observations", "configSha256", "metadata"],
+              "properties": {
+                "codeVersion": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                "observations": {"type": "array", "items": {"type": "object"}}
+              }
+            }
+          }
+        }
+      },
+      "else": {"$ref": "#/$defs/internal"}
+    }
   },
   "$defs": {
     "delivery": {

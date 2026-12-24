@@ -14,6 +14,7 @@
 - Listed the selected [Tolk driver](tools/tolk/README.md#identify-the-installed-driver), supported commands and schema versions in `doctor --json` even when a tool is missing
 - Selected [snapshot models by code hash](tools/tolk/README.md#select-a-model-by-code-hash) and located the first differing bit or reference in predicted TON cells
 - Checked the nominal value and [offline replay](tools/tolk/tests/snapshot.test.ts) of internal messages sent with mode `1` in saved account traces
+- Traced [TVM instructions and Tolk source locations](tools/tolk/README.md#follow-a-tvm-branch) and compared the first guard even when exit codes agree
 - Ran [snapshot acceptance](tools/tolk/ACCEPTANCE.md#snapshot-acceptance) with the packaged driver and checked the compiler used for each run and replay
 - Checked [required snapshot fields](tools/tolk/README.md#require-snapshot-fields) against the model, local execution and saved transactions
 

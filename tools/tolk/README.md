@@ -183,6 +183,10 @@ Compare the proposed data in `phases.c4` with `phases.finalData` and the propose
 
 The three fields hold root hashes and `c4` and `c5` are null when compute has no committed result
 
+After rollback the driver reconstructs the stack at each `POP c4` from the full Acton log, including copied and unchanged slots
+
+A missing operand or an incomplete log leaves the check inconclusive with exit `5`
+
 The model can also predict either hash by including it in `phases`
 
 | Prediction | Values |
@@ -449,6 +453,116 @@ An earlier counterexample still gives exit `4`, otherwise the command returns ex
 When the search runs out of attempts or an unobserved send could change the order, `total` and `untested.count` are null and `untested.known` is false
 
 The count outside those events remains unknown
+
+## Follow a TVM branch
+
+The [Branch example](tests/fixtures/tvm-mapping/contracts/Branch.tolk) rejects both a small amount and a low limit with exit 409
+
+On input `1, 7` both checks would reject and only the amount check runs
+
+Use the saved account and message format above, set `profile` to `ton-trace-v1` and give a `limit` from 1 to 10000 complete steps per transaction
+
+The [trace manifest](src/snapshot-vm.ts) takes `schema`, `profile`, `emulator`, `cases` and `limit`
+
+It accepts optional `sources` and `paths` and runs without a model executable
+
+```bash
+rattle-tolk snapshot trace --manifest trace.json --json > trace-report.json
+jq '.coverage.branch.observations[0].trace.steps[] | select(.opcode == "THROWIFNOT 409")' trace-report.json
+```
+
+[Acton](src/snapshot-acton.ts) supplies the ordered execution log with `--backtrace full`
+
+Read `executionIndex` for order, including jumps to a lower offset
+
+Read `codeVersion` for the code root and `codeCellHash`, `bitOffset` and `instructionLength` for the instruction
+
+Implicit transfers have zero width
+
+Read `exception` on the instruction that raised it
+
+When Acton transfers control to a handler without reporting gas, `gasRemaining` is null and `trace.exceptionSteps` counts the extra VM step
+
+For a complete trace, `trace.steps.length + trace.exceptionSteps` equals the transaction's `vmSteps`
+
+On exit `-14` Acton can stop before it prints the opcode or the gas left after it
+
+The trace keeps the last complete step and records the cause in `stoppingPoint`
+
+The command returns exit `5` with `TRACE_INCOMPLETE` unless it already found a guard mismatch
+
+Stack slots start at zero at the bottom
+
+The tuple from `contract.getOriginalBalance()` occupies one slot of type `unknown`, as does a nested tuple
+
+The [step reader](src/tvm-steps.ts) follows supported direct reads from `c4` through references to integer loads and checks the value against the original storage
+
+Other origins stay unknown
+
+The final complete record remains available when the log stops early or reaches the limit
+
+Incomplete transactions contribute no branch counts
+
+### Compare a declared path
+
+Use the code root as `codeVersion` and identify each guard by its code cell and bit offset
+
+In this example replace both placeholders with the hashes from the same build
+
+```json
+{
+  "paths": [{
+    "case": "branch",
+    "message": 1,
+    "codeVersion": "<code root>",
+    "exit": 409,
+    "guards": [
+      { "id": "amount", "codeCellHash": "<code cell>", "bitOffset": 104, "branch": "taken" },
+      { "id": "limit", "codeCellHash": "<code cell>", "bitOffset": 144, "branch": "unreached" }
+    ]
+  }]
+}
+```
+
+For a conditional throw, `taken` means the instruction threw and `not-taken` means it continued
+
+List the expected decisions in execution order
+
+When a [loop](tests/fixtures/tvm-mapping/contracts/Loop.tolk) visits the same guard three times, repeat its cell hash and offset with a separate `id` for each visit
+
+The [comparison](src/tvm-guards.ts) reports the first different decision and its operands even when the final state and exit agree
+
+A mismatch gives exit `4`, a missing prefix or suffix gives exit `5` when there is no earlier mismatch
+
+`branchCoverage` separates executions, distinct outcomes and incomplete transactions by code version
+
+It counts `THROWIF`, `IF`, `IFJMP`, `IFRET`, their negated forms and `IFELSE`
+
+The [exception fixture](tests/fixtures/tvm-mapping/contracts/Exceptions.tolk) takes one jump to a failing load and follows the other path into a catch block
+
+### Find an instruction in the source
+
+Set `sources` to an object mapping a code root hash to the relative path of its Tolk entry point
+
+The [mapper](src/tvm-mapping.ts) requires the fresh build to reproduce the supplied code cell
+
+Keep the private build artifact named under `programs` with its SHA-256
+
+It contains the source files, compiler settings, Fift output, source map, BoC and disassembly
+
+Use `sourceToInstructions` for every matching instruction on a line and `source` on a mapped instruction for the reverse lookup
+
+When two calls reference the [same code cell](tests/fixtures/tvm-mapping/contracts/RepeatedInline.tolk), the instruction table has one entry for each bit offset and the trace keeps both calls
+
+For a pair of inline continuations selected by IFELSE, the join block records the supported producers from both arms
+
+Without a source map only the bytecode locations remain available
+
+An edited file invalidates its saved mapping
+
+The map identifies locations and leaves translation `not-verified`
+
+The original `snapshot run` command keeps step logging off
 
 ## Install the release
 

@@ -1256,9 +1256,11 @@ test('Replay checks the saved configuration and accepts legacy synthetic runs', 
 
 function phaseFixture(
     t: test.TestContext,
-    variant: 'success' | 'fail' | 'early' | 'commit' | 'skipped' | 'separate'
+    variant: 'success' | 'fail' | 'early' | 'commit' | 'skipped' | 'separate',
+    edit?: Edit
 ) {
     const setup = project(t, true, undefined, (source) => {
+        if (edit) source = edit(source)
         if (variant === 'fail') return source.replace('10000000,', '5000000000,')
         if (variant === 'early')
             return source.replace('SEND_MODE_REGULAR);', 'SEND_MODE_REGULAR); throw 409;')
@@ -1422,6 +1424,63 @@ test('Saved phases compare send times relative to the transaction and retain bot
     changed()
 })
 
+test('A rolled back c4 can come from an unchanged or a copied stack slot', (t) => {
+    const expected = phaseFixture(t, 'success').run(0).coverage.counter.observations[0].post
+    for (const [write, edit] of [
+        ['if (a.delta > 3) { contract.setData(cc); }', /=\d+ -\d+ \]/],
+        ['contract.setData(cc); assert (cc.hash() != 0) throw 412;', /\+C\{[A-F0-9]{64}\} \]/]
+    ] as const) {
+        const { run, cli, cwd, input } = phaseFixture(t, 'fail', (source) =>
+            source.replace('contract.setData(s.toCell());', 'val cc = s.toCell(); ' + write)
+        )
+        const report = run(0)
+        const row = report.coverage.counter.observations[0]
+        assert.equal(row.phases.c4, expected)
+        assert.equal(row.phases.action, 37)
+        assert.equal(row.pre, row.post)
+        const replay = cli(
+            ['replay', report.bundle, '--case', 'counter', '--bundle-sha256', report.bundleSha256],
+            0
+        )
+        assert.deepEqual(replay.coverage, report.coverage)
+        const raw: RawStep = json(join(cwd, report.bundle)).cases[0].steps[0]
+        const log = raw.vmLog!
+        const operand = /^rel stack: .*\n(?=code cell hash: .*\nexecute POP c4$)/m
+        const stack = log.match(operand)?.[0]
+        assert.ok(stack)
+        assert.match(stack, edit)
+        const c = { ...loadCase(cwd, manifest(JSON.stringify(input)).cases[0]), phases: true }
+        for (const vmLog of [
+            log.replace(operand, ''),
+            log.replace(operand, 'stack: [ 1 ]\n'),
+            log.replace('execute POP c4', 'execute POPCTR c4')
+        ]) {
+            assert.throws(() => validateSteps(c, [{ ...raw, vmLog }], input.emulator), failure(5))
+        }
+    }
+})
+
+test('An action rollback keeps the c4 write after reading the original balance', (t) => {
+    const { run, cli, cwd } = phaseFixture(t, 'fail', (source) =>
+        source.replace(
+            'contract.setData(s.toCell());',
+            'assert (contract.getOriginalBalance() > 5) throw 77; contract.setData(s.toCell());'
+        )
+    )
+    const report = run(0)
+    const row = report.coverage.counter.observations[0]
+    const raw: RawStep = json(join(cwd, report.bundle)).cases[0].steps[0]
+    assert.match(raw.vmLog!, /\+\[ \d+ \]/)
+    assert.equal(row.phases.action, 37)
+    assert.equal(row.pre, row.post)
+    assert.equal(row.phases.c4, phaseFixture(t, 'success').run(0).coverage.counter.observations[0].post)
+    const replay = cli(
+        ['replay', report.bundle, '--case', 'counter', '--bundle-sha256', report.bundleSha256],
+        0
+    )
+    assert.deepEqual(replay.coverage, report.coverage)
+})
+
 test('A 409 before COMMIT bounces, a 409 after COMMIT sends the reply', (t) => {
     for (const variant of ['early', 'commit'] as const) {
         const { run, input, cwd, cli, decoder, file } = phaseFixture(t, variant)
@@ -1555,4 +1614,35 @@ test('Fee ledger reconciles two gas tariffs, both send modes and a bounce to the
             remaining: '1'
         })
     }
+})
+
+test('Trace and snapshot enforce the same historical clock', (t) => {
+    const { cwd, input, run, cli } = project(t, true)
+    const capture = json(join(cwd, run(0).bundle)).cases[0]
+    const config = saveCell(cwd, 'config.boc', Cell.fromBase64(capture.configBoc))
+    const shardAccount = saveCell(cwd, 'shard.boc', Cell.fromBase64(capture.steps[0].shard_account_before))
+    const block = {
+        workchain: -1,
+        shard: '8000000000000000',
+        seqno: 42,
+        rootHash: 'a'.repeat(64),
+        fileHash: 'b'.repeat(64)
+    }
+    const c = { ...input.cases[0], history: { version: 1, shardAccount, config, block } }
+    const base = { schema: 1, profile: 'ton-trace-v1', emulator: input.emulator, limit: 10000 }
+    save(join(cwd, 'trace.json'), { ...base, cases: [{ ...c, clock: input.emulator.clock - 1 }] })
+    const trace = (exit: number) => cli(['snapshot', 'trace', '--manifest', 'trace.json'], exit)
+    assert.equal(trace(5).error.code, 'SNAPSHOT_ACCOUNT')
+    save(join(cwd, 'trace.json'), {
+        ...base,
+        cases: [{ ...c, saved: { file: 'absent', sha256: '0'.repeat(64) } }]
+    })
+    assert.equal(trace(2).error.code, 'SNAPSHOT_FIELD')
+    save(join(cwd, 'trace.json'), { ...base, cases: [c] })
+    const report = trace(0)
+    assert.equal(validReport(report), true, JSON.stringify(validReport.errors))
+    assert.equal(report.coverage.counter.metadata.source, 'history')
+    assert.equal(report.coverage.counter.metadata.initialShard, shardAccount.hash)
+    assert.equal(report.coverage.counter.observations.length, 2)
+    assert.equal(report.coverage.counter.observations[0].trace.complete, true)
 })

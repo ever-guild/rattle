@@ -1,6 +1,7 @@
 import { Cell, type Address, type Transaction, loadOutList } from '@ton/core'
 import type { PhaseResult, RawStep } from './snapshot-types.ts'
 import { ToolError } from './types.ts'
+import { readFrames } from './tvm-steps.ts'
 
 const hash = (cell: Cell) => cell.hash().toString('hex')
 function invalid(message: string): never {
@@ -11,21 +12,17 @@ function invalid(message: string): never {
 // Acton's full log can recover direct writes to c4 up to the last commit
 function rolledBackData(log: string | undefined, count: number, exit: number, initial: Cell, list: Cell) {
     if (!log) invalid('Missing VM log for rolled back c4')
-    const lines = log.split('\n')
+    const { frames, exceptionSteps, prefix, suffix } = readFrames(log, count)
+    if (prefix || suffix || frames.length + exceptionSteps !== count) invalid('Incomplete VM steps')
     let value = hash(initial),
-        committed: string | undefined,
-        steps = 0
-    for (const [i, line] of lines.entries()) {
-        if (!line.startsWith('execute ')) continue
-        steps++
-        const instruction = line.slice(8)
+        committed: string | undefined
+    for (const { opcode: instruction, stack, exception } of frames) {
+        if (exception !== undefined) continue
         if (instruction === 'COMMIT') committed = value
         if (instruction === 'POP c4') {
-            const stack = lines[i - 2] ?? ''
-            const top = /(?:^|\s)(?:~\d+:)?C\{([a-f\d]{64})\}\s*\]$/i.exec(stack)
-            if (!/^code cell hash: /i.test(lines[i - 1]) || !/^(?:rel )?stack: /.test(stack) || !top)
-                invalid('Missing c4 operand')
-            value = top[1].toLowerCase()
+            const top = stack.at(-1)
+            if (top?.type !== 'cell' || !/^[a-f0-9]{64}$/.test(top.value)) invalid('Missing c4 operand')
+            value = top.value
         } else if (
             (/\bc4\b/.test(instruction) && instruction !== 'PUSH c4') ||
             /^(?:RUNVM|POPCTR|SETCONTCTR|SETRETCTR|SETALTCTR|SAVECTR)/.test(instruction)
@@ -34,8 +31,8 @@ function rolledBackData(log: string | undefined, count: number, exit: number, in
         }
     }
     const final = /^final c5: C\{([a-f\d]+)\}$/im.exec(log)
-    if (steps !== count || !final || !Cell.fromBoc(Buffer.from(final[1], 'hex'))[0]?.equals(list))
-        invalid('Incomplete VM steps or final c5')
+    if (!final || !Cell.fromBoc(Buffer.from(final[1], 'hex'))[0]?.equals(list))
+        invalid('Missing or inconsistent final c5')
     if (exit === 0 || exit === 1) return value
     return committed ?? invalid('Missing COMMIT before exception')
 }

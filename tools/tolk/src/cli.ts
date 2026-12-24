@@ -112,6 +112,7 @@ const commands = [
     'snapshot run --manifest FILE --dev',
     'snapshot delivery --manifest FILE',
     'replay SCHEDULE-delivery.json --bundle-sha256 SHA256',
+    'snapshot trace --manifest FILE',
     'check',
     'replay BUNDLE --case ID [--bundle-sha256 SHA256]'
 ]
@@ -140,14 +141,18 @@ function identifyDriver() {
     for (const name of ['manifest', 'resolved', 'lock', 'obligations', 'bundle', 'report'])
         schemas[name] = json(join(base, 'schemas', name + '.schema.json')).properties.schema.const
     if (snapshots) schemas.snapshot = snapshotSchema
+    const tracing = commands.some((usage) => usage.startsWith('snapshot trace '))
+    if (tracing) schemas.trace = 1
     report.commands = commands
     report.driverInfo = {
         path: realpathSync(process.argv[1]),
         version: json(join(base, 'package.json')).version,
         revision: driverRevision(),
-        profiles: snapshots
-            ? ['ton-internal-v1', 'ton-snapshot-v1', 'ton-snapshot-phases-v1', 'ton-delivery-v1']
-            : ['ton-internal-v1'],
+        profiles: [
+            'ton-internal-v1',
+            ...(snapshots ? ['ton-snapshot-v1', 'ton-snapshot-phases-v1', 'ton-delivery-v1'] : []),
+            ...(tracing ? ['ton-trace-v1'] : [])
+        ],
         schemas
     }
 }
@@ -438,6 +443,14 @@ async function main() {
         const { delivery } = await import('./delivery.ts')
         start('compare')
         delivery(report, opts.manifest ?? args[0], dir, opts['bundle-sha256'])
+        done()
+        return
+    }
+    if (command === 'snapshot' && args[0] === 'trace') {
+        if (opts.dev || !opts.manifest || args.length !== 1) usage('snapshot trace --manifest FILE')
+        const { traceSnapshot } = await import('./snapshot-vm.ts')
+        start('compare')
+        traceSnapshot(report, opts.manifest, dir)
         done()
         return
     }

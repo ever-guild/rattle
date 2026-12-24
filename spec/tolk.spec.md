@@ -230,6 +230,44 @@ Use English for diagnostics and field names, identify skipped stages on every co
 
 ## Project format and generation
 
+### Instruction traces
+
+Use [snapshot trace](../tools/tolk/README.md#follow-a-tvm-branch) with `ton-trace-v1` to observe instructions in execution order independently of the development model
+
+Check the account and transaction chain before comparing a [declared path](../tools/tolk/README.md#compare-a-declared-path)
+
+For each selected guard compare the code root, cell hash, bit offset and decision in order
+
+Give each expected visit a distinct ID, even when a loop or a repeated call returns to the same instruction
+
+Report the first extra, missing or different decision on a complete trace and keep unobserved visits unknown on a partial trace
+
+Retain the first discrepancy even if the exit code agrees
+
+Distinguish a guard after an early return from a decision missing from a partial trace
+
+Keep executions and distinct outcomes by version, excluding partial transactions
+
+Count both outcomes of conditional jumps and returns, including early exits
+
+Keep the instruction that raised an exception and continue at the handler when the contract catches it
+
+Account for handler steps with no gas record separately and check the total against the transaction before declaring the trace complete
+
+When Acton runs out of gas before it reports a complete step, name the reason in `stoppingPoint` and keep the trace incomplete
+
+Count a tuple as one stack slot even when it contains other tuples or appears in a relative stack edit
+
+Use [the source map](../tools/tolk/README.md#find-an-instruction-in-the-source) only for the corresponding compiler inputs and code
+
+Record all matches and keep the two incoming producers when a supported pair of inline continuations rejoins
+
+Measure each instruction within one occurrence of its code cell in the disassembly
+
+When the same cell appears again, merge the source ranges for each matching instruction and reject conflicting decodings of the same bit offset
+
+Mapping an instruction to source establishes no translation theorem
+
 ### Saved active accounts
 
 Use [`ton-snapshot-v1`](../tools/tolk/src/snapshot-types.ts) to compare one transaction per request when the deployed address, balance, code and data are available but the deployment history is missing
@@ -311,7 +349,9 @@ For skipped compute retain the reason and a null exit
 
 Bind the list of proposed actions to the action list hash, keep any bounce separate from sends and check the final data against the prestate on rollback
 
-On action failure recover a direct `POP c4` from the full Acton log, checking the instruction count and final action cell
+On action failure reconstruct the stack from the full Acton log and read the top cell at each direct `POP c4`
+
+Check the VM step count and the final action cell before reporting the discarded value
 
 A missing phase, missing operand or unsupported register update leaves that evidence incomplete and returns exit `5`
 
