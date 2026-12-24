@@ -75,7 +75,7 @@ const field = object({
     when: { enum: ['always', 'sent'] },
     sources: { type: 'array', uniqueItems: true, items: { enum: ['model', 'local', 'saved'] } }
 })
-const validSteps = new Ajv2020().compile<RawStep[]>({
+export const validSteps = new Ajv2020().compile<RawStep[]>({
     type: 'array',
     minItems: 1,
     maxItems: 256,
@@ -259,6 +259,9 @@ export function loadCase(root: string, spec: SnapshotCase, missing: 2 | 5 = 2): 
         bodies: spec.messages.map((m) => loadBoc(root, m.body, missing))
     }
     checkHistory(c)
-    checkReferences(c)
+    checkReferences(
+        [c.code, c.data, ...c.bodies, ...(c.libraries ?? [])],
+        new Set(spec.libraries?.map((b) => b.hash))
+    )
     return c
 }

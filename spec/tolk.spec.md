@@ -429,6 +429,54 @@ Retain the first applicable counterexample with its input and replay command
 
 Checked commands ignore the development cache, which retains the executable only after the driver saves a bundle
 
+### Delivery between two active accounts
+
+The [delivery profile](../tools/tolk/README.md#follow-a-message-between-accounts) starts with two complete shard accounts and original internal messages
+
+For each event submit one message, advance only its recipient and retain the complete resulting account for the next event
+
+Link an output to the original input by representation hash and both addresses
+
+Keep the sender's transaction hash, LT and output index even when no recipient transaction is available
+
+Check the account code, data and message body for unresolved library references before emulation and on replay
+
+Return exit `5` for a missing library or an incomplete capture, including missing emulator metadata
+
+Count each receipt once, report ambiguous links as incomplete and keep the bounce request flag separate from the flag on a bounced message
+
+Report the selected field before and after each delivery, the compute result, abort status, caller-declared role and the messages still waiting for delivery
+
+The [scheduler](../tools/tolk/src/delivery-queue.ts) requires every send to precede its delivery and counts legal orders over the declared events
+
+Apply the [FIFO rule in section 2.2.10](https://docs.ton.org/tblkch.pdf#page=44) to each sender and destination
+
+Use the output index within a transaction and increasing `created_lt` across transactions, including the initial messages
+
+Derive the order from the original messages emitted along each execution path and reject a selected permutation that contradicts it
+
+Exclude impossible orders before applying the schedule limit
+
+Bound the search by `limits.schedules × limits.steps` attempted steps, including steps on paths that later prove impossible
+
+Record the number of attempts, the limit and whether the search exhausted it in `scheduleCoverage.search`
+
+When the search runs out of attempts or the remaining routes are unknown, report an unknown count and keep the orders already selected
+
+Respect additional ordering constraints and minimum delays without moving the clock backwards
+
+Save one self-contained bundle per selected order, validate its transactions, configuration and account chain on replay without enumerating other orders
+
+A step limit interrupts the run at the first pending event and leaves a final assertion unchecked
+
+Record an observed violation separately from an interrupted schedule or a finite match
+
+Keep the report and return exit `4` if any assertion failed, including before an interruption
+
+Otherwise return exit `5` if the search ran out of attempts, a selected schedule stopped early or its precondition never held
+
+The experiment leaves undeclared events, network scheduling and the universal invariant open
+
 ### File ownership
 
 | Path | Owner and purpose |

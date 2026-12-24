@@ -356,6 +356,100 @@ Keep these files private and replay only trusted projects because the decoder an
 
 Replay needs neither Acton nor a compiler
 
+## Follow a message between accounts
+
+Run the [two Counters](tests/fixtures/delivery/Counter.tolk) from their saved shard accounts
+
+The [small example](tests/fixtures/delivery/one.json) includes the compiled cells, original incoming messages and one delivery order
+
+From `tools/tolk` with Node.js 24 and the pinned Acton on PATH
+
+```bash
+node src/cli.ts snapshot delivery --manifest tests/fixtures/delivery/one.json --json > delivery.json
+jq '.scheduleCoverage, .schedules[0] | {total, order, final, pending, invariant}' delivery.json
+node src/cli.ts replay "$(jq -r .bundle delivery.json)" \
+  --bundle-sha256 "$(jq -r .bundleSha256 delivery.json)" --json
+```
+
+The last command checks the saved transactions without Acton
+
+To try both orders of the initial messages, remove `order` from the input
+
+```bash
+jq 'del(.order)' tests/fixtures/delivery/one.json > both.json
+node src/cli.ts snapshot delivery --manifest both.json --json > schedules.json
+jq '.schedules[] | {order, final, replay}' schedules.json
+```
+
+The first Counter adds 7 and sends a request to the second
+
+The second also receives an independent credit of 9 and adds 7 on the request
+
+Its reply arrives 30 seconds later, leaving the first Counter at 14 and the second at 16
+
+### Describe a delivery
+
+Use schema 1 and profile `ton-delivery-v1`
+
+Provide self-contained code, data and message bodies
+
+This profile has no library table and returns exit `5` with `SNAPSHOT_LIBRARY_UNDECLARED` for an unresolved library reference
+
+| Input | Meaning |
+|---|---|
+| `accounts` | Two distinct basechain accounts, each with a base64 `shardAccount` BoC and an unsigned `field` selected by name, bit offset and width in the root data cell |
+| `emulator` | Pinned Acton version, starting Unix clock and seed, with an optional top-level `config` BoC shared by both accounts |
+| `events[].input` | Original internal message BoC from a sender outside the pair |
+| `events[].from` and `index` | Earlier sending event and zero-based output index, with a caller-declared role of `request`, `notification` or `return` |
+| `after` and `delay` | Additional events that must finish first and minimum seconds since the send or the initial clock |
+| `order` | Optional permutation of all event IDs that respects their dependencies |
+| `limits` | Up to 12 delivery steps and 64 selected schedules over at most 12 events |
+| `invariant` | An ID, `each` or `final` scope, optional precondition on the previous or initial state and an assertion on the resulting state |
+
+Use a path such as `/a/amount`, an operator `eq`, `lte` or `gte` and a decimal string for each condition
+
+The [scheduler](src/delivery-queue.ts) checks the source, destination and `createdLt` of each original message
+
+When one account sends 5 and then 6 to a peer that stores the last value, only the order ending at 6 is possible
+
+This [FIFO rule](https://docs.ton.org/tblkch.pdf#page=44) also applies across transactions of the sender
+
+A selected order that reverses these messages gives exit `2` with `DELIVERY_ORDER`
+
+An unmet assertion returns exit 4 with the event and the command to reproduce the schedule
+
+When no assertion fails, an interrupted schedule or a precondition that never holds returns exit 5
+
+The report keeps the checks that ran and the first pending event
+
+A match leaves the general claim `UNKNOWN`
+
+### Read the delivery evidence
+
+Each link records the send index, both transaction identities and the hash of the original internal message cell
+
+The role comes from the schedule, the flags come from the message
+
+`bounce` requests a return on failure and `bounced` identifies the returned message
+
+A confirmed receipt can still have failed compute and no change to the selected field
+
+Unconfirmed sends stay in `pending`, including sends to accounts outside the pair
+
+`scheduleCoverage` counts orders of the declared events, including interrupted orders in `untested`
+
+`scheduleCoverage.search.attempts` counts each attempted step once, including steps in orders that later prove impossible
+
+The search stops if another step would exceed `limits.schedules × limits.steps`
+
+In that case `search.exhausted` is true and the report keeps each selected order and its replay command
+
+An earlier counterexample still gives exit `4`, otherwise the command returns exit `5` with `DELIVERY_SEARCH_LIMIT` even if it found no order
+
+When the search runs out of attempts or an unobserved send could change the order, `total` and `untested.count` are null and `untested.known` is false
+
+The count outside those events remains unknown
+
 ## Install the release
 
 On Linux x86-64 with AVX2, install Git, curl, jq, GNU tar and [GitHub CLI](https://cli.github.com/), then sign in with `gh auth login`

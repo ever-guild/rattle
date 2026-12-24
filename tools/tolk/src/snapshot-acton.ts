@@ -10,6 +10,7 @@ import { ToolError } from './types.ts'
 import type { LoadedCase, Emulator, RawStep } from './snapshot-types.ts'
 
 export function initialShard(c: LoadedCase, clock: number) {
+    if (c.delivery) return c.delivery.before
     if (c.history) return c.history.shardAccount
     const a = c.spec.account
     return beginCell()
