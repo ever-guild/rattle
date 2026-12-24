@@ -49,14 +49,20 @@ It reads the transfer recipient from the body and keeps the refund amount separa
 
 Use the [prebuilt driver](../../README.md#install-the-release) and compiler from the same release
 
-On older pins check that `rattle-tolk help` lists `snapshot run`
+Run this command from `tools/tolk` after preparing the four accounts
 
 ```bash
 release=$(realpath -e "${RATTLE_PREFIX:-$HOME/.local}/share/rattle/${tag:-current}")
-export RATTLE_TOLK_CLI="$release/tool/src/cli.ts"
-export RATTLE_SOURCE="$release/source"
-node research/moon/check.mjs "$work/project"
+RATTLE_TOLK_HOME="$release/tool" node research/moon/check.mjs "$work/project"
 ```
+
+The [installation check](../../tests/compat/snapshot-driver.ts) reads the driver and compiler revisions, checks the compiler digest against the packaged lock and requires `snapshot run` before editing the project
+
+A conflicting `RATTLE_SOURCE` or `RATTLE_TOLK_CLI` stops the run with exit `5`
+
+The report records the selected revision and the digests of the compiler and CLI entry point under `installation`
+
+A run without `RATTLE_TOLK_HOME` uses the checkout or the explicit `RATTLE_TOLK_CLI` and omits that field
 
 The [runner](check.mjs) starts with a clean project and temporarily edits files in it, including the cached development executable
 
