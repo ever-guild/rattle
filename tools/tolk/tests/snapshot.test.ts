@@ -23,6 +23,7 @@ import {
     Cell,
     loadTransaction,
     storeTransaction,
+    storeMessage,
     loadShardAccount,
     storeShardAccount
 } from '@ton/core'
@@ -923,4 +924,131 @@ test('Compare predicted storage and message bodies after the decoded fields', (t
     const changed = run(4)
     assert.equal(changed.error.code, 'BOC_MISMATCH')
     assert.equal(changed.coverage.counter.observations[0].cells[0].representation.status, 'equal')
+})
+
+function saveCell(cwd: string, file: string, cell: Cell) {
+    const bytes = cell.toBoc()
+    writeFileSync(join(cwd, file), bytes)
+    return { file, sha256: sha(bytes), hash: cell.hash().toString('hex') }
+}
+
+test('Historical snapshots use the original account, configuration and transaction predecessor offline', (t) => {
+    const { cwd, input, file, run, cli } = project(t, true)
+    const synthetic = run(0)
+    const capture = json(join(cwd, synthetic.bundle)).cases[0]
+    assert.equal(capture.metadata.source, 'synthetic')
+    assert(capture.metadata.supplied.includes('usedCells'))
+    const config = saveCell(cwd, 'block.boc', Cell.fromBase64(capture.configBoc))
+    const block = {
+        workchain: -1,
+        shard: '8000000000000000',
+        seqno: 42,
+        rootHash: 'a'.repeat(64),
+        fileHash: 'b'.repeat(64)
+    }
+    const cases = [1, 2].map((n) => {
+        const shard = loadShardAccount(Cell.fromBase64(capture.steps[0].shard_account_before).beginParse())
+        shard.lastTransactionLt = BigInt(n)
+        shard.lastTransactionHash = BigInt(100 + n)
+        shard.account!.storage.lastTransLt = BigInt(n + 1)
+        shard.account!.storageStats = {
+            ...shard.account!.storageStats,
+            lastPaid: input.emulator.clock - n * 1000,
+            used: { cells: BigInt(10 * n), bits: BigInt(200 * n) }
+        }
+        const shardAccount = saveCell(
+            cwd,
+            n + '-shard.boc',
+            beginCell().store(storeShardAccount(shard)).endCell()
+        )
+        return { ...input.cases[0], id: 'counter' + n, history: { version: 1, shardAccount, config, block } }
+    })
+    save(file, { ...input, cases })
+    const report = run(0)
+    for (const [i, c] of cases.entries()) {
+        const { metadata } = report.emulator.cases[i]
+        assert.equal(metadata.initialShard, c.history.shardAccount.hash)
+        assert.deepEqual(metadata.block, block)
+        assert.equal(metadata.lastLt, String(i + 1))
+        assert.equal(metadata.lastHash, (101 + i).toString(16).padStart(64, '0'))
+        assert.equal(metadata.lastPaid, String(input.emulator.clock - 1000 * (i + 1)))
+        assert.equal(metadata.usedCells, String(10 * (i + 1)))
+        assert.equal(metadata.configHash, config.hash)
+        assert.deepEqual(
+            metadata.executionLt,
+            report.coverage[c.id].observations.map((o: { lt: string }) => o.lt)
+        )
+        const replay = cli(
+            ['replay', report.bundle, '--case', c.id, '--bundle-sha256', report.bundleSha256],
+            0
+        )
+        assert.deepEqual(replay.coverage[c.id], report.coverage[c.id])
+    }
+    const original = readFileSync(join(cwd, config.file))
+    const altered = Cell.EMPTY.toBoc()
+    writeFileSync(join(cwd, config.file), altered)
+    const changed = run(5)
+    assert.equal(changed.error.expected, config.sha256)
+    assert.equal(changed.error.actual, sha(altered))
+    assert.equal(changed.model, undefined)
+    writeFileSync(join(cwd, config.file), original)
+    unlinkSync(join(cwd, cases[1].history.shardAccount.file))
+    assert.equal(run(5).error.message, cases[1].history.shardAccount.file)
+})
+
+test('Counter uses only pinned library cells for local execution and offline replay', (t) => {
+    const { cwd, input, file, run, cli } = project(t, true)
+    const c = input.cases[0]
+    const library = c.account.code
+    const code = saveCell(
+        cwd,
+        'ref.boc',
+        beginCell().storeUint(2, 8).storeBuffer(Buffer.from(library.hash, 'hex')).endCell({ exotic: true })
+    )
+    const messages = c.messages.map((m, i) => {
+        const envelope = beginCell()
+            .store(
+                storeMessage({
+                    info: {
+                        type: 'internal',
+                        src: Address.parse(m.sender),
+                        dest: Address.parse(m.destination),
+                        value: { coins: BigInt(m.value) },
+                        bounce: m.bounce,
+                        bounced: false,
+                        ihrDisabled: true,
+                        ihrFee: 0n,
+                        forwardFee: 44446n,
+                        createdLt: 0n,
+                        createdAt: input.emulator.clock - 1
+                    },
+                    body: Cell.fromBoc(readFileSync(join(cwd, m.body.file)))[0]
+                })
+            )
+            .endCell()
+        return { ...m, envelope: saveCell(cwd, 'envelope' + i + '.boc', envelope) }
+    })
+    const withRef = { ...c, messages, account: { ...c.account, code } }
+    save(file, { ...input, cases: [withRef] })
+    assert.equal(run(5).error.message, library.hash)
+    save(file, { ...input, cases: [{ ...withRef, libraries: [library] }] })
+    const first = run(0)
+    saveCell(cwd, 'unrelated.boc', Cell.EMPTY)
+    const again = run(0)
+    assert.deepEqual(first.coverage.counter, again.coverage.counter)
+    const roots = (path: string) =>
+        json(join(cwd, path)).cases[0].steps.map((step: RawStep) =>
+            Cell.fromBase64(step.shard_account).hash().toString('hex')
+        )
+    assert.deepEqual(roots(first.bundle), roots(again.bundle))
+    const [one, two] = messages
+    const swapped = { ...withRef, libraries: [library], messages: [{ ...one, envelope: two.envelope }, two] }
+    assert.throws(() => loadCase(cwd, manifest(JSON.stringify({ ...input, cases: [swapped] })).cases[0]), {
+        code: 'SNAPSHOT_MESSAGE'
+    })
+    const replay = (exit: number) =>
+        cli(['replay', first.bundle, '--case', 'counter', '--bundle-sha256', first.bundleSha256], exit)
+    assert.deepEqual(replay(0).coverage.counter, first.coverage.counter)
+    unlinkSync(join(cwd, library.file))
+    assert.match(replay(5).error.message, new RegExp(library.hash))
 })

@@ -1,15 +1,16 @@
 import { readFileSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { Address, Cell } from '@ton/core'
+import { Address, Cell, CellType } from '@ton/core'
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { inside } from './acton.ts'
+import { checkHistory, checkReferences } from './snapshot-history.ts'
 import { snapshotSchema } from './snapshot-types.ts'
 import { parseUnique } from './json.ts'
 import { propertySchema } from './properties.ts'
 import { snapshotVersionsSchema } from './snapshot-versions.ts'
 import { sha } from './proof.ts'
 import { ToolError } from './types.ts'
-import type { Snapshot, Boc, SnapshotCase, RawStep } from './snapshot-types.ts'
+import type { Snapshot, Boc, SnapshotCase, RawStep, LoadedCase } from './snapshot-types.ts'
 
 const text = { type: 'string', minLength: 1 }
 const hash = { type: 'string', pattern: '^[a-f0-9]{64}$' }
@@ -22,6 +23,18 @@ const object = (properties: Record<string, unknown>, optional: string[] = []) =>
     required: Object.keys(properties).filter((k) => !optional.includes(k))
 })
 const boc = object({ file: text, sha256: hash, hash })
+const history = object({
+    version: { const: 1 },
+    shardAccount: boc,
+    config: boc,
+    block: object({
+        workchain: { enum: [-1, 0] },
+        shard: { type: 'string', pattern: '^[a-f0-9]{16}$' },
+        seqno: { type: 'integer', minimum: 0, maximum: 4294967295 },
+        rootHash: hash,
+        fileHash: hash
+    })
+})
 const account = object({
     type: { const: 'active' },
     network: text,
@@ -34,22 +47,28 @@ const account = object({
         'lastTransaction'
     ])
 })
-const message = object({
-    sender: text,
-    destination: text,
-    value: decimal,
-    bounce: { type: 'boolean' },
-    body: boc
-})
+const message = object(
+    {
+        sender: text,
+        destination: text,
+        value: decimal,
+        bounce: { type: 'boolean' },
+        body: boc,
+        envelope: boc
+    },
+    ['envelope']
+)
 const item = object(
     {
         id: { type: 'string', pattern: '^[A-Za-z0-9_-]+$' },
         clock,
         account,
+        history,
+        libraries: { type: 'array', minItems: 1, maxItems: 256, items: boc },
         saved: object({ file: text, sha256: hash }),
         messages: { type: 'array', minItems: 1, maxItems: 256, items: message }
     },
-    ['clock', 'saved']
+    ['clock', 'saved', 'history', 'libraries']
 )
 const field = object({
     path: { type: 'string', pattern: '^/[^/]+(/[^/]+)*$' },
@@ -166,7 +185,44 @@ export function manifest(data: string) {
     return v
 }
 
-export function loadCase(root: string, spec: SnapshotCase, missing: 2 | 5 = 2) {
+function loadBoc(root: string, b: Boc, missing: 2 | 5, code = false) {
+    const bytes = readFileSync(local(root, b.file, missing))
+    const actual = sha(bytes)
+    if (actual !== b.sha256) throw new ToolError(5, 'SNAPSHOT_DIGEST', b.file, { expected: b.sha256, actual })
+    try {
+        const roots = Cell.fromBoc(bytes)
+        if (
+            roots.length === 1 &&
+            (!roots[0].isExotic || (code && roots[0].type === CellType.Library)) &&
+            roots[0].hash().toString('hex') === b.hash
+        )
+            return roots[0]
+    } catch {
+        // Identify the file even when the BoC parser fails
+    }
+    throw new ToolError(5, 'SNAPSHOT_CELL', b.file)
+}
+
+export function loadLibraries(root: string, libraries: Boc[]) {
+    const seen = new Set<string>()
+    return libraries.map((lib) => {
+        if (seen.has(lib.hash)) throw new ToolError(2, 'SNAPSHOT_LIBRARY_DUPLICATE', lib.hash)
+        seen.add(lib.hash)
+        try {
+            return loadBoc(root, lib, 5)
+        } catch (e) {
+            if (!(e instanceof ToolError)) throw e
+            throw new ToolError(
+                e.exit,
+                e.code.replace('SNAPSHOT_', 'SNAPSHOT_LIBRARY_'),
+                lib.hash + ' ' + lib.file,
+                { ...e.details, requested: lib.hash }
+            )
+        }
+    })
+}
+
+export function loadCase(root: string, spec: SnapshotCase, missing: 2 | 5 = 2): LoadedCase {
     function savedSteps(file: string, digest: string) {
         const bytes = readFileSync(local(root, file, 5))
         if (sha(bytes) !== digest) throw new ToolError(5, 'SNAPSHOT_DIGEST', file)
@@ -178,23 +234,20 @@ export function loadCase(root: string, spec: SnapshotCase, missing: 2 | 5 = 2) {
         }
         throw new ToolError(5, 'SNAPSHOT_EVIDENCE', file)
     }
-    function cell(b: Boc) {
-        const bytes = readFileSync(local(root, b.file, missing))
-        if (sha(bytes) !== b.sha256) throw new ToolError(5, 'SNAPSHOT_DIGEST', b.file)
-        try {
-            const roots = Cell.fromBoc(bytes)
-            if (roots.length === 1 && !roots[0].isExotic && roots[0].hash().toString('hex') === b.hash)
-                return roots[0]
-        } catch {
-            // Identify the file even when the BoC parser fails
-        }
-        throw new ToolError(5, 'SNAPSHOT_CELL', b.file)
-    }
-    return {
+    const c: LoadedCase = {
         spec,
+        history: spec.history && {
+            shardAccount: loadBoc(root, spec.history.shardAccount, 5),
+            config: loadBoc(root, spec.history.config, 5)
+        },
+        libraries: spec.libraries && loadLibraries(root, spec.libraries),
         saved: spec.saved && savedSteps(spec.saved.file, spec.saved.sha256),
-        code: cell(spec.account.code),
-        data: cell(spec.account.data),
-        bodies: spec.messages.map((m) => cell(m.body))
+        code: loadBoc(root, spec.account.code, missing, true),
+        data: loadBoc(root, spec.account.data, missing),
+        envelopes: spec.messages.map((m) => m.envelope && loadBoc(root, m.envelope, 5)),
+        bodies: spec.messages.map((m) => loadBoc(root, m.body, missing))
     }
+    checkHistory(c)
+    checkReferences(c)
+    return c
 }

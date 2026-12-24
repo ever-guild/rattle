@@ -1,14 +1,16 @@
-import { Address, beginCell, storeShardAccount } from '@ton/core'
+import { Address, beginCell, Cell, storeShardAccount } from '@ton/core'
 import { spawnSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync, renameSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { base, digest, json } from './proof.ts'
 import { parseUnique } from './json.ts'
+import { shardMetadata } from './snapshot-history.ts'
 import { ToolError } from './types.ts'
 import type { LoadedCase, Emulator, RawStep } from './snapshot-types.ts'
 
 export function initialShard(c: LoadedCase, clock: number) {
+    if (c.history) return c.history.shardAccount
     const a = c.spec.account
     return beginCell()
         .store(
@@ -65,7 +67,17 @@ stdlib = ".acton/tolk-stdlib"
         const clock = c.spec.clock ?? emulator.clock
         const shard = initialShard(c, clock)
         writeFileSync(join(cwd, 'initial.boc'), shard.toBoc())
+        if (c.history) writeFileSync(join(cwd, 'block.boc'), c.history.config.toBoc())
+        const libraries = (c.libraries ?? []).map((cell, index) => {
+            writeFileSync(join(cwd, 'lib' + index + '.boc'), cell.toBoc())
+            return `testing.registerLibrary(boc.decode(fs.readBytes("lib${index}.boc")!)!);`
+        })
         const calls = c.spec.messages.map((m, i) => {
+            const envelope = c.envelopes?.[i]
+            if (envelope) {
+                writeFileSync(join(cwd, i + '.boc'), envelope.toBoc())
+                return `deliver("${i}.boc");`
+            }
             writeFileSync(join(cwd, i + '.boc'), c.bodies[i].toBoc())
             return `step(address("${Address.parse(m.sender)}"), pool, ${m.value}, ${m.bounce ? 'BounceMode.Only256BitsOfBody' : 'BounceMode.NoBounce'}, "${i}.boc");`
         })
@@ -76,7 +88,14 @@ import "@acton/emulation/testing"
 import "@acton/types/transaction"
 import "@acton/boc"
 import "@acton/fs"
+import "@acton/ffi"
 
+// Supplying a sender would let Acton overwrite created_at and the forwarding fee
+fun deliver(path: string) {
+    val cursor = TxCursor { id: ffi.startMessageIter(boc.decode(fs.readBytes(path)!)!, null) };
+    cursor.executeN(1);
+    cursor.close();
+}
 fun step(sender: address, pool: address, amount: coins, bounce: BounceMode, path: string) {
     val body = boc.decode(fs.readBytes(path)!)!;
     val msg = createMessage({bounce, value: amount, dest: pool, body});
@@ -85,7 +104,9 @@ fun step(sender: address, pool: address, amount: coins, bounce: BounceMode, path
     cursor.close();
 }
 get fun \`test snapshot\`() {
+    ${c.history ? 'assert (testing.setConfig(createMapFromLowLevelDict(boc.decode(fs.readBytes("block.boc")!)!))) throw 401;' : ''}
     testing.setNow(${clock});
+    ${libraries.join('\n    ')}
     testing.setRandomSeed(${emulator.seed});
     val pool = address("${Address.parse(c.spec.account.address)}");
     testing.setShardAccount(pool, TlbShardAccount.fromCell(boc.decode(fs.readBytes("initial.boc")!)!));
@@ -107,17 +128,20 @@ get fun \`test snapshot\`() {
             const { lt, raw_transaction, shard_account_before, shard_account, actions } = t.transactions[0]
             return { lt, raw_transaction, shard_account_before, shard_account, actions }
         })
+        const config = readFileSync(join(cwd, 'config.boc'))
+        const effective = Cell.fromBoc(config)[0]
+        if (c.history && !effective.equals(c.history.config))
+            throw new ToolError(5, 'SNAPSHOT_CONFIG', c.spec.id)
         return {
             steps,
+            configBoc: config.toString('base64'),
             configSha256: digest(join(cwd, 'config.boc')),
             metadata: {
                 version,
                 actonSha256: pins.actonSha256,
-                initialShard: shard.hash().toString('hex'),
-                lastPaid: String(clock),
-                lastLt: '0',
-                usedBits: '0',
-                usedCells: '0'
+                ...shardMetadata(c, shard, clock),
+                configHash: effective.hash().toString('hex'),
+                executionLt: steps.map((step) => step.lt)
             }
         }
     } finally {

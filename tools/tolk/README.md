@@ -123,6 +123,31 @@ The transaction embeds that cell and supplies no independent BoC file for it
 
 With no cell prediction the driver checks only decoded fields
 
+### Reproduce the starting state
+
+For each case, keep the original account and block configuration under the manifest directory
+
+Use the [same file and cell pins](../../spec/tolk.spec.md#inputs) as for `code` and `data` on each BoC below
+
+| Case field | Input |
+|---|---|
+| `history.version` | `1` |
+| `history.block` | `workchain` of `0` or `-1`, 16 lowercase hex digits for `shard`, unsigned 32-bit `seqno`, 64 lowercase hex digits each for `rootHash` and `fileHash` |
+| `history.shardAccount` | The full `ShardAccount`, including storage usage and the previous transaction |
+| `history.config` | The root of the local configuration dictionary for that block |
+| `libraries` | Optional list of library cells, each with `file`, `sha256` and the requested `hash` |
+| `messages[].envelope` | Optional original internal message, including the header and body |
+
+Keep the existing `account` and `messages` fields so the driver can check the supplied cells before a run
+
+Use an envelope to preserve the input creation time and forwarding fee across independent runs
+
+Inspect `emulator.cases[].metadata` in the report for the initial root, the previous transaction, the execution LTs and the inputs supplied by the harness
+
+Omit the whole `history` object for a synthetic account, keep the original files for offline replay in either case
+
+The [Counter tests](tests/snapshot.test.ts) exercise two accounts with different storage histories, change a configuration and remove a required library
+
 ### Require snapshot fields
 
 The model and the decoder can both leave out the same field

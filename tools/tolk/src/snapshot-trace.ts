@@ -111,6 +111,9 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 invalid('transaction identity')
             if (tx.address !== integer(pool.hash) || tx.oldStatus !== 'active' || tx.endStatus !== 'active')
                 invalid('account')
+            const envelope = c.envelopes?.[i]
+            if (envelope && !cell.refs[0]?.beginParse().loadMaybeRef()?.equals(envelope))
+                invalid('inMessage envelope')
             const input = c.spec.messages[i],
                 m = tx.inMessage,
                 info = m?.info
