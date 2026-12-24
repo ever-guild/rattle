@@ -19,6 +19,7 @@ import { join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import {
     Address,
+    Dictionary,
     beginCell,
     Cell,
     loadTransaction,
@@ -29,7 +30,7 @@ import {
 } from '@ton/core'
 import { sha, save, json } from '../src/proof.ts'
 import { manifest, loadCase } from '../src/snapshot-input.ts'
-import { runActon } from '../src/snapshot-acton.ts'
+import { readback, runActon } from '../src/snapshot-acton.ts'
 import { observeFields } from '../src/snapshot-fields.ts'
 import { validateSteps } from '../src/snapshot-trace.ts'
 import type { RawStep, RequiredField } from '../src/snapshot-types.ts'
@@ -938,7 +939,21 @@ test('Historical snapshots use the original account, configuration and transacti
     const capture = json(join(cwd, synthetic.bundle)).cases[0]
     assert.equal(capture.metadata.source, 'synthetic')
     assert(capture.metadata.supplied.includes('usedCells'))
-    const config = saveCell(cwd, 'block.boc', Cell.fromBase64(capture.configBoc))
+    const baseConfig = Cell.fromBase64(capture.configBoc)
+    const config = saveCell(cwd, 'block.boc', baseConfig)
+    const params = Dictionary.loadDirect(Dictionary.Keys.Int(32), Dictionary.Values.Cell(), baseConfig)
+    const gas = params.get(21)!.beginParse()
+    const prefix = gas.loadBits(72),
+        price = gas.loadUintBig(64)
+    params.set(
+        21,
+        beginCell()
+            .storeBits(prefix)
+            .storeUint(price + 1n, 64)
+            .storeSlice(gas)
+            .endCell()
+    )
+    const expensive = saveCell(cwd, 'new-block.boc', beginCell().storeDictDirect(params).endCell())
     const block = {
         workchain: -1,
         shard: '8000000000000000',
@@ -961,10 +976,25 @@ test('Historical snapshots use the original account, configuration and transacti
             n + '-shard.boc',
             beginCell().store(storeShardAccount(shard)).endCell()
         )
-        return { ...input.cases[0], id: 'counter' + n, history: { version: 1, shardAccount, config, block } }
+        return {
+            ...input.cases[0],
+            id: 'counter' + n,
+            history: { version: 1, shardAccount, config: n === 1 ? config : expensive, block }
+        }
     })
     save(file, { ...input, cases })
     const report = run(0)
+    const [a, b] = json(join(cwd, report.bundle)).cases.map((row: { steps: RawStep[] }) => {
+        const tx = loadTransaction(Cell.fromBase64(row.steps[0].raw_transaction).beginParse())
+        assert.equal(tx.description.type, 'generic')
+        assert.equal(tx.description.computePhase.type, 'vm')
+        return {
+            storage: tx.description.storagePhase!.storageFeesCollected,
+            gas: tx.description.computePhase.gasFees
+        }
+    })
+    assert.ok(a.storage > 0n && b.storage > a.storage)
+    assert.equal(b.gas - a.gas, 1n)
     for (const [i, c] of cases.entries()) {
         const { metadata } = report.emulator.cases[i]
         assert.equal(metadata.initialShard, c.history.shardAccount.hash)
@@ -973,7 +1003,8 @@ test('Historical snapshots use the original account, configuration and transacti
         assert.equal(metadata.lastHash, (101 + i).toString(16).padStart(64, '0'))
         assert.equal(metadata.lastPaid, String(input.emulator.clock - 1000 * (i + 1)))
         assert.equal(metadata.usedCells, String(10 * (i + 1)))
-        assert.equal(metadata.configHash, config.hash)
+        assert.equal(metadata.configHash, c.history.config.hash)
+        assert.deepEqual(metadata.supplied, ['messages/0/header', 'messages/1/header'])
         assert.deepEqual(
             metadata.executionLt,
             report.coverage[c.id].observations.map((o: { lt: string }) => o.lt)
@@ -984,6 +1015,20 @@ test('Historical snapshots use the original account, configuration and transacti
         )
         assert.deepEqual(replay.coverage[c.id], report.coverage[c.id])
     }
+    const spec = manifest(JSON.stringify({ ...input, cases }))
+    const selected = loadCase(cwd, spec.cases[0])
+    assert.throws(
+        () => readback(selected, readFileSync(join(cwd, expensive.file))),
+        (e: unknown) => e instanceof ToolError && e.code === 'SNAPSHOT_CONFIG'
+    )
+    save(file, { ...input, cases: [{ ...cases[0], clock: input.emulator.clock - 1001 }] })
+    assert.match(run(5).error.message, /lastPaid exceeds clock/)
+    for (const shard of ['c000000000000000', '0000000000000000', '0000000000000001']) {
+        const history = { ...cases[0].history, block: { ...block, workchain: 0, shard } }
+        save(file, { ...input, cases: [{ ...cases[0], history }] })
+        assert.match(run(5).error.message, /history.block.shard/)
+    }
+    save(file, { ...input, cases })
     const original = readFileSync(join(cwd, config.file))
     const altered = Cell.EMPTY.toBoc()
     writeFileSync(join(cwd, config.file), altered)
@@ -1051,4 +1096,31 @@ test('Counter uses only pinned library cells for local execution and offline rep
     assert.deepEqual(replay(0).coverage.counter, first.coverage.counter)
     unlinkSync(join(cwd, library.file))
     assert.match(replay(5).error.message, new RegExp(library.hash))
+})
+
+test('Replay checks the saved configuration and accepts legacy synthetic runs', (t) => {
+    const { cwd, run, cli } = project(t, true)
+    const report = run(0)
+    const path = join(cwd, report.bundle)
+    const data = json(path)
+    const original = data.cases[0]
+    function replay(exit: number) {
+        save(path, data)
+        return cli(
+            ['replay', report.bundle, '--case', 'counter', '--bundle-sha256', sha(readFileSync(path))],
+            exit
+        )
+    }
+    const malformed = Buffer.of(42)
+    data.cases[0] = { ...original, configBoc: malformed.toString('base64'), configSha256: sha(malformed) }
+    assert.equal(replay(5).error.code, 'SNAPSHOT_INTEGRITY')
+    const { initialShard, lastPaid, lastLt, usedBits, usedCells, version, actonSha256 } = original.metadata
+    data.cases[0] = {
+        steps: original.steps,
+        configSha256: original.configSha256,
+        metadata: { initialShard, lastPaid, lastLt, usedBits, usedCells, version, actonSha256 }
+    }
+    assert.equal(replay(0).traceCheck, 'matched')
+    data.cases[0].metadata.lastPaid = '1'
+    assert.equal(replay(5).error.code, 'SNAPSHOT_INTEGRITY')
 })

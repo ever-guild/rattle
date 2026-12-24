@@ -31,6 +31,16 @@ export function initialShard(c: LoadedCase, clock: number) {
         .endCell()
 }
 
+export function readback(c: LoadedCase, bytes: Buffer) {
+    try {
+        const roots = Cell.fromBoc(bytes)
+        if (roots.length === 1 && (!c.history || roots[0].equals(c.history.config))) return roots[0]
+    } catch {
+        // A malformed readback and a different root both fail the configuration check
+    }
+    throw new ToolError(5, 'SNAPSHOT_CONFIG', c.spec.id)
+}
+
 export function runActon(c: LoadedCase, emulator: Emulator) {
     const binary = spawnSync('which', ['acton'], { encoding: 'utf8' }).stdout?.trim()
     const pins = json(join(base, 'fixtures/baseline.json'))
@@ -129,9 +139,7 @@ get fun \`test snapshot\`() {
             return { lt, raw_transaction, shard_account_before, shard_account, actions }
         })
         const config = readFileSync(join(cwd, 'config.boc'))
-        const effective = Cell.fromBoc(config)[0]
-        if (c.history && !effective.equals(c.history.config))
-            throw new ToolError(5, 'SNAPSHOT_CONFIG', c.spec.id)
+        const effective = readback(c, config)
         return {
             steps,
             configBoc: config.toString('base64'),

@@ -40,9 +40,9 @@ rattle-tolk replay "$(jq -r .bundle run.json)" --case USDT \
 | Exit | Result |
 |---|---|
 | `0` | The selected fields match with `traceCheck=matched` and `modelProof=unproved` |
-| `2` | The run lacks a required input, the manifest is invalid or the transaction falls outside the profile |
+| `2` | The manifest is invalid, a run lacks code, data or a message body, or the transaction falls outside the profile |
 | `4` | The report identifies the first difference and gives the expected and observed values |
-| `5` | A tool failed, evidence is inconsistent or replay lacks a required file |
+| `5` | A tool failed, captured evidence is missing or inconsistent, or replay lacks a required file |
 
 ### Select a model by code hash
 
@@ -139,6 +139,14 @@ Use the [same file and cell pins](../../spec/tolk.spec.md#inputs) as for `code` 
 | `messages[].envelope` | Optional original internal message, including the header and body |
 
 Keep the existing `account` and `messages` fields so the driver can check the supplied cells before a run
+
+The case clock must reach the account's `lastPaid` time
+
+Use the full masterchain shard for a configuration anchor or a basechain shard that contains the account address
+
+`origin.block` and `origin.lastTransaction` are descriptive labels, the driver checks the predecessor against the saved shard account
+
+A missing history file, library, envelope or saved transaction is missing evidence and returns exit `5`
 
 Use an envelope to preserve the input creation time and forwarding fee across independent runs
 

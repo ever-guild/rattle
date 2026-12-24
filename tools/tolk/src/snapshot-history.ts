@@ -41,6 +41,16 @@ export function checkHistory(c: LoadedCase) {
         throw new ToolError(5, 'SNAPSHOT_ACCOUNT', c.spec.id + ' ' + field)
     }
     try {
+        const block = c.spec.history!.block
+        const shardId = BigInt('0x' + block.shard)
+        const marker = shardId & -shardId
+        const prefix = Address.parse(input.address).hash.readBigUInt64BE()
+        if (
+            block.workchain === -1
+                ? shardId !== 1n << 63n
+                : !marker || marker < 8n || ((shardId ^ prefix) & -(marker << 1n)) !== 0n
+        )
+            invalid('history.block.shard')
         const slice = shardAccount.beginParse()
         const shard = loadShardAccount(slice)
         slice.endParse()
@@ -77,6 +87,16 @@ export function checkReferences(c: LoadedCase) {
     }
 }
 
+export function checkClock(c: LoadedCase, clock: number) {
+    if (!c.history) return
+    const paid = loadShardAccount(c.history.shardAccount.beginParse()).account!.storageStats.lastPaid
+    if (paid > clock)
+        throw new ToolError(5, 'SNAPSHOT_ACCOUNT', c.spec.id + ' lastPaid exceeds clock', {
+            expected: clock,
+            actual: paid
+        })
+}
+
 export function shardMetadata(c: LoadedCase, shard: Cell, clock: number) {
     const previous = loadShardAccount(shard.beginParse())
     const account = previous.account!
@@ -85,9 +105,12 @@ export function shardMetadata(c: LoadedCase, shard: Cell, clock: number) {
         block: c.spec.history?.block,
         configInputSha256: c.spec.history?.config.sha256,
         inbound: c.spec.messages.map((m) => m.envelope?.hash ?? 'synthetic'),
-        supplied: c.history
-            ? []
-            : ['lastPaid', 'lastLt', 'lastHash', 'storageLt', 'usedBits', 'usedCells', 'config'],
+        supplied: [
+            ...(c.history
+                ? []
+                : ['lastPaid', 'lastLt', 'lastHash', 'storageLt', 'usedBits', 'usedCells', 'config']),
+            ...c.spec.messages.flatMap((m, i) => (m.envelope ? [] : ['messages/' + i + '/header']))
+        ],
         initialShard: shard.hash().toString('hex'),
         clock,
         lastPaid: String(account.storageStats.lastPaid),

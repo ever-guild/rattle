@@ -1,5 +1,5 @@
 import { Cell } from '@ton/core'
-import { shardMetadata } from './snapshot-history.ts'
+import { checkClock, shardMetadata } from './snapshot-history.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -220,6 +220,7 @@ export async function snapshot(
     const unavailable = () => new ToolError(5, 'VERSION_BINDING', omitted.join(', '))
     if (!selected.length || (replay && omitted.includes(replay.id))) throw unavailable()
     const cases = selected.map(({ spec: c }) => loadCase(root, c, missing))
+    for (const c of cases) checkClock(c, c.spec.clock ?? spec.emulator.clock)
     const external = cases.map((c) => {
         if (!c.saved) return []
         const messages = c.spec.messages.slice(0, c.saved.length)
@@ -281,8 +282,13 @@ export async function snapshot(
             } else {
                 if (typeof configBoc !== 'string') damaged(bad)
                 const config = Buffer.from(configBoc, 'base64')
-                if (sha(config) !== configSha256) damaged(bad)
-                const roots = Cell.fromBoc(config)
+                if (config.toString('base64') !== configBoc || sha(config) !== configSha256) damaged(bad)
+                let roots: Cell[]
+                try {
+                    roots = Cell.fromBoc(config)
+                } catch {
+                    damaged(bad)
+                }
                 if (roots.length !== 1 || (c.history && !roots[0].equals(c.history.config))) damaged(bad)
                 const expected = {
                     ...initial,
