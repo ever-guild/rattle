@@ -1,10 +1,12 @@
+import { Cell } from '@ton/core'
+import { checkClock, shardMetadata } from './snapshot-history.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { canonical } from './abi.ts'
 import { compareCell } from './cell-diff.ts'
 import { parseUnique } from './json.ts'
-import { digest, save, sha } from './proof.ts'
+import { base, digest, json, save, sha } from './proof.ts'
 import { ToolError } from './types.ts'
 import { initialShard, runActon } from './snapshot-acton.ts'
 import { validateSteps } from './snapshot-trace.ts'
@@ -218,6 +220,7 @@ export async function snapshot(
     const unavailable = () => new ToolError(5, 'VERSION_BINDING', omitted.join(', '))
     if (!selected.length || (replay && omitted.includes(replay.id))) throw unavailable()
     const cases = selected.map(({ spec: c }) => loadCase(root, c, missing))
+    for (const c of cases) checkClock(c, c.spec.clock ?? spec.emulator.clock)
     const external = cases.map((c) => {
         if (!c.saved) return []
         const messages = c.spec.messages.slice(0, c.saved.length)
@@ -252,20 +255,55 @@ export async function snapshot(
             report.ruleEvidence = rule
             if (rule.connection === 'direct-adapter') report.checkedProperties.push('rule.' + rule.definition)
         }
-        if (bundle.cases.length !== cases.length) damaged('case count')
+        if (!Array.isArray(bundle.cases) || bundle.cases.length !== cases.length) damaged('case count')
+        const pins = json(join(base, 'fixtures/baseline.json'))
         // Check every case before reporting the first model mismatch
         all = cases.map((c, i) => {
-            const { metadata, configSha256, steps } = bundle.cases[i]
+            const bad = c.spec.id + ' emulator metadata'
+            if (!bundle.cases[i]) damaged(bad)
+            const { metadata, configBoc, configSha256, steps } = bundle.cases[i]
             const clock = c.spec.clock ?? spec.emulator.clock
+            const initial = shardMetadata(c, initialShard(c, clock), clock)
             if (
+                !Array.isArray(steps) ||
+                steps.some((step) => typeof step?.lt !== 'string') ||
+                typeof configSha256 !== 'string' ||
                 !/^[a-f0-9]{64}$/.test(configSha256) ||
-                metadata.initialShard !== initialShard(c, clock).hash().toString('hex') ||
-                metadata.lastPaid !== String(clock) ||
-                metadata.lastLt !== '0' ||
-                metadata.usedBits !== '0' ||
-                metadata.usedCells !== '0'
+                typeof metadata?.version !== 'string' ||
+                metadata.actonSha256 !== pins.actonSha256 ||
+                !metadata.version.startsWith('acton ' + spec.emulator.acton + ' ')
             )
-                damaged(c.spec.id + ' emulator metadata')
+                damaged(bad)
+            if (
+                configBoc === undefined &&
+                metadata.source === undefined &&
+                !c.history &&
+                !c.libraries &&
+                !c.envelopes?.some(Boolean)
+            ) {
+                // Older synthetic runs recorded the configuration digest alone
+                for (const key of ['initialShard', 'lastPaid', 'lastLt', 'usedBits', 'usedCells'] as const)
+                    if (metadata[key] !== initial[key]) damaged(bad)
+            } else {
+                if (typeof configBoc !== 'string') damaged(bad)
+                const config = Buffer.from(configBoc, 'base64')
+                if (config.toString('base64') !== configBoc || sha(config) !== configSha256) damaged(bad)
+                let roots: Cell[]
+                try {
+                    roots = Cell.fromBoc(config)
+                } catch {
+                    damaged(bad)
+                }
+                if (roots.length !== 1 || (c.history && !roots[0].equals(c.history.config))) damaged(bad)
+                const expected = {
+                    ...initial,
+                    version: metadata.version,
+                    actonSha256: metadata.actonSha256,
+                    configHash: roots[0].hash().toString('hex'),
+                    executionLt: steps.map((step) => step.lt)
+                }
+                if (canonical(metadata) !== canonical(expected)) damaged(bad)
+            }
             return validateSteps(c, steps, spec.emulator)
         })
         if (!saved) {

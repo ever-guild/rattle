@@ -40,9 +40,9 @@ rattle-tolk replay "$(jq -r .bundle run.json)" --case USDT \
 | Exit | Result |
 |---|---|
 | `0` | The selected fields match with `traceCheck=matched` and `modelProof=unproved` |
-| `2` | The run lacks a required input, the manifest is invalid or the transaction falls outside the profile |
+| `2` | The manifest is invalid, a run lacks code, data or a message body, or the transaction falls outside the profile |
 | `4` | The report identifies the first difference and gives the expected and observed values |
-| `5` | A tool failed, evidence is inconsistent or replay lacks a required file |
+| `5` | A tool failed, captured evidence is missing or inconsistent, or replay lacks a required file |
 
 ### Select a model by code hash
 
@@ -74,6 +74,10 @@ Use one entry for each root hash of the code cell
 Replace the example hash with `account.code.hash`
 
 A rule can restrict the effective clock with inclusive `from` and `through` seconds, the network and the SHA-256 of the Acton configuration in `configSha256`
+
+For a rule, copy `emulator.cases[].configSha256` from the report
+
+Acton can serialize the same root differently, so the digest of the [original file](#reproduce-the-starting-state) in `metadata.configInputSha256` can differ
 
 For an assumption inferred from examples use `"evidence": "observed"` and give the reason in `reason`
 
@@ -122,6 +126,39 @@ Set `compareCanonicalBytes: true` next to `boc` to compare the predicted file by
 The transaction embeds that cell and supplies no independent BoC file for it
 
 With no cell prediction the driver checks only decoded fields
+
+### Reproduce the starting state
+
+For each case, keep the original account and block configuration under the manifest directory
+
+Use the [same file and cell pins](../../spec/tolk.spec.md#inputs) as for `code` and `data` on each BoC below
+
+| Case field | Input |
+|---|---|
+| `history.version` | `1` |
+| `history.block` | `workchain` of `0` or `-1`, 16 lowercase hex digits for `shard`, unsigned 32-bit `seqno`, 64 lowercase hex digits each for `rootHash` and `fileHash` |
+| `history.shardAccount` | The full `ShardAccount`, including storage usage and the previous transaction |
+| `history.config` | The root of the local configuration dictionary for that block |
+| `libraries` | Optional list of library cells, each with `file`, `sha256` and the requested `hash` |
+| `messages[].envelope` | Optional original internal message, including the header and body |
+
+Keep the existing `account` and `messages` fields so the driver can check the supplied cells before a run
+
+The case clock must reach the account's `lastPaid` time
+
+Use the full masterchain shard for a configuration anchor or a basechain shard at depth 0 to 60 that contains the account address
+
+`origin.block` and `origin.lastTransaction` are descriptive labels, the driver checks the predecessor against the saved shard account
+
+A missing history file, library, envelope or saved transaction is missing evidence and returns exit `5`
+
+Use an envelope to preserve the input creation time and forwarding fee across independent runs
+
+Inspect `emulator.cases[].metadata` in the report for the initial root, the previous transaction, the execution LTs and the inputs supplied by the harness
+
+Omit the whole `history` object for a synthetic account, keep the original files for offline replay in either case
+
+The [Counter tests](tests/snapshot.test.ts) exercise two accounts with different storage histories, change a configuration and remove a required library
 
 ### Require snapshot fields
 

@@ -7,9 +7,17 @@ import type { Cell } from '@ton/core'
 export const snapshotSchema = 1
 
 export type Boc = { file: string; sha256: string; hash: string }
+export type History = {
+    version: 1
+    shardAccount: Boc
+    config: Boc
+    block: { workchain: number; shard: string; seqno: number; rootHash: string; fileHash: string }
+}
 export type SnapshotCase = {
     id: string
     clock?: number
+    history?: History
+    libraries?: Boc[]
     account: {
         type: 'active'
         network: string
@@ -19,7 +27,14 @@ export type SnapshotCase = {
         data: Boc
         origin: { source: string; capturedAt: string; block?: string; lastTransaction?: string }
     }
-    messages: { sender: string; destination: string; value: string; bounce: boolean; body: Boc }[]
+    messages: {
+        sender: string
+        destination: string
+        value: string
+        bounce: boolean
+        body: Boc
+        envelope?: Boc
+    }[]
     saved?: { file: string; sha256: string }
 }
 export type Emulator = { acton: string; clock: number; seed: string }
@@ -44,9 +59,12 @@ export type Snapshot = {
 }
 export type LoadedCase = {
     spec: SnapshotCase
+    history?: { shardAccount: Cell; config: Cell }
+    libraries?: Cell[]
     code: Cell
     data: Cell
     bodies: Cell[]
+    envelopes?: (Cell | undefined)[]
     saved?: RawStep[]
 }
 export type RawStep = {

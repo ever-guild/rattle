@@ -258,11 +258,29 @@ The [Moon example](../tools/tolk/research/moon/prepare.mjs) records the RPC resp
 
 #### Transaction boundary
 
-The [Acton harness](../tools/tolk/src/snapshot-acton.ts) creates a fresh shard account for each case at the supplied address
+Without `history`, the [Acton harness](../tools/tolk/src/snapshot-acton.ts) builds the active account at the supplied address, sets the last payment time to the case clock and sets storage usage and previous transaction identifiers to zero
 
-It sets the last payment time to the case clock and initializes storage usage and previous transaction identifiers to zero
+For a [saved account and block configuration](../tools/tolk/README.md#reproduce-the-starting-state), require `history.version = 1` and the original `shardAccount` and `config` cells
 
-The run records the local configuration digest and the account metadata used by the harness
+Check that the case clock is at least the account's `lastPaid` time
+
+Accept the full masterchain shard as a configuration reference or a basechain shard at depth 0 to 60 that contains the account address
+
+Match the address, balance, code and data against the account in the first cell before invoking the model, preserve the storage statistics and previous transaction identifiers, then check the installed configuration root
+
+Record the block reference supplied by the caller, the Unix clock, the previous transaction hash and LT, each execution LT and both configuration digests
+
+Use `metadata.configInputSha256` for the supplied file and `configSha256` for the BoC read back from Acton when selecting rules
+
+The manifest binds the case to those files without establishing inclusion in a block
+
+For a library reference require the target in the case's `libraries` list, including references inside declared libraries
+
+On run and replay, resolve each local BoC once and check its file digest and root hash, reject duplicate declarations and report a missing dependency by its requested hash
+
+For `messages[].envelope`, validate the sender, destination, amount, bounce flag and body, submit the original internal message cell unchanged and check it against the transaction's inbound reference
+
+Without an envelope, [Acton constructs the header](https://github.com/ton-blockchain/acton/blob/v1.2.1/crates/ton-emulator/src/emulator.rs#L491-L530) and uses the host clock for `created_at`, so repeated runs can have different transaction hashes
 
 The [trace reader](../tools/tolk/src/snapshot-trace.ts) checks the following before the model runs
 
