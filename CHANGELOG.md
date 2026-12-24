@@ -8,6 +8,7 @@
 - Indexed [919 TVM instructions](tvm-model/COVERAGE.md) and compared [24 arithmetic programs](tvm-model/README.md) in Lean and Fift
 - Reported the module, definition, goal and kind of a [rejected Tolk proof](tools/tolk/README.md#read-the-result) in JSON
 - Linked [checked Rattle rules](tools/tolk/README.md#check-a-rule-used-by-the-model) to their calls and reported snapshot properties separately from trace matches
+- Compared [aborted transactions](tools/tolk/README.md#check-an-aborted-transaction) and [reconciled the balance](tools/tolk/README.md#reconcile-the-balance) with storage, gas and message fees
 - Replayed [saved shard accounts](tools/tolk/README.md#reproduce-the-starting-state) with a pinned block configuration, local TVM libraries and original internal messages
 - Listed the selected [Tolk driver](tools/tolk/README.md#identify-the-installed-driver), supported commands and schema versions in `doctor --json` even when a tool is missing
 - Selected [snapshot models by code hash](tools/tolk/README.md#select-a-model-by-code-hash) and located the first differing bit or reference in predicted TON cells

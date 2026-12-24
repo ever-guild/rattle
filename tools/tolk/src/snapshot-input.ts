@@ -79,19 +79,24 @@ const validSteps = new Ajv2020().compile<RawStep[]>({
     type: 'array',
     minItems: 1,
     maxItems: 256,
-    items: object({
-        lt: decimal,
-        raw_transaction: text,
-        shard_account_before: text,
-        shard_account: text,
-        actions: { anyOf: [text, { type: 'null' }] }
-    })
+    items: object(
+        {
+            lt: decimal,
+            raw_transaction: text,
+            shard_account_before: text,
+            shard_account: text,
+            actions: { anyOf: [text, { type: 'null' }] },
+            vmLog: text
+        },
+        ['vmLog']
+    )
 })
 const valid = new Ajv2020().compile<Snapshot>(
     object(
         {
             schema: { const: snapshotSchema },
-            profile: { const: 'ton-snapshot-v1' },
+            profile: { enum: ['ton-snapshot-v1', 'ton-snapshot-phases-v1'] },
+            reconcileFees: { type: 'boolean' },
             emulator: object({ acton: { const: '1.2.1' }, clock, seed: decimal }),
             model: text,
             rule: text,
@@ -107,7 +112,7 @@ const valid = new Ajv2020().compile<Snapshot>(
             assumptions: { type: 'array', items: text },
             cases: { type: 'array', minItems: 1, maxItems: 64, items: item }
         },
-        ['rule', 'ruleCheck', 'properties', 'model', 'decoder', 'versions', 'requiredFields']
+        ['rule', 'ruleCheck', 'properties', 'model', 'decoder', 'versions', 'requiredFields', 'reconcileFees']
     )
 )
 
@@ -138,6 +143,8 @@ export function manifest(data: string) {
         for (const { interval, source } of version.rules)
             if ((interval.from ?? 0) > (interval.through ?? 4294967295))
                 throw new ToolError(2, 'RULE_INTERVAL', source)
+    if (v.profile !== 'ton-snapshot-phases-v1' && v.reconcileFees !== undefined)
+        throw new ToolError(2, 'SNAPSHOT_PROFILE', 'reconcileFees requires ton-snapshot-phases-v1')
     const paths = new Set<string>()
     for (const { path, when, sources } of v.requiredFields ?? []) {
         const send = /^\/sends\/(0|[1-9][0-9]*)\/[^/]+$/.test(path)
@@ -164,7 +171,11 @@ export function manifest(data: string) {
     if (BigInt(v.emulator.seed) >= 1n << 256n) throw new ToolError(2, 'SNAPSHOT_RANGE', 'seed')
     for (const c of v.cases) {
         const a = address(c.account.address)
-        if (c.saved && !v.requiredFields?.some((f) => f.sources.includes('saved')))
+        if (
+            c.saved &&
+            v.profile !== 'ton-snapshot-phases-v1' &&
+            !v.requiredFields?.some((f) => f.sources.includes('saved'))
+        )
             throw new ToolError(2, 'SNAPSHOT_FIELD', 'No field requests saved evidence for ' + c.id)
         if (ids.has(c.id)) throw new ToolError(2, 'DUPLICATE_CASE', c.id)
         ids.add(c.id)

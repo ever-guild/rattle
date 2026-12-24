@@ -54,7 +54,7 @@ type Observation = {
     lt: string
     request: Fields
     state: Fields
-    exit: number
+    exit: number | null
     sends: { fields: Fields }[]
 }
 type Evidence = {
@@ -68,7 +68,7 @@ type Evidence = {
 }
 
 function lookup(row: Observation, path: string) {
-    if (path === '/exit') return String(row.exit)
+    if (path === '/exit') return row.exit === null ? undefined : String(row.exit)
     if (path.startsWith('/request/')) return row.request[path.slice('/request/'.length)]
     const send = /^\/sends\/(0|[1-9][0-9]*)\/([^/]+)$/.exec(path)
     if (send) return row.sends[Number(send[1])]?.fields[send[2]]

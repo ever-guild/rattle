@@ -29,7 +29,8 @@
     "profile": {
       "enum": [
         "ton-internal-v1",
-        "ton-snapshot-v1"
+        "ton-snapshot-v1",
+        "ton-snapshot-phases-v1"
       ]
     },
     "status": {
@@ -125,12 +126,7 @@
         },
         "profiles": {
           "type": "array",
-          "items": {
-            "enum": [
-              "ton-internal-v1",
-              "ton-snapshot-v1"
-            ]
-          },
+          "items": { "enum": ["ton-internal-v1", "ton-snapshot-v1", "ton-snapshot-phases-v1"] },
           "minItems": 1,
           "uniqueItems": true
         },
@@ -399,7 +395,7 @@
     "crossVersion": {"type":"object"}
   },
   "additionalProperties": false,
-  "if": {"properties": {"profile": {"const": "ton-snapshot-v1"}}},
+  "if": {"properties": {"profile": {"enum": ["ton-snapshot-v1", "ton-snapshot-phases-v1"]}}},
   "then": {
     "properties": {
       "coverage": {

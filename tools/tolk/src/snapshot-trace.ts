@@ -1,4 +1,6 @@
 import { Address, Cell, loadShardAccount, loadTransaction, loadOutList, type Transaction } from '@ton/core'
+import { phaseResult } from './snapshot-phases.ts'
+import { feeReport } from './snapshot-fees.ts'
 import { ToolError } from './types.ts'
 import { initialShard } from './snapshot-acton.ts'
 import type { BoundarySend, BoundaryStep, Emulator, LoadedCase, RawStep } from './snapshot-types.ts'
@@ -147,13 +149,20 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 return state.state.data
             }
             previous = after
-            return {
-                pre: data(pre),
-                post: data(post),
-                lt: step.lt,
-                hash: cell.hash().toString('hex'),
-                ...outgoing(tx, step.actions, pool)
-            }
+            const roots = { pre: data(pre), post: data(post), lt: step.lt, hash: cell.hash().toString('hex') }
+            if (!c.phases) return { ...roots, ...outgoing(tx, step.actions, pool) }
+            const { phases, proposals } = phaseResult(tx, step, pool, roots.pre, roots.post)
+            const d = tx.description
+            if (d.type !== 'generic') unsupported('Transaction type')
+            const result = phases.aborted
+                ? {
+                      exit: d.computePhase.type === 'vm' ? d.computePhase.exitCode : null,
+                      sends: [],
+                      actions: proposals
+                  }
+                : outgoing(tx, step.actions, pool)
+            const fees = feeReport(tx, cell, before, after, result.sends, c.history?.config)
+            return { ...roots, ...result, phases, fees }
         } catch (e) {
             const err = e instanceof ToolError ? e : new ToolError(5, 'SNAPSHOT_EVIDENCE', String(e))
             throw new ToolError(err.exit, err.code, c.spec.id + ' step ' + (i + 1) + ' ' + err.message, {
