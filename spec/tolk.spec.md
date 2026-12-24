@@ -425,6 +425,32 @@ Retain the first applicable counterexample with its input and replay command
 
 Checked commands ignore the development cache, which retains the executable only after the driver saves a bundle
 
+### Delivery between two active accounts
+
+The [delivery profile](../tools/tolk/README.md#follow-a-message-between-accounts) starts with two complete shard accounts and original internal messages
+
+For each event submit one message, advance only its recipient and retain the complete resulting account for the next event
+
+Link an output to the original input by representation hash and both addresses
+
+Keep the sender's transaction hash, LT and output index even when no recipient transaction is available
+
+Count each receipt once, report ambiguous links as incomplete and keep the bounce request flag separate from the flag on a bounced message
+
+Report the selected field before and after each delivery, the compute result, abort status, caller-declared role and the messages still waiting for delivery
+
+The [scheduler](../tools/tolk/src/delivery-queue.ts) requires every send to precede its delivery and counts legal orders over the declared events
+
+Respect additional ordering constraints and minimum delays without moving the clock backwards
+
+Save one self-contained bundle per selected order, validate its transactions, configuration and account chain on replay without enumerating other orders
+
+A step limit interrupts the run at the first pending event and leaves a final assertion unchecked
+
+Record an observed violation separately from an interrupted schedule or a finite match
+
+The experiment leaves undeclared events, network scheduling and the universal invariant open
+
 ### File ownership
 
 | Path | Owner and purpose |

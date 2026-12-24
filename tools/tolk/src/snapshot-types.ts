@@ -60,6 +60,7 @@ export type Snapshot = {
 }
 export type LoadedCase = {
     phases?: boolean
+    delivery?: { before: Cell; bounced: boolean }
     spec: SnapshotCase
     history?: { shardAccount: Cell; config: Cell }
     libraries?: Cell[]

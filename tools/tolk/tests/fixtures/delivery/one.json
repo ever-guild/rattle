@@ -1,0 +1,74 @@
+{
+  "schema": 1,
+  "profile": "ton-delivery-v1",
+  "emulator": {
+    "clock": 1750000000,
+    "seed": "42",
+    "acton": "1.2.1"
+  },
+  "accounts": [
+    {
+      "id": "a",
+      "shardAccount": "te6cckECBwEAAW4AAVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQJvwAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIgiAyANCdwwAAAAAAAAAAAEO5rKAE0ACBgEU/wD0pBP0vPLICwMC+NP4kY4cMO1E0PpI0x/R+JIixwXy4ZqmZAHI+lLLH8ntVODXLCIKIiGM8r/TB9Mf0SHDBvLhme1E0PpI0x/RIqAhyPpSyx/J7VQilSLAA8MAkX/ikl8D4CLABOMCggr68IAjwAWSM3aSA6TiyM+FiBL6UlAD+gKCEEFERDEEBQCEMoIImJaAyM+FCFIw+lIB+gKCGEFERDEAzwuSIc8LH8lw+wCCCKfYwMjPhQgT+lJY+gKCGEFERDEAzwuSyx/JcPsAABjPC4oSywfLH8lw+wAAS4AAYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGAAAAAQMOMbpQ==",
+      "field": {
+        "name": "amount",
+        "offset": 267,
+        "width": 32
+      }
+    },
+    {
+      "id": "b",
+      "shardAccount": "te6cckECBwEAAW4AAVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQJvwAAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMgiAyANCdwwAAAAAAAAAAAEO5rKAE0ACBgEU/wD0pBP0vPLICwMC+NP4kY4cMO1E0PpI0x/R+JIixwXy4ZqmZAHI+lLLH8ntVODXLCIKIiGM8r/TB9Mf0SHDBvLhme1E0PpI0x/RIqAhyPpSyx/J7VQilSLAA8MAkX/ikl8D4CLABOMCggr68IAjwAWSM3aSA6TiyM+FiBL6UlAD+gKCEEFERDEEBQCEMoIImJaAyM+FCFIw+lIB+gKCGEFERDEAzwuSIc8LH8lw+wCCCKfYwMjPhQgT+lJY+gKCGEFERDEAzwuSyx/JcPsAABjPC4oSywfLH8lw+wAAS4AAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEAAAAAQoRqcVw==",
+      "field": {
+        "name": "amount",
+        "offset": 267,
+        "width": 32
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "start",
+      "input": "te6cckEBAQEAYQAAvWgAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMAAICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICQF9eEAAAAAAAAAAAAAtCdwwAgoiIYgIAAAAPAfwq0Qg=="
+    },
+    {
+      "id": "other",
+      "input": "te6cckEBAQEAYQAAvWgAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgMAAMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDQF9eEAAAAAAAAAAAABNCdwwAgoiIYgAAAAATATQw6hg=="
+    },
+    {
+      "id": "request",
+      "from": "start",
+      "index": 0,
+      "role": "request",
+      "after": [
+        "other"
+      ]
+    },
+    {
+      "id": "reply",
+      "from": "request",
+      "index": 0,
+      "role": "return",
+      "delay": 30
+    }
+  ],
+  "limits": {
+    "steps": 4,
+    "schedules": 8
+  },
+  "invariant": {
+    "id": "two_credits",
+    "scope": "final",
+    "assertion": {
+      "path": "/a/amount",
+      "op": "eq",
+      "value": "14"
+    }
+  },
+  "order": [
+    "other",
+    "start",
+    "request",
+    "reply"
+  ]
+}

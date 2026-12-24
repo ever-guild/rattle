@@ -101,14 +101,16 @@ export function shardMetadata(c: LoadedCase, shard: Cell, clock: number) {
     const previous = loadShardAccount(shard.beginParse())
     const account = previous.account!
     return {
-        source: c.history ? 'history' : 'synthetic',
+        source: c.delivery ? 'embedded' : c.history ? 'history' : 'synthetic',
         block: c.spec.history?.block,
         configInputSha256: c.spec.history?.config.sha256,
         inbound: c.spec.messages.map((m) => m.envelope?.hash ?? 'synthetic'),
         supplied: [
             ...(c.history
                 ? []
-                : ['lastPaid', 'lastLt', 'lastHash', 'storageLt', 'usedBits', 'usedCells', 'config']),
+                : c.delivery
+                  ? ['config']
+                  : ['lastPaid', 'lastLt', 'lastHash', 'storageLt', 'usedBits', 'usedCells', 'config']),
             ...c.spec.messages.flatMap((m, i) => (m.envelope ? [] : ['messages/' + i + '/header']))
         ],
         initialShard: shard.hash().toString('hex'),

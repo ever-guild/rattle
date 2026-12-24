@@ -110,6 +110,8 @@ const commands = [
     'prove',
     'test [--dev]',
     'snapshot run --manifest FILE --dev',
+    'snapshot delivery --manifest FILE',
+    'replay SCHEDULE-delivery.json --bundle-sha256 SHA256',
     'check',
     'replay BUNDLE --case ID [--bundle-sha256 SHA256]'
 ]
@@ -144,7 +146,7 @@ function identifyDriver() {
         version: json(join(base, 'package.json')).version,
         revision: driverRevision(),
         profiles: snapshots
-            ? ['ton-internal-v1', 'ton-snapshot-v1', 'ton-snapshot-phases-v1']
+            ? ['ton-internal-v1', 'ton-snapshot-v1', 'ton-snapshot-phases-v1', 'ton-delivery-v1']
             : ['ton-internal-v1'],
         schemas
     }
@@ -422,6 +424,23 @@ async function main() {
         (opts.template && command !== 'new')
     )
         usage('Unexpected option')
+    if (
+        (command === 'snapshot' && args[0] === 'delivery') ||
+        (command === 'replay' && args[0]?.endsWith('-delivery.json'))
+    ) {
+        if (
+            args.length !== 1 ||
+            opts.case ||
+            opts.dev ||
+            (command === 'snapshot' ? !opts.manifest : !opts['bundle-sha256'])
+        )
+            usage('snapshot delivery --manifest FILE or replay SCHEDULE-delivery.json --bundle-sha256 SHA256')
+        const { delivery } = await import('./delivery.ts')
+        start('compare')
+        delivery(report, opts.manifest ?? args[0], dir, opts['bundle-sha256'])
+        done()
+        return
+    }
     if (command === 'snapshot' || (command === 'replay' && args[0]?.endsWith('/snapshot-bundle.json'))) {
         const { snapshot } = await import('./snapshot.ts')
         if (command === 'snapshot') {

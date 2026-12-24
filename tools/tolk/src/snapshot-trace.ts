@@ -123,7 +123,7 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 !m ||
                 m.init ||
                 info?.type !== 'internal' ||
-                info.bounced ||
+                info.bounced !== (c.delivery?.bounced ?? false) ||
                 !info.ihrDisabled ||
                 info.bounce !== input.bounce ||
                 !info.src.equals(Address.parse(input.sender)) ||
