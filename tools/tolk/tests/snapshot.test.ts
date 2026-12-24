@@ -32,12 +32,20 @@ import { sha, save, json } from '../src/proof.ts'
 import { manifest, loadCase } from '../src/snapshot-input.ts'
 import { readback, runActon } from '../src/snapshot-acton.ts'
 import { observeFields } from '../src/snapshot-fields.ts'
+import { phaseResult } from '../src/snapshot-phases.ts'
 import { validateSteps } from '../src/snapshot-trace.ts'
 import type { RawStep, RequiredField } from '../src/snapshot-types.ts'
 import { ToolError } from '../src/types.ts'
 
 const failure = (exit: number) => (e: unknown) => e instanceof ToolError && e.exit === exit
-function counter(t: test.TestContext, sends: boolean | 'seeded' = false, extraMode?: number, width = 32) {
+type Edit = (source: string) => string
+function counter(
+    t: test.TestContext,
+    sends: boolean | 'seeded' = false,
+    extraMode?: number,
+    edit?: Edit,
+    width = 32
+) {
     const cwd = mkdtempSync(join(tmpdir(), 'snapshot test '))
     t.after(() => rmSync(cwd, { recursive: true, force: true }))
     // Remove the contract sources after compilation so the runner has only the saved cells
@@ -79,6 +87,10 @@ function counter(t: test.TestContext, sends: boolean | 'seeded' = false, extraMo
     }).send(a.q == 2 ? SEND_MODE_CARRY_ALL_BALANCE : SEND_MODE_REGULAR);`
             )
         )
+    }
+    if (edit) {
+        const path = join(fixture, 'contracts/Counter.tolk')
+        writeFileSync(path, edit(readFileSync(path, 'utf8')))
     }
     execFileSync('acton', ['build', '--output-boc', 'build/boc'], { cwd: fixture })
     function boc(file: string, cell: Cell) {
@@ -183,8 +195,8 @@ test('Only snapshot run accepts --manifest with --dev', () => {
 
 // CI runs the driver tests before installing Rattle
 // The compiler stub copies a shell oracle into the same cache as a development build
-function project(t: test.TestContext, sends: boolean | 'seeded' = false, extraMode?: number) {
-    const { cwd, input } = counter(t, sends, extraMode)
+function project(t: test.TestContext, sends: boolean | 'seeded' = false, extraMode?: number, edit?: Edit) {
+    const { cwd, input } = counter(t, sends, extraMode, edit)
     const tool = join(cwd, 'tool'),
         build = join(cwd, 'source/rattle/build')
     mkdirSync(build, { recursive: true })
@@ -708,7 +720,7 @@ test('Snapshot rules distinguish finite checks, counterexamples and diagnostics 
 
 test('Use a separate model and decoder for 16-bit and 32-bit counters, including offline replay', (t) => {
     const { cwd, input, file, run, cli, decoder } = project(t, true)
-    const other = counter(t, true, undefined, 16)
+    const other = counter(t, true, undefined, undefined, 16)
     const first = input.cases[0],
         second = other.input.cases[0]
     second.id = 'short'
@@ -1148,4 +1160,236 @@ test('Replay checks the saved configuration and accepts legacy synthetic runs', 
     assert.equal(replay(0).traceCheck, 'matched')
     data.cases[0].metadata.lastPaid = '1'
     assert.equal(replay(5).error.code, 'SNAPSHOT_INTEGRITY')
+})
+
+function phaseFixture(
+    t: test.TestContext,
+    variant: 'success' | 'fail' | 'early' | 'commit' | 'skipped' | 'separate'
+) {
+    const setup = project(t, true, undefined, (source) => {
+        if (variant === 'fail') return source.replace('10000000,', '5000000000,')
+        if (variant === 'early')
+            return source.replace('SEND_MODE_REGULAR);', 'SEND_MODE_REGULAR); throw 409;')
+        if (variant === 'commit')
+            return source.replace(
+                'SEND_MODE_REGULAR);',
+                'SEND_MODE_REGULAR); commitContractDataAndActions(); throw 409;'
+            )
+        if (variant === 'separate') return source.replace('SEND_MODE_REGULAR);', '1);')
+        return source
+    })
+    const { input, decoder, file } = setup
+    const c = input.cases[0]
+    c.messages = c.messages.slice(0, 1)
+    if (variant === 'early') c.messages[0].bounce = true
+    if (variant === 'skipped') c.messages[0].value = '0'
+    const committed = variant !== 'early' && variant !== 'skipped'
+    const aborted = !committed || variant === 'fail'
+    const phases = {
+        compute: committed ? 'committed' : variant === 'early' ? 'failed' : 'skipped',
+        action: committed ? (variant === 'fail' ? 37 : 0) : null,
+        aborted,
+        bounce: variant === 'early' ? 'ok' : 'none'
+    }
+    const exit = variant === 'skipped' ? null : variant === 'early' || variant === 'commit' ? 409 : 0
+    const source = readFileSync(decoder, 'utf8')
+        .replace('exit:0,', 'exit:' + exit + ', phases:' + JSON.stringify(phases) + ',')
+        .replace("['0']", variant === 'separate' ? "['1']" : "['0']")
+    writeFileSync(
+        decoder,
+        aborted
+            ? source.replace("state:{'/counter/n':value}", 'state').replace('sends:modes.map', 'sends:[].map')
+            : source
+    )
+    input.profile = 'ton-snapshot-phases-v1'
+    save(file, input)
+    return setup
+}
+
+test('Compute can commit the same data before a successful send or an action rollback', (t) => {
+    const success = phaseFixture(t, 'success'),
+        rolledBack = phaseFixture(t, 'fail')
+    const first = success.run(0)
+    const sent = first.coverage.counter.observations[0]
+    const path = join(success.cwd, 'reference.json')
+    save(path, json(join(success.cwd, first.bundle)).cases[0].steps)
+    const saved = { file: 'reference.json', sha256: sha(readFileSync(path)) }
+    save(success.file, { ...success.input, cases: [{ ...success.input.cases[0], saved }] })
+    const repeated = success.run(0).coverage.counter.observations[0]
+    assert.equal(repeated.savedTransaction, sent.transaction)
+    assert.equal(repeated.post, sent.post)
+    assert.deepEqual(repeated.fees.messages, sent.fees.messages)
+    const report = rolledBack.run(0)
+    const aborted = report.coverage.counter.observations[0]
+    assert.equal(sent.exit, 0)
+    assert.equal(aborted.exit, 0)
+    assert.equal(sent.phases.c4, sent.post)
+    assert.equal(aborted.phases.c4, sent.phases.c4)
+    assert.equal(aborted.post, aborted.pre)
+    assert.equal(aborted.phases.action, 37)
+    assert.equal(aborted.phases.actionStatus, 'failed')
+    assert.equal(aborted.actions[0].type, 'sendMsg')
+    assert.equal(aborted.sends.length, 0)
+    assert.equal(sent.sends.length, 1)
+    assert.notEqual(aborted.phases.c5, sent.phases.c5)
+    const capture = json(join(rolledBack.cwd, report.bundle)).cases[0]
+    const c = {
+        ...loadCase(rolledBack.cwd, manifest(JSON.stringify(rolledBack.input)).cases[0]),
+        phases: true
+    }
+    for (const patch of [
+        { actions: null },
+        { vmLog: undefined },
+        { vmLog: capture.steps[0].vmLog.replace('execute POP c4', '') }
+    ]) {
+        assert.throws(
+            () => validateSteps(c, [{ ...capture.steps[0], ...patch }], rolledBack.input.emulator),
+            failure(5)
+        )
+    }
+    const raw = capture.steps[0]
+    const tx = loadTransaction(Cell.fromBase64(raw.raw_transaction).beginParse())
+    assert.equal(tx.description.type, 'generic')
+    tx.description.actionPhase = undefined
+    assert.throws(
+        () => phaseResult(tx, raw, Address.parse(c.spec.account.address), c.data, c.data),
+        failure(5)
+    )
+    save(rolledBack.file, { ...rolledBack.input, profile: 'ton-snapshot-v1' })
+    assert.match(rolledBack.run(2).error.message, /Action result 37/)
+})
+
+test('A 409 before COMMIT bounces, a 409 after COMMIT sends the reply', (t) => {
+    for (const variant of ['early', 'commit'] as const) {
+        const { run, input, cwd, cli, decoder, file } = phaseFixture(t, variant)
+        const report = run(0)
+        assert.equal(validReport(report), true, JSON.stringify(validReport.errors))
+        const o = report.coverage.counter.observations[0]
+        assert.equal(o.exit, 409)
+        assert.equal(o.phases.compute, variant === 'early' ? 'failed' : 'committed')
+        assert.equal(o.phases.actionStatus, variant === 'early' ? 'skipped' : 'applied')
+        assert.equal(o.phases.c4, variant === 'early' ? null : o.post)
+        assert.equal(o.phases.c5 === null, variant === 'early')
+        assert.equal(o.pre === o.post, variant === 'early')
+        assert.equal(o.sends.length, variant === 'early' ? 0 : 1)
+        assert.equal(!!o.phases.bounceMessage, variant === 'early')
+        const replay = cli(
+            ['replay', report.bundle, '--case', 'counter', '--bundle-sha256', report.bundleSha256],
+            0
+        )
+        assert.deepEqual(replay.coverage, report.coverage)
+        assert.equal(json(join(cwd, report.bundle)).profile, input.profile)
+        if (variant === 'early') {
+            save(file, { ...input, profile: 'ton-snapshot-v1' })
+            assert.match(run(2).error.message, /Compute exit 409/)
+            save(file, input)
+            writeFileSync(decoder, readFileSync(decoder, 'utf8').replace('"failed"', '"committed"'))
+            assert.equal(run(4).error.path, '/phases/compute')
+        }
+    }
+})
+
+test('Skipped compute has a reason and no VM exit or action list', (t) => {
+    const { run, input, file } = phaseFixture(t, 'skipped')
+    save(file, { ...input, properties: [{ ...invariant, scope: { messages: [1] } }] })
+    const report = run(0)
+    assert.equal(validReport(report), true, JSON.stringify(validReport.errors))
+    assert.equal(report.properties[0].outcome, 'UNKNOWN')
+    const o = report.coverage.counter.observations[0]
+    assert.equal(o.exit, null)
+    assert.equal(o.phases.skipReason, 'no-gas')
+    assert.equal(o.phases.action, null)
+    assert.equal(o.phases.c5, null)
+})
+
+function changeGas(config: Cell, extra: bigint) {
+    const params = Dictionary.loadDirect(Dictionary.Keys.Int(32), Dictionary.Values.Cell(), config)
+    const gas = params.get(21)!.beginParse()
+    const prefix = gas.loadBits(72),
+        flat = gas.loadUintBig(64)
+    params.set(
+        21,
+        beginCell()
+            .storeBits(prefix)
+            .storeUint(flat + extra, 64)
+            .storeSlice(gas)
+            .endCell()
+    )
+    return beginCell().storeDictDirect(params).endCell()
+}
+
+test('Fee ledger reconciles two gas tariffs, both send modes and a bounce to the nanogram', (t) => {
+    for (const variant of ['success', 'separate', 'early'] as const) {
+        const { cwd, input, file, run, cli } = phaseFixture(t, variant)
+        save(file, { ...input, reconcileFees: true })
+        const incomplete = run(5)
+        assert.equal(incomplete.error.code, 'FEES_INCOMPLETE')
+        const observed = incomplete.coverage.counter.observations[0].fees
+        assert.equal(observed.status, 'incomplete')
+        assert.equal(observed.observed.residual, '0')
+        assert.equal(observed.calculated, undefined)
+        const capture = json(join(cwd, incomplete.bundle)).cases[0]
+        const shard = loadShardAccount(Cell.fromBase64(capture.steps[0].shard_account_before).beginParse())
+        shard.account!.storageStats.lastPaid = input.emulator.clock - 100000
+        shard.account!.storageStats.used = { cells: 10n, bits: 200n }
+        const shardAccount = saveCell(
+            cwd,
+            'original.boc',
+            beginCell().store(storeShardAccount(shard)).endCell()
+        )
+        const block = {
+            workchain: -1,
+            shard: '8000000000000000',
+            seqno: 42,
+            rootHash: 'a'.repeat(64),
+            fileHash: 'b'.repeat(64)
+        }
+        const base = Cell.fromBase64(capture.configBoc)
+        const cases = [0, 17].map((n) => {
+            const config = saveCell(cwd, 'config' + n + '.boc', changeGas(base, BigInt(n)))
+            return { ...input.cases[0], id: 'test' + n, history: { version: 1, shardAccount, config, block } }
+        })
+        const source = { ...input, reconcileFees: true, cases }
+        save(file, source)
+        const report = run(0)
+        const first = report.coverage.test0.observations[0].fees
+        const second = report.coverage.test17.observations[0].fees
+        assert.equal(BigInt(second.calculated.compute) - BigInt(first.calculated.compute), 17n)
+        for (const row of [first, second]) {
+            assert.equal(row.status, 'matched')
+            assert.equal(row.calculated.residual, '0')
+            assert.equal(row.calculated.end, row.observed.end)
+            assert.ok(BigInt(row.calculated.storage) > 0n)
+            const m = row.messages[0]
+            assert.equal(
+                m.paidBy,
+                variant === 'success' ? 'message' : variant === 'early' ? 'bounce' : 'account'
+            )
+            assert.equal(m.calculated.remaining, m.remaining)
+            if (variant === 'early') assert.equal(row.calculated.bounce, m.calculated.collected)
+            else
+                assert.equal(
+                    m.actual,
+                    String(10000000n - (variant === 'success' ? BigInt(m.calculated.total) : 0n))
+                )
+        }
+        const replay = cli(
+            ['replay', report.bundle, '--case', 'test17', '--bundle-sha256', report.bundleSha256],
+            0
+        )
+        assert.deepEqual(replay.coverage.test17, report.coverage.test17)
+        const c = loadCase(cwd, manifest(JSON.stringify(source)).cases[0])
+        const steps = json(join(cwd, report.bundle)).cases[0].steps
+        const changed = validateSteps(
+            { ...c, phases: true, history: { ...c.history!, config: changeGas(base, 1n) } },
+            steps,
+            input.emulator
+        )
+        assert.deepEqual(changed[0].fees!.difference, {
+            phase: 'compute',
+            expected: String(BigInt(first.observed.compute) + 1n),
+            observed: first.observed.compute,
+            remaining: '1'
+        })
+    }
 })

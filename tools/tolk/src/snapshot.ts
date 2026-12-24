@@ -21,10 +21,10 @@ import {
 } from './snapshot-bindings.ts'
 import { loadCase, local, manifest } from './snapshot-input.ts'
 import { observeFields } from './snapshot-fields.ts'
-import type { Decoder, Fields, LoadedCase, BoundaryStep, RequiredField } from './snapshot-types.ts'
+import type { Decoder, Fields, LoadedCase, BoundaryStep, RequiredField, Snapshot } from './snapshot-types.ts'
 
 type Bundle = Provenance & {
-    profile: 'ton-snapshot-v1'
+    profile: Snapshot['profile']
     runId: string
     manifest: string
     manifestSha256: string
@@ -53,7 +53,8 @@ function compare(
     file: string,
     report: Record<string, any>,
     required: RequiredField[],
-    saved: BoundaryStep[]
+    saved: BoundaryStep[],
+    requireFees: boolean
 ) {
     const id = c.spec.id
     const observations: unknown[] = []
@@ -119,6 +120,8 @@ function compare(
             exit: t.exit,
             state: actual,
             actions: t.actions,
+            phases: t.phases,
+            fees: t.fees,
             sends
         })
         const local = { exit: t.exit, state: actual, sends: sends.map((s) => s.fields) }
@@ -133,6 +136,55 @@ function compare(
             observeFields(rules, prediction, local, recorded, location, evidence, coverage.comparisons)
         let checks = observe(exitRules)
         check('EXIT_MISMATCH', '/exit', prediction.exit, t.exit)
+        if (t.phases) {
+            const expected = prediction.phases
+            if (!expected) damaged('Missing phase prediction')
+            for (const key of ['compute', 'action', 'aborted', 'bounce', 'c4', 'c5'] as const) {
+                if ((key === 'c4' || key === 'c5') && !Object.hasOwn(expected, key)) continue
+                if (expected[key] === undefined) damaged('Missing phase prediction ' + key)
+                check('PHASE_MISMATCH', '/phases/' + key, expected[key], t.phases[key])
+            }
+            if (external) {
+                if (!external.phases || !external.fees || !t.fees) damaged('Saved phase evidence')
+                for (const key of [
+                    'compute',
+                    'action',
+                    'aborted',
+                    'bounce',
+                    'c4',
+                    'c5',
+                    'finalData'
+                ] as const)
+                    check('SAVED_PHASE_MISMATCH', '/saved/' + key, external.phases[key], t.phases[key])
+                check('SAVED_PHASE_MISMATCH', '/saved/exit', external.exit, t.exit)
+                const messages = external.fees.messages
+                check(
+                    'SAVED_PHASE_MISMATCH',
+                    '/saved/messages/length',
+                    messages.length,
+                    t.fees.messages.length
+                )
+                for (const [j, message] of messages.entries())
+                    check(
+                        'SAVED_PHASE_MISMATCH',
+                        '/saved/messages/' + j,
+                        message.hash,
+                        t.fees.messages[j].hash
+                    )
+            }
+            if (t.fees?.difference)
+                throw new ToolError(4, 'FEE_MISMATCH', t.fees.difference.phase, {
+                    ...location,
+                    ...t.fees.difference
+                })
+            if (requireFees && t.fees?.status !== 'matched')
+                throw new ToolError(
+                    5,
+                    'FEES_INCOMPLETE',
+                    t.fees?.missing ?? 'Missing fee calculation',
+                    location
+                )
+        }
         checks = observe(stateRules)
         compareFields(prediction.state, actual, '')
         check('MESSAGE_MISMATCH', '/sends/length', prediction.sends.length, sends.length)
@@ -190,7 +242,7 @@ export async function snapshot(
         if (sha(bytes) !== replay.digest) damaged('bundle SHA-256')
         saved = parseUnique(bytes.toString()) as Bundle
         if (
-            saved.profile !== report.profile ||
+            !['ton-snapshot-v1', 'ton-snapshot-phases-v1'].includes(saved.profile) ||
             saved.modelProof !== 'unproved' ||
             !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(saved.runId)
         )
@@ -203,6 +255,8 @@ export async function snapshot(
     if (saved && saved.manifestSha256 !== sha(source)) damaged('manifest')
     const spec = manifest(source),
         root = dirname(manifestFile)
+    report.profile = spec.profile
+    if (saved && saved.profile !== spec.profile) damaged('Profile')
     if (replay && !spec.cases.some((c) => c.id === replay.id))
         throw new ToolError(2, 'UNKNOWN_CASE', replay.id)
     const claims = (interrupted?: string) =>
@@ -219,7 +273,10 @@ export async function snapshot(
     const { selected, omitted } = selectCases(spec, report)
     const unavailable = () => new ToolError(5, 'VERSION_BINDING', omitted.join(', '))
     if (!selected.length || (replay && omitted.includes(replay.id))) throw unavailable()
-    const cases = selected.map(({ spec: c }) => loadCase(root, c, missing))
+    const cases = selected.map(({ spec: c }) => ({
+        ...loadCase(root, c, missing),
+        phases: spec.profile === 'ton-snapshot-phases-v1'
+    }))
     for (const c of cases) checkClock(c, c.spec.clock ?? spec.emulator.clock)
     const external = cases.map((c) => {
         if (!c.saved) return []
@@ -240,7 +297,7 @@ export async function snapshot(
         const built = bindPrograms(active, project, root, cache, saved)
         programs = built.programs
         bundle = saved ?? {
-            profile: 'ton-snapshot-v1',
+            profile: spec.profile,
             runId: report.runId,
             manifest: relative(project, manifestFile),
             manifestSha256: sha(source),
@@ -355,7 +412,16 @@ export async function snapshot(
             'data:text/javascript;base64,' + decoderBytes.toString('base64')
         )
         try {
-            compare(c, all[i], decoder, executable, report, spec.requiredFields ?? [], external[i])
+            compare(
+                c,
+                all[i],
+                decoder,
+                executable,
+                report,
+                spec.requiredFields ?? [],
+                external[i],
+                spec.reconcileFees ?? false
+            )
         } catch (e) {
             properties(e instanceof ToolError ? e.code : 'comparison interrupted')
             throw e

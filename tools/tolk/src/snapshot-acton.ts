@@ -124,7 +124,15 @@ get fun \`test snapshot\`() {
     ${calls.join('\n    ')}
 }`
         )
-        acton('test', '--save-test-trace', 'traces', '--no-studio-reporting', '--fuzz-seed', '42')
+        acton(
+            'test',
+            ...(c.phases ? ['--backtrace', 'full'] : []),
+            '--save-test-trace',
+            'traces',
+            '--no-studio-reporting',
+            '--fuzz-seed',
+            '42'
+        )
         const files = readdirSync(join(cwd, 'traces')).filter((f) => f.endsWith('_trace.json'))
         const fail = () => {
             throw new ToolError(5, 'TRACE_INCOMPLETE', c.spec.id)
@@ -136,7 +144,14 @@ get fun \`test snapshot\`() {
         const steps: RawStep[] = trace.traces.map((t: any) => {
             if (t.transactions.length !== 1 || t.failed_messages?.length || t.skipped_traces_count) fail()
             const { lt, raw_transaction, shard_account_before, shard_account, actions } = t.transactions[0]
-            return { lt, raw_transaction, shard_account_before, shard_account, actions }
+            return {
+                lt,
+                raw_transaction,
+                shard_account_before,
+                shard_account,
+                actions,
+                ...(c.phases && t.transactions[0].vm_log_diff ? { vmLog: t.transactions[0].vm_log_diff } : {})
+            }
         })
         const config = readFileSync(join(cwd, 'config.boc'))
         const effective = readback(c, config)

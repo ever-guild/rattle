@@ -143,7 +143,9 @@ function identifyDriver() {
         path: realpathSync(process.argv[1]),
         version: json(join(base, 'package.json')).version,
         revision: driverRevision(),
-        profiles: snapshots ? ['ton-internal-v1', 'ton-snapshot-v1'] : ['ton-internal-v1'],
+        profiles: snapshots
+            ? ['ton-internal-v1', 'ton-snapshot-v1', 'ton-snapshot-phases-v1']
+            : ['ton-internal-v1'],
         schemas
     }
 }

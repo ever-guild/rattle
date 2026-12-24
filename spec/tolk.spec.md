@@ -301,6 +301,38 @@ The report separates the nominal action value, the native value sent and any tok
 
 The cursor stops after one transaction, so the run establishes no recipient balance or fee calculation
 
+#### Rejected and aborted transactions
+
+Select [`ton-snapshot-phases-v1`](../tools/tolk/README.md#check-an-aborted-transaction) to compare the compute outcome, action result, abort flag and bounce outcome in addition to the model's exit, data and sends
+
+Use the compute success bit to decide whether an action phase must exist, since an exception after `COMMIT` can leave a committed result
+
+For skipped compute retain the reason and a null exit
+
+Bind the list of proposed actions to the action list hash, keep any bounce separate from sends and check the final data against the prestate on rollback
+
+On action failure recover a direct `POP c4` from the full Acton log, checking the instruction count and final action cell
+
+A missing phase, missing operand or unsupported register update leaves that evidence incomplete and returns exit `5`
+
+The recorded VM log is trusted for the discarded register value, the transaction alone does not establish it
+
+When the caller supplies a saved reference, compare the phase outcomes, final data root and original message hashes in send order for each supplied step
+
+#### Native balance
+
+The phase profile [prices each transaction](../tools/tolk/README.md#reconcile-the-balance) using the saved storage counters, elapsed time, recorded gas units and the distinct descendants of each original outgoing cell
+
+Apply the basechain prices from configuration parameters 18, 21 and 25
+
+Deduct the actual outgoing values, collected fees and remaining forwarding fees once each, including a bounced message when present
+
+Report the recorded and calculated amounts separately and keep the first differing phase
+
+Requiring `reconcileFees` rejects an incomplete calculation even when the recorded total reconciles the balance
+
+The comparison leaves the correctness of the measured gas usage and the recipient's subsequent execution open
+
 #### Model and comparison
 
 Implement [`Decoder`](../tools/tolk/src/snapshot-types.ts) in a self-contained JavaScript module with stable state paths starting with `/` and string values

@@ -44,7 +44,8 @@ export type RequiredField = {
     sources: ('model' | 'local' | 'saved')[]
 }
 export type Snapshot = {
-    profile: 'ton-snapshot-v1'
+    profile: 'ton-snapshot-v1' | 'ton-snapshot-phases-v1'
+    reconcileFees?: boolean
     schema: typeof snapshotSchema
     emulator: Emulator
     model?: string
@@ -58,6 +59,7 @@ export type Snapshot = {
     cases: SnapshotCase[]
 }
 export type LoadedCase = {
+    phases?: boolean
     spec: SnapshotCase
     history?: { shardAccount: Cell; config: Cell }
     libraries?: Cell[]
@@ -73,6 +75,7 @@ export type RawStep = {
     shard_account_before: string
     shard_account: string
     actions: string | null
+    vmLog?: string
 }
 export type BoundarySend = {
     destination: string
@@ -82,12 +85,30 @@ export type BoundarySend = {
     actual: string
     body: Cell
 }
+export type PhasePrediction = {
+    compute: 'committed' | 'failed' | 'skipped'
+    action: number | null
+    aborted: boolean
+    bounce: 'none' | 'ok' | 'no-funds' | 'negative-funds'
+    c4?: string | null
+    c5?: string | null
+}
+export type PhaseResult = PhasePrediction & {
+    skipReason?: string
+    actionStatus: 'skipped' | 'failed' | 'applied'
+    c4: string | null
+    c5: string | null
+    finalData: string
+    bounceMessage?: { destination: string; actual: string; body: string }
+}
 export type BoundaryStep = {
     pre: Cell
     post: Cell
     lt: string
     hash: string
-    exit: number
+    exit: number | null
+    phases?: PhaseResult
+    fees?: import('./snapshot-fees.ts').FeeReport
     actions: { type: string; mode?: number }[]
     sends: BoundarySend[]
 }
@@ -103,7 +124,8 @@ export type Decoder = {
         request: Fields
     ): {
         state: Fields
-        exit: number
+        exit: number | null
+        phases?: PhasePrediction
         sends: Fields[]
         cells?: { post?: CellPrediction; bodies?: (CellPrediction | null)[] }
     }
