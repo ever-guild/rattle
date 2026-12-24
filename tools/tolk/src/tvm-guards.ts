@@ -47,7 +47,11 @@ export const site = (g: Pick<DeclaredGuard, 'codeCellHash' | 'bitOffset'>) =>
 
 export function compareGuards(model: GuardModel, trace: Trace, exit: number) {
     const bySite = new Map(model.guards.map((g) => [site(g), g]))
-    const observed = trace.steps.filter((step) => step.branch && bySite.has(site(step)))
+    const selected = trace.steps.filter(
+        (step) => (step.branch || step.instructionId) && bySite.has(site(step))
+    )
+    const missing = selected.findIndex((step) => !step.branch)
+    const observed = missing < 0 ? selected : selected.slice(0, missing)
     const decisions = observed.map((step) => {
         const condition = trace.steps[step.executionIndex - 1]
         const guard = bySite.get(site(step))!
@@ -61,24 +65,22 @@ export function compareGuards(model: GuardModel, trace: Trace, exit: number) {
             previous: condition && { opcode: condition.opcode, operands: condition.operands }
         }
     })
-    const indeterminate = trace.steps.some(
-        (step) => step.instructionId && !step.branch && bySite.has(site(step))
-    )
+    const reason = missing >= 0 ? 'Missing decision operand' : trace.stoppingPoint
+    const complete = trace.complete && missing < 0
     const pending = model.guards.filter((g) => !observed.some((s) => site(s) === site(g)))
     const result = {
         decisions,
         exitMatches: model.exit === exit,
-        unreached: trace.complete && !indeterminate ? pending.map((g) => g.id) : [],
-        unknown: trace.complete && !indeterminate ? [] : pending.map((g) => g.id)
+        unreached: complete ? pending.map((g) => g.id) : [],
+        unknown: complete ? [] : pending.map((g) => g.id)
     }
-    if (indeterminate) return { ...result, status: 'unknown', reason: 'Missing decision operand' }
     if (trace.prefixMissing || trace.steps.some((s) => s.codeVersion !== model.codeVersion))
         return { ...result, status: 'unknown', reason: 'Missing prefix or different code version' }
     const expected = model.guards.filter((g) => g.branch !== 'unreached')
     for (let i = 0; i < Math.max(expected.length, decisions.length); i++) {
         const actual = decisions[i],
             guard = expected[i]
-        if (!actual && !trace.complete) return { ...result, status: 'unknown', reason: trace.stoppingPoint }
+        if (!actual && !complete) return { ...result, status: 'unknown', reason }
         if (!actual || !guard || actual.site !== site(guard) || actual.branch !== guard.branch)
             return {
                 ...result,
@@ -86,7 +88,7 @@ export function compareGuards(model: GuardModel, trace: Trace, exit: number) {
                 firstDifference: { index: i, expected: guard ?? null, actual: actual ?? null }
             }
     }
-    if (!trace.complete) return { ...result, status: 'unknown', reason: trace.stoppingPoint }
+    if (!complete) return { ...result, status: 'unknown', reason }
     return { ...result, status: result.exitMatches ? 'matched' : 'mismatch' }
 }
 

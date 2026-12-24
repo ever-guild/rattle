@@ -576,6 +576,7 @@
   },
   "$defs": {
     "internal": {
+      "type": "object",
       "properties": {
         "coverage": {
           "type": "object",

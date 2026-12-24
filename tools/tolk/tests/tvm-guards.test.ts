@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { save, digest } from '../src/proof.ts'
 import { readFrames } from '../src/tvm-steps.ts'
-import { branchCoverage } from '../src/tvm-guards.ts'
+import { branchCoverage, compareGuards, type DeclaredGuard } from '../src/tvm-guards.ts'
 import type { Step } from '../src/tvm-steps.ts'
 import { branchFixture } from './trace-fixture.ts'
 
@@ -45,7 +45,7 @@ test('The first guard distinguishes two rejections with the same exit and unchan
     assert.ok(JSON.parse(readFileSync(artifact, 'utf8')).sourceMap)
     const guards = program.instructions.filter((i: Step) => i.opcode === 'THROWIFNOT')
     assert.equal(guards.length, 2)
-    const guard = (i: number, branch: string) => ({
+    const guard = (i: number, branch: DeclaredGuard['branch']) => ({
         id: i ? 'limit' : 'amount',
         bitOffset: guards[i].bitOffset,
         codeCellHash: guards[i].codeCellHash,
@@ -62,6 +62,23 @@ test('The first guard distinguishes two rejections with the same exit and unchan
     const good = trace({ paths: [first, second] })
     assert.equal(good.traceCheck, 'matched')
     const [a, b, c, d] = good.coverage.branch.observations
+    const missing = (index: number) => {
+        const trace = structuredClone(b.trace)
+        const decision = trace.steps.find((s: Step) => s.bitOffset === guards[index].bitOffset && s.branch)
+        assert.ok(decision?.instructionId)
+        delete decision.branch
+        return trace
+    }
+    const earlier = compareGuards(first, missing(1), 409)
+    assert.equal(earlier.status, 'mismatch')
+    assert.ok('firstDifference' in earlier)
+    assert.equal(earlier.firstDifference.actual?.id, 'amount')
+    assert.deepEqual(earlier.unknown, ['limit'])
+    assert.equal(compareGuards(second, missing(1), 409).status, 'unknown')
+    const blocked = compareGuards(first, missing(0), 409)
+    assert.equal(blocked.status, 'unknown')
+    assert.deepEqual(blocked.decisions, [])
+    assert.deepEqual(blocked.unknown, ['amount', 'limit'])
     for (const row of [a, b]) {
         assert.equal(row.exit, 409)
         assert.equal(row.pre, row.post)
