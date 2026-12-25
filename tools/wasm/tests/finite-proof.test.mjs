@@ -393,6 +393,53 @@ test('Count empty writes even when they leave stdout unchanged', async () => {
     }
 })
 
+test('Read the last fare in a table larger than a memory block', async (t) => {
+    const prices = '1'.repeat(8192) + '*'
+    const source = `#![dialect(Rust)]
+fn fare(prices: &[u8], zone: usize) -> u8 { prices[zone] }
+fn main() -> u8 { fare(b"${prices}", 8192) }
+`
+    const { call, report, wasm } = project(t, source)
+    const run = await execute(wasm, report.limits)
+    assert.equal(run.reason, 'return')
+    assert.equal(run.code, 42)
+    assert.equal(run.stdout.length, 0)
+    const result = call('prove', '--from-mir')
+    assert.equal(result.module, report.module)
+    assert.equal(result.reason, run.reason)
+    assert.equal(result.code, run.code)
+    assert.equal(result.proof, 'unchecked')
+})
+
+test('Load a long data segment before applying the next one', () => {
+    const prefix = 'A' + 'x'.repeat(4094) + 'BC' + 'y'.repeat(4095)
+    const address = 65536 - prefix.length - 1
+    function module(last, offset = address) {
+        const input = `(module
+            (import "rattle" "abort" (func (param i32)))
+            (memory 1 4096)
+            (data (i32.const 57342) "P!")
+            (data (i32.const ${offset}) "${prefix}${last}")
+            (data (i32.const 61439) "DE")
+            (data (i32.const 65536) "")
+            (func (export "_start") (result i32)
+                i32.const 57342 i32.load16_u i32.const 0x4150 i32.ne if unreachable end
+                i32.const 61438 i32.load i32.const 0x79454442 i32.ne if unreachable end
+                i32.const 65535 i32.load8_u))`
+        return exec('wat2wasm', ['-', '--output=-'], { input })
+    }
+    // The first two loads read PA and BDEy across the overlapping segments
+    const exact = module('Z')
+    assert.equal(start(exact), 90)
+    verifyTerm(targetTerm(exact, 90))
+    const changed = module('X')
+    assert.equal(start(changed), 88)
+    assert.throws(() => verifyTerm(targetTerm(changed, 90)), /TypeMismatch.*returns/)
+    const over = module('Z', address + 1)
+    assert.throws(() => start(over), WebAssembly.RuntimeError)
+    assert.throws(() => verifyTerm(targetTerm(over, 90)), /ExpectedRecord.*returns/)
+})
+
 test('Find sys.write by its name and type in both import orders', () => {
     const report = '(import "sys" "report" (func (param i64 i64) (result i64)))'
     const write = '(import "sys" "write" (func $write (param i64 i64 i64) (result i64)))'
