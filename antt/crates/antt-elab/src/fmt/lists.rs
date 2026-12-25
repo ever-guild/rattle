@@ -5,7 +5,7 @@
 
 use super::binders::no_comment_between;
 use crate::cst::{ConDecl, Cst, DataDecl, Decl, Expr, ExprId, Item, UseLeaf};
-use crate::session::operators::{Operator, may_begin_one};
+use crate::session::operators::{Operator, may_begin_one, spelled_as_a_part};
 use crate::span::Span;
 use crate::token::{Rw, TokIx, TokKind, Token, Tokens};
 use antt_text::atoms::has_a_hole;
@@ -142,10 +142,12 @@ fn in_brackets(
                 false
             }
             Item::QName(t) => {
-                !may_begin_one(brought.unwrap_or_default(), text(*t))
-                    || elements
-                        .iter()
-                        .any(|all| matches!(all, [one] if std::ptr::eq(one, it)))
+                !may_begin_one(
+                    brought.unwrap_or_default(),
+                    &spelled_as_a_part(src, toks, *t),
+                ) || elements
+                    .iter()
+                    .any(|all| matches!(all, [one] if std::ptr::eq(one, it)))
             }
             _ => true,
         };

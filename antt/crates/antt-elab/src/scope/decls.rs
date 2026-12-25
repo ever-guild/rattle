@@ -30,25 +30,33 @@ impl<'a, 't> Scoper<'a, 't> {
     }
 
     pub(super) fn collect_fixities(&mut self, d: DeclId) -> SResult<()> {
+        self.collect_fixities_in(d, None)
+    }
+
+    fn collect_fixities_in(&mut self, d: DeclId, mutual_pend: Option<usize>) -> SResult<()> {
         let cst = self.cst;
         match cst.decl(self.unwrap_private(d).1) {
-            cst::Decl::Fixity(f) => self.add_fixity(f),
+            cst::Decl::Fixity(f) => self.add_fixity_in(f, mutual_pend),
             cst::Decl::Data(dd) => {
                 for c in &dd.cons.items {
                     if let cst::ConDecl::Fixity(f) = c {
-                        self.add_fixity(f)?;
+                        self.add_fixity_in(f, mutual_pend)?;
                     }
                 }
                 Ok(())
             }
             // a record's field fixities are declared in its body and recorded with the fields
-            // (`record_decl`; an `open` hands them on); a mutual block collects its own when its
-            // members are walked as a block
+            // (`record_decl`; an `open` hands them on); a mutual block collects its own before
+            // scoping its members
             _ => Ok(()),
         }
     }
 
     pub(super) fn add_fixity(&mut self, f: &cst::Fixity) -> SResult<()> {
+        self.add_fixity_in(f, None)
+    }
+
+    fn add_fixity_in(&mut self, f: &cst::Fixity, mutual_pend: Option<usize>) -> SResult<()> {
         let level = match self.toks.kind(f.level) {
             TokKind::Numeral(n) => n,
             _ => unreachable!("the parser admits only a numeral as a fixity level"),
@@ -79,6 +87,18 @@ impl<'a, 't> Scoper<'a, 't> {
                 return self.finds_cold(self.span(n), |s| {
                     crate::matter::scope::Finding::FixityOfAParameterOfAnEnclosingBlock {
                         parameter: s.named_at(n),
+                    }
+                });
+            }
+            // a mutual fixity cannot silently replace one already brought by a late use line;
+            // local outer-frame declarations and fixities remain valid (R89)
+            if let Some(pend) = mutual_pend
+                && self.brought_late(&name)
+                && !self.pending[pend..].iter().any(|p| p.name == name)
+            {
+                return self.finds_cold(self.span(n), |s| {
+                    crate::matter::scope::Finding::FixityOfWhatIsNotDeclaredHere {
+                        name: s.named_at(n),
                     }
                 });
             }
@@ -1785,7 +1805,12 @@ impl<'a, 't> Scoper<'a, 't> {
             }
         }
         let was = std::mem::replace(&mut self.in_mutual, true);
-        let members = self.block_members(decls, &mut Defer(admit));
+        let members = (|| -> SResult<Vec<Scoped>> {
+            for &d in decls {
+                self.collect_fixities_in(d, Some(pend))?;
+            }
+            self.block_members(decls, &mut Defer(admit))
+        })();
         self.in_mutual = was;
         self.truncate_pending(pend);
         let members = members?;
@@ -1801,14 +1826,15 @@ impl<'a, 't> Scoper<'a, 't> {
         Ok(wrapper.into_scoped())
     }
 
-    /// `block` without the freshness checks that `mutual` already made for its signatures/sorts.
+    /// `block` without the freshness checks that `mutual` already made for its signatures/sorts
+    /// and without re-collecting fixities that `mutual` already validated and collected.
     fn block_members(
         &mut self,
         decls: &'a [DeclId],
         admit: &mut dyn Admit,
     ) -> SResult<Vec<Scoped>> {
         let was = std::mem::replace(&mut self.skip_fresh, true);
-        let r = self.block(decls, admit);
+        let r = self.block_decls(decls, admit, false);
         self.skip_fresh = was;
         r
     }
