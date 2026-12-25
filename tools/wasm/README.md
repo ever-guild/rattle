@@ -86,6 +86,8 @@ Change `Poll::Ready(1.5)` to `Poll::Ready(1.25)`. The old certificate fails. Bui
 
 You can use your own single-file program with the same commands. One Node.js worker must reach a return or a [user abort](#check-a-declined-order) within the [checked limits](../../spec/wasm.spec.md#finite-programs-from-mir). It can write to stdout and stderr and [initialize the heap](#check-an-order-when-memory-runs-out). Other host calls, different growth patterns and unsupported instructions leave the program without a certificate
 
+A [table of names](tests/finite-proof.test.mjs#L534) stores references to `Milk` and `Tea`. Reading the length of the second name returns 3. AnTT [loads the table](proofs/output/src/MirApplication.antt) with the string and slice types from `core` and checks the result in both programs
+
 Use `--from-mir` only when the compiler’s MIR is the agreed starting point. The source digest identifies the input. This check assumes the compiler translated it correctly. Keep `proof: unchecked` on the build
 
 ## Check an order when memory runs out

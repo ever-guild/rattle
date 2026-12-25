@@ -93,6 +93,7 @@ pub mod MirSource
 pub mod MirInitial
 pub mod MirBlocks
 pub mod MirBoot
+pub mod MirApplication
 pub mod MirStartup
 pub mod GuestStartup
 pub mod InitialData

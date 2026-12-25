@@ -531,6 +531,63 @@ fn main() -> u8 {
     })
 })
 
+test('Load a table of string references with the installed slice and string layouts', async (t) => {
+    const source = `#![dialect(Rust)]
+
+static NAMES: [&str; 2] = ["Milk", "Tea"];
+
+fn main() -> u8 {
+    NAMES[1].len() as u8
+}
+`
+    const { call, report, wasm, bundle } = project(t, source)
+    const run = await execute(wasm, report.limits)
+    assert.deepEqual(run, { code: 3, reason: 'return', stdout: Buffer.alloc(0) })
+    const mir = read(join(bundle, 'program.rtm'))
+    verifyTerm(`from RattleDenotation.Program use Program, no_foreign_code
+from RattleLanguage.Syntax use Static
+from RattleMachine.Statics use Placement
+from RattleMemory.Memory use Block, Memory
+from RattleMemory.Result use Result, done, undefined, impossible
+from RattleWasmOutput.MirApplication use application
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.MirLink use Image, link
+from RattleWasmOutput.MirStartup use heap, memory
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev app : Bytes
+app = ${list(mir)}
+
+abbrev alone : Option Image → Result Memory
+alone none = impossible
+alone (some i) = memory i no_foreign_code
+
+pub missing-layout : alone (link [ heap app, app ]) ≡ undefined
+missing-layout = refl
+
+mod _ (base p : Program) (pl : Placement p.declarations.target) (items : List Static) where
+  pub keep : (b : Block) → application base p pl items (done [ b ]) ≡ done [] → ⊥
+  keep _ bad = cc bad
+
+  pub overlap : (m : Memory) → application base p pl items impossible ≡ done m → ⊥
+  overlap _ bad = cc bad
+
+  pub no-missing-layout : application base p pl [] undefined ≡ done [] → ⊥
+  no-missing-layout bad = cc bad
+`)
+    const result = call('prove', '--from-mir')
+    assert.deepEqual(result, {
+        scope: 'finite-mir',
+        code: 3,
+        reason: 'return',
+        module: report.module,
+        proof: 'unchecked',
+        assumptions: contract.assumptions
+    })
+})
+
 test('Read sys.report as a two-argument write to stderr', async () => {
     const report = '(import "sys" "report" (func $report (param i64 i64) (result i64)))'
     const write = '(import "sys" "write" (func (param i64 i64 i64) (result i64)))'

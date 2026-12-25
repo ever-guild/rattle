@@ -22,7 +22,9 @@ from RattleWasmOutput.MirSystem use unchanged
 from RattleWasmOutput.MirInitial use Loaded
 from RattleWasmOutput.MirFile use File, decode-file
 from RattleWasmOutput.MirDecoder use Bytes
-from RattleWasmOutput.MirPackage use Link
+from RattleWasmOutput.MirLink use Environment, program as linked-program
+from RattleWasmOutput.MirPackage use Link, image
+from RattleWasmOutput.MirStartup use target
 from RattleWasmOutput.MirReplay use Plan, run, finish
 from RattleWasmOutput.Trace use entry
 from RattleWasmOutput.OutputCall use byte-count, platform
@@ -69,8 +71,12 @@ answer _ i w r = request i w r
 abbrev pub policy : List Bool → Plan
 policy replies = record { worker = λ _. 0; hint = λ _. 0; input = answer replies }
 
+-- Resolve each function and replay it with the same system calls
+abbrev pub environment : Environment
+environment = record (target no_foreign_code) { system-calls = platform }
+
 abbrev pub program : List Library → File → Program
-program xs app = record (code xs app no_foreign_code) { system_calls = platform }
+program xs app = linked-program environment (image xs app)
 
 -- Check the loader once in the application kit. The two-pass load
 -- produces exactly these blocks, in order, for every replay.

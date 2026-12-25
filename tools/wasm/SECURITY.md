@@ -73,9 +73,11 @@ The [link proof](proofs/output/src/MirTogether.antt) keeps the selected function
 
 The driver supplies the file order and verifies the stage inventory. The [installed library check](proofs/output/src/MirInstalled.antt) reconstructs the records, compares the allocator declaration before and after adding the application and rules out a linked definition of the selected host function for credit and Echo. The [call proof](proofs/output/src/InstalledCalls.antt) uses the same application and library bytes
 
-Both passes of the [MIR loader](proofs/output/src/MirBoot.antt) must succeed on x86-64. Each application static gets a 4 KiB slot. The low 24 bits of each library ID select a 1 MiB slot. These addresses are proposals. The loader rejects invalid alignment, overlaps and failed initializers. The [archive test](tests/mir-libraries.mjs) also decodes individual payloads in batches
+Both passes of the [MIR loader](proofs/output/src/MirBoot.antt) must succeed on x86-64. The [placement](proofs/output/src/MirStartup.antt) reserves at least one 4 KiB block for each application static and rounds larger layouts up to whole blocks. The low 24 bits of each library ID select a 1 MiB slot. These addresses are proposals. The loader rejects invalid alignment, overlaps and failed initializers. The [archive test](tests/mir-libraries.mjs) also decodes individual payloads in batches
 
 The [memory proof](proofs/output/src/InstalledMemory.antt) keeps all library blocks in the MIR world and checks that none have exposed addresses. The application gets the same blocks as in the separate start with the allocator declaration. These calls pass only scalars and leave the library blocks unchanged
+
+For `finite-mir`, a [table of string references](tests/finite-proof.test.mjs#L534) needs types from `core`. The [separate load](proofs/output/src/MirApplication.antt) can use the installed types only after checking that the allocator alone lacks a layout. It starts with empty memory and keeps the original indices for pointers. Both passes must succeed. The blocks must match the application part of the full load
 
 The [guest loader](proofs/output/src/GuestStartup.antt) checks both memory limits, both globals and the absence of data segments. The sparse store and the Core store agree on every initial byte. [Entry](proofs/output/src/EntryLaunch.antt) runs on the decoded Core module. [Pure calls](proofs/output/src/PureLaunch.antt) and [credit](proofs/output/src/CreditLaunch.antt) use their own instruction models with frames from that module
 
