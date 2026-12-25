@@ -11,7 +11,7 @@ from RattleWasmOutput.GuestPaths use effects, history, reached
 from RattleWasmOutput.GuestWrite use from-memory
 from RattleWasmOutput.MirDecoder use Bytes
 from RattleWasmOutput.WorkerWrites use stdout
-from RattleWasmOutput.WasiSimulation use wasi-write-events
+from RattleWasmOutput.OutputCall use OutputCall, by-fd, descriptor, output-events
 from native.Bool use leb, leb-eq-true_iff, leb-eq-false_iff
 from native.List use length, length-append, take, take-nil
 from std.Bool use Bool, cond, true, false
@@ -23,12 +23,12 @@ from std.Path use refl, sym, subst, ap, ◌∙◌, ◌≡◌
 pub data Mark : Type 0 where
   grew : ℕ → ℕ → Mark
   refused : ℕ → ℕ → Mark
-  wrote : ℕ → ℕ → ℕ → Bytes → Mark
+  wrote : OutputCall → ℕ → ℕ → Bytes → Mark
 
 pub data End : Type 0 where
   exit : ℕ → End
   failed : ℕ → End
-  blocked : ℕ → ℕ → ℕ → Bytes → End
+  blocked : OutputCall → ℕ → ℕ → Bytes → End
   invalid : End
 
 pub record Delivery : Type 0 where
@@ -47,9 +47,9 @@ abbrev pub deliver : (ℕ → Bool) → ℕ → ℕ → Dialogue → Delivery
 deliver choose i cap (allocate pages size a b) = cond (choose i)
     (push (grew pages size) (deliver choose (suc i) cap a))
     (push (refused pages size) (deliver choose (suc i) cap b))
-deliver choose i cap (send fd ptr n b r) = cond (leb n cap)
-    (push (wrote fd ptr n b) (deliver choose i (cap - n) r))
-    (end (blocked fd ptr n b))
+deliver choose i cap (send via ptr n b r) = cond (leb n cap)
+    (push (wrote via ptr n b) (deliver choose i (cap - n) r))
+    (end (blocked via ptr n b))
 deliver _ _ _ (finish n) = end (exit n)
 deliver _ _ _ (abort i) = end (failed i)
 deliver _ _ _ _ = end invalid
@@ -58,10 +58,10 @@ abbrev pub events : List Event → List Mark → List Event
 events tr [] = tr
 events tr (grew _ _ ∷ rest) = events tr rest
 events tr (refused _ n ∷ rest) = events (tr ++ [ map_refused n ]) rest
-events tr (wrote fd _ n b ∷ rest) = events (tr ++ wasi-write-events 0 fd b (pos n)) rest
+events tr (wrote via _ n b ∷ rest) = events (tr ++ output-events 0 via b (pos n)) rest
 
 abbrev posts : Mark → Option Bytes
-posts (wrote (suc zero) _ _ (x ∷ xs)) = some (x ∷ xs)
+posts (wrote (by-fd (suc zero)) _ _ (x ∷ xs)) = some (x ∷ xs)
 posts _ = none
 
 abbrev push-message : Option Bytes → List Bytes → List Bytes
@@ -77,13 +77,13 @@ remaining cap [] = cap
 remaining cap (wrote _ _ n _ ∷ rest) = remaining (cap - n) rest
 remaining cap (_ ∷ rest) = remaining cap rest
 
-abbrev Channel : ℕ → Type 0
-Channel fd = (fd ≡ 1) ⊎ (fd ≡ 2)
+abbrev Channel : OutputCall → Type 0
+Channel via = (descriptor via ≡ 1) ⊎ (descriptor via ≡ 2)
 
 abbrev pub Fits : ℕ → List Mark → Type 0
 Fits _ [] = Unit {0}
-Fits cap (wrote fd _ n b ∷ rest) =
-    Channel fd × (length b ≡ n) × (n ≤ cap) × Fits (cap - n) rest
+Fits cap (wrote via _ n b ∷ rest) =
+    Channel via × (length b ≡ n) × (n ≤ cap) × Fits (cap - n) rest
 Fits cap (_ ∷ rest) = Fits cap rest
 
 abbrev pub charged : List Mark → ℕ
@@ -98,14 +98,14 @@ pub account : (cap : ℕ) (xs : List Mark) → Fits cap xs →
 account _ [] _ = (omega, omega)
 account cap (grew _ _ ∷ rest) ok = account cap rest ok
 account cap (refused _ _ ∷ rest) ok = account cap rest ok
-account cap (wrote fd ptr n b ∷ rest) (_, size, fits, ok) =
+account cap (wrote via ptr n b ∷ rest) (_, size, fits, ok) =
     let (budget, visible) = account (cap - n) rest ok in
-    (omega, bound fd b size visible)
+    (omega, bound via b size visible)
   where
-    bound : (f : ℕ) (bytes : Bytes) → length bytes ≡ n →
+    bound : (f : OutputCall) (bytes : Bytes) → length bytes ≡ n →
         length (stdout (messages rest)) ≤ charged rest →
         length (stdout (messages (wrote f ptr n bytes ∷ rest))) ≤ n + charged rest
-    bound (suc zero) (x ∷ xs) eq tail =
+    bound (by-fd (suc zero)) (x ∷ xs) eq tail =
         rw (length-append (x ∷ xs) (stdout (messages rest))) omega
     bound _ _ _ tail = omega
 
@@ -118,14 +118,14 @@ partial (suc k) (b ∷ xs) = rw (length-append b (stdout (take k xs)), length-ap
 abbrev pub Last : ℕ → End → Step → Type 0
 Last _ (exit n) op = (st : Store) × op ≡ returned n st
 Last _ (failed i) op = op ≡ aborted i
-Last cap (blocked fd ptr n b) op = (cap < n) × (t : State) × op ≡ write fd ptr n b t
+Last cap (blocked via ptr n b) op = (cap < n) × (t : State) × op ≡ write via ptr n b t
 Last _ invalid _ = ⊥
 
 abbrev mark : {a : Step} {s : State} → Move a s → List Mark → List Mark
 mark silent rest = rest
 mark (grant {n} {size}) rest = grew n size ∷ rest
 mark (refuse {n} {size}) rest = refused n size ∷ rest
-mark (reply {fd} {ptr} {n} {bytes = b}) rest = wrote fd ptr n b ∷ rest
+mark (reply {via} {ptr} {n} {bytes = b}) rest = wrote via ptr n b ∷ rest
 
 mod _ {g : Program} where
   abbrev pub record-of : {s : State} {n : ℕ} → Path g s n → List Mark
@@ -198,13 +198,13 @@ mod _ (g : Program) (choose : ℕ → Bool) where
           fork false =
               let rest = cont b (suc i) cap ok.1 in
               prepend g s cap eq refuse cap rest rest.fits refl
-      inspect cont (write fd ptr n bytes t) eq ok = accept (leb n cap) refl
+      inspect cont (write via ptr n bytes t) eq ok = accept (leb n cap) refl
         where
           accept : (enough : Bool) → leb n cap ≡ enough → Selected g s cap (cond enough
-              (push (wrote fd ptr n bytes) (deliver choose i (cap - n) (run g k t)))
-              (end (blocked fd ptr n bytes)))
+              (push (wrote via ptr n bytes) (deliver choose i (cap - n) (run g k t)))
+              (end (blocked via ptr n bytes)))
           accept true fits =
-              let buffer = from-memory g s fd ptr n bytes t eq in
+              let buffer = from-memory g s via ptr n bytes t eq in
               let rest = cont t i (cap - n) ok in
               prepend g s cap eq reply (cap - n) rest
                 (buffer.channel, buffer.size, (leb-eq-true_iff n cap).0 fits, rest.fits) refl
@@ -221,7 +221,7 @@ abbrev packet : {op : Step} {t : State} → Move op t → Option Bytes
 packet silent = none
 packet grant = none
 packet refuse = none
-packet (reply {fd} {ptr} {n} {bytes = b}) = posts (wrote fd ptr n b)
+packet (reply {via} {ptr} {n} {bytes = b}) = posts (wrote via ptr n b)
 
 queued : {op : Step} {t : State} → (m : Move op t) (xs : List Mark) →
     messages (mark m xs) ≡ push-message (packet m) (messages xs)

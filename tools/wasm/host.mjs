@@ -122,7 +122,7 @@ async function invoke({ ffi, module, memory, pool, slot, job, outputBytes, contr
         reason = why
         throw Error(why)
     }
-    function write(fd, ptr, size) {
+    function write(call, fd, ptr, size) {
         if (
             (fd !== 1n && fd !== 2n) ||
             ptr < 0n ||
@@ -138,6 +138,7 @@ async function invoke({ ffi, module, memory, pool, slot, job, outputBytes, contr
         if (writes) {
             if (writes.length < 64 && n <= 4096) {
                 writes.push({
+                    call,
                     fd: Number(fd),
                     ptr: Number(ptr),
                     size: memory.buffer.byteLength,
@@ -193,7 +194,10 @@ async function invoke({ ffi, module, memory, pool, slot, job, outputBytes, contr
                 fused_single: (a, b, c) => fused(a, b, c, true),
                 spawn: spawner(pool, send, stop)
             },
-            sys: { write, report: (p, n) => write(2n, p, n) }
+            sys: {
+                write: (fd, p, n) => write('write', fd, p, n),
+                report: (p, n) => write('report', 2n, p, n)
+            }
         })
         memory = exports.memory
         Object.assign(api, { memory, callbacks: exports.callbacks })

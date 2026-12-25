@@ -362,10 +362,14 @@ test('Require the actual growth requests even if the final memory size matches',
     assert.throws(() => proposal(stdout, { ...growth, writes: [{ size: growth.initial + 65536 }] }), /between/)
     assert.throws(() => proposal(Buffer.from('x'), growth), /Incomplete/)
     assert.throws(() => proposal(stdout, { ...growth, overflow: true }), /at most 64/)
-    const row = { size: growth.initial, ptr: 0, bytes: Buffer.from('x'), fd: 1 }
+    const row = { size: growth.initial, ptr: 0, bytes: Buffer.from('x'), call: 'write', fd: 1 }
     const propose = (write) => proposal(stdout, { ...growth, writes: [write] })
     assert.throws(() => propose(row), /Unexpected stdout bytes/)
     assert.throws(() => propose({ ...row, fd: 0 }), /stdout or stderr/)
+    assert.throws(() => propose({ ...row, call: 'report' }), /sys.report/)
+    assert.throws(() => propose({ ...row, call: 'unknown', fd: 2 }), /sys.report/)
+    assert.match(propose({ ...row, call: 'report', fd: 2 }).pre, /diagnostic/)
+    assert.match(propose({ ...row, fd: 2 }).pre, /by-fd 2/)
     assert.throws(() => propose({ ...row, fd: 2, bytes: Buffer.alloc(4097) }), /4096/)
     assert.throws(() => propose({ ...row, fd: 2, ptr: growth.initial }), /complete write/)
     assert.throws(() => proposal(stdout, { ...growth, writes: Array(65).fill(row) }), /at most 64/)
@@ -438,6 +442,51 @@ test('Load a long data segment before applying the next one', () => {
     const over = module('Z', address + 1)
     assert.throws(() => start(over), WebAssembly.RuntimeError)
     assert.throws(() => verifyTerm(targetTerm(over, 90)), /ExpectedRecord.*returns/)
+})
+
+test('Match a missing column to the two operands of the MIR report', async (t) => {
+    const source = `#![dialect(Rust)]
+
+fn column(fields: &[u8], i: usize) -> u8 {
+    fields[i]
+}
+
+fn main() -> u8 {
+    column(b"AB", 2)
+}
+`
+    const { call, report, wasm } = project(t, source)
+    const fail = () => assert.fail('Unexpected import')
+    const messages = []
+    const { exports } = new WebAssembly.Instance(new WebAssembly.Module(wasm), {
+        rattle: {
+            abort(kind) {
+                throw Error('abort ' + kind)
+            },
+            trap: fail,
+            remainder: fail
+        },
+        sys: {
+            write: fail,
+            report(ptr, n) {
+                messages.push(Buffer.from(exports.memory.buffer, Number(ptr), Number(n)).toString())
+                return n
+            }
+        }
+    })
+    assert.throws(() => exports._start(), /abort 0/)
+    assert.deepEqual(messages, ['panicked at main.rt:4:5:\nindex out of bounds\n'])
+    const run = await execute(wasm, report.limits)
+    assert.deepEqual(run, { code: 1, reason: 'user-abort', stdout: Buffer.alloc(0) })
+    const result = call('prove', '--from-mir')
+    assert.deepEqual(result, {
+        scope: 'finite-mir',
+        code: 1,
+        reason: 'user-abort',
+        module: report.module,
+        proof: 'unchecked',
+        assumptions: contract.assumptions
+    })
 })
 
 test('Read sys.report as a two-argument write to stderr', async () => {

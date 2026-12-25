@@ -10,6 +10,7 @@ from RattleWasmOutput.CounterImage use Function, Program, resolve
 from RattleWasmOutput.CounterInteger use integer
 from RattleWasmOutput.CounterMemory use
     Bytes, Memory, clear, fits, insert, load, slice, store, unpack
+from RattleWasmOutput.OutputCall use OutputCall, by-fd, diagnostic, descriptor
 from native.Bool use eqb, leb, ltb
 from native.List use get_elem?, take
 from std.Bool use Bool, cond, true, false, ◌&&◌, ◌||◌
@@ -36,7 +37,7 @@ pub data State : Type 0 where
 pub data Step : Type 0 where
   next : State → Step
   grow : ℕ → ℕ → State → State → Step
-  write : ℕ → ℕ → ℕ → Bytes → State → Step
+  write : OutputCall → ℕ → ℕ → Bytes → State → Step
   request-host : ℕ → State → Step
   returned : ℕ → Store → Step
   aborted : ℕ → Step
@@ -216,22 +217,23 @@ report-slot slot = cond (eqb slot 4) 3 4
 
 mod _ (n ptr : ℕ) (k : Code) (ls bound results : ℕ) (labels : List Label)
     (cs : List Frame) (st : Store) where
-  abbrev pub deliver : ℕ → Bytes → Step
-  deliver fd stack =
+  abbrev pub deliver : OutputCall → Bytes → Step
+  deliver via stack =
+      let fd = descriptor via in
       cond ((eqb fd 1 || eqb fd 2) && fits st.pages ptr n)
-        (write fd ptr n (unpack n (load st.ram ptr n))
+        (write via ptr n (unpack n (load st.ram ptr n))
           (active (frame k (n ∷ stack) ls bound results labels) cs st)) unsupported
 
   abbrev pub explicit-fd : ℕ → ℕ → Bytes → Step
   explicit-fd _ _ [] = unsupported
-  explicit-fd slot i (fd ∷ stack) = cond (eqb i slot) (deliver fd stack) unsupported
+  explicit-fd slot i (fd ∷ stack) = cond (eqb i slot) (deliver (by-fd fd) stack) unsupported
 
 abbrev pub counter : ℕ → Step → Step
 counter _ (request-host zero (active (frame _ (x ∷ _) _ _ _ _) _ _)) = aborted x
 counter slot (request-host (suc i)
     (active (frame k (n ∷ ptr ∷ args) ls bound results labels) cs st)) =
     cond (eqb (suc i) (report-slot slot))
-      (deliver n ptr k ls bound results labels cs st 2 args)
+      (deliver n ptr k ls bound results labels cs st diagnostic args)
       (explicit-fd n ptr k ls bound results labels cs st slot (suc i) args)
 counter _ other = other
 

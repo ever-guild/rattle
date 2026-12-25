@@ -13,7 +13,7 @@ from RattleWasmOutput.CounterTrace use
 from RattleWasmOutput.GuestPaths use Allowed
 from RattleWasmOutput.PrintedEntry use Ending, Last, Ends, prepend, normal, panicked, outcome
 from RattleWasmOutput.Trace use entry
-from RattleWasmOutput.WasiSimulation use wasi-write-events
+from RattleWasmOutput.OutputCall use output-events
 from RattleWasmOutput.WorkerWrites use Writes, emit, advance, events
 from std.Bool use Bool, cond, true, false
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -25,8 +25,8 @@ from std.Path use refl, subst, sym, ◌≡◌
 abbrev pub locate : Bool → Dialogue → Dialogue → Dialogue
 locate seen (allocate _ _ a b) (allocate pages size granted refused) =
     allocate pages size (locate seen a granted) (locate false b refused)
-locate seen (send _ ptr _ _ r) (send fd base n b rest) =
-    send fd (cond seen base ptr) n b (locate seen r rest)
+locate seen (send _ ptr _ _ r) (send via base n b rest) =
+    send via (cond seen base ptr) n b (locate seen r rest)
 locate _ _ claim = claim
 
 abbrev pub ChecksTree : Dialogue → Dialogue → Type 0
@@ -36,14 +36,14 @@ pub located : (p : Program) (tr : List Event) (seen : Bool) (actual claim : Dial
     Allowed p tr claim → Allowed p tr (locate seen actual claim)
 located p tr seen (allocate _ _ a b) (allocate _ size granted refused) ok =
     (located p tr seen a granted ok.0, located p (tr ++ [ map_refused size ]) false b refused ok.1)
-located p tr seen (send _ _ _ _ r) (send fd _ n b rest) ok =
-    located p (tr ++ wasi-write-events 0 fd b (pos n)) seen r rest ok
+located p tr seen (send _ _ _ _ r) (send via _ n b rest) ok =
+    located p (tr ++ output-events 0 via b (pos n)) seen r rest ok
 located _ _ _ _ _ ok = ok
 
 pub earlier : (p : Program) (tr : List Event) (pre : Writes) (d : Dialogue) →
     Allowed p (events tr pre) d → Allowed p tr (emit pre d)
 earlier _ _ [] _ ok = ok
-earlier p tr ((fd, _, bytes) ∷ rest) d ok = earlier p (advance tr fd bytes) rest d ok
+earlier p tr ((via, _, bytes) ∷ rest) d ok = earlier p (advance tr via bytes) rest d ok
 
 abbrev pub terminal : Ending → Dialogue
 terminal (normal n) = finish n
@@ -60,8 +60,8 @@ later p panicked tr post ok = earlier p tr post (abort 0) (user_abort, refl, ok)
 mod _ (end : Ending) where
   abbrev Granted : List Event → List Event → Dialogue → Type 0
   Granted tr expected (allocate _ _ success _) = Granted tr expected success
-  Granted tr expected (send fd _ n b rest) =
-      Granted (tr ++ wasi-write-events 0 fd b (pos n)) expected rest
+  Granted tr expected (send via _ n b rest) =
+      Granted (tr ++ output-events 0 via b (pos n)) expected rest
   Granted tr expected (finish n) = (normal n ≡ end) × (tr ≡ expected)
   Granted tr expected (abort zero) = (panicked ≡ end) × (tr ≡ expected)
   Granted _ _ _ = ⊥
@@ -69,15 +69,15 @@ mod _ (end : Ending) where
   grants : (tr expected : List Event) (actual claim : Dialogue) →
       Granted tr expected claim → Granted tr expected (locate true actual claim)
   grants tr expected (allocate _ _ a _) (allocate _ _ granted _) ok = grants tr expected a granted ok
-  grants tr expected (send _ _ _ _ r) (send fd _ n b rest) ok =
-      grants (tr ++ wasi-write-events 0 fd b (pos n)) expected r rest ok
+  grants tr expected (send _ _ _ _ r) (send via _ n b rest) ok =
+      grants (tr ++ output-events 0 via b (pos n)) expected r rest ok
   grants _ _ _ _ ok = ok
 
   publishes : (tr expected : List Event) (chunks : Writes) (d : Dialogue) →
       Granted (events tr chunks) expected d → Granted tr expected (emit chunks d)
   publishes _ _ [] _ ok = ok
-  publishes tr expected ((fd, _, bytes) ∷ rest) d ok =
-      publishes (advance tr fd bytes) expected rest d ok
+  publishes tr expected ((via, _, bytes) ∷ rest) d ok =
+      publishes (advance tr via bytes) expected rest d ok
 
   done : (tr : List Event) → Granted tr tr (terminal end)
   done tr = last end refl
@@ -104,8 +104,8 @@ mod _ (end : Ending) where
             (0, stop, subst (λ result. Last result (step g s)) good.0 eq, good.1)
         take-step cont (next t) eq good = prepend end g s tr expected eq silent (cont t tr expected good)
         take-step cont (grow _ _ t _) eq good = prepend end g s tr expected eq grant (cont t tr expected good)
-        take-step cont (write fd _ n b t) eq good =
-            prepend end g s tr expected eq reply (cont t (tr ++ wasi-write-events 0 fd b (pos n)) expected good)
+        take-step cont (write via _ n b t) eq good =
+            prepend end g s tr expected eq reply (cont t (tr ++ output-events 0 via b (pos n)) expected good)
         take-step _ _ _ bad = absurd bad
 
     pub completes : (fuel : ℕ) (s : State) (pages : ℕ) (pre post : Writes) →

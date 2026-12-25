@@ -10,7 +10,11 @@ import { evidence, routes, schedules } from './routes.mjs'
 // module and checks the address, length and bytes on every branch.
 function writes(rows) {
     if (!rows.length) return '[]'
-    return '[ ' + rows.map(({ fd, ptr, bytes }) => `(${fd}, ${ptr}, ${list(bytes)})`).join(', ') + ' ]'
+    const items = rows.map(({ call, fd, ptr, bytes }) => {
+        const via = call === 'report' ? 'diagnostic' : 'by-fd ' + fd
+        return `(${via}, ${ptr}, ${list(bytes)})`
+    })
+    return '[ ' + items.join(', ') + ' ]'
 }
 
 export function proposal(stdout, { initial, final, writes: chunks, overflow }) {
@@ -22,9 +26,11 @@ export function proposal(stdout, { initial, final, writes: chunks, overflow }) {
         'Expected one heap initialization ending at page 224')
     let cursor = 0
     const pre = [], post = []
-    for (const { fd, ptr, size, bytes } of chunks) {
+    for (const { call, fd, ptr, size, bytes } of chunks) {
         assert.ok(size === final || (size === initial && !post.length), 'Unexpected write between allocations')
         assert.ok(fd === 1 || fd === 2, 'Expected stdout or stderr')
+        assert.ok(call === 'write' || call === 'report', 'Expected sys.write or sys.report')
+        assert.ok(call !== 'report' || fd === 2, 'Expected sys.report to use stderr')
         assert.ok(Number.isSafeInteger(ptr) && ptr >= 0 && bytes instanceof Uint8Array &&
             bytes.length <= 4096 && ptr + bytes.length <= size, 'Expected a complete write of at most 4096 bytes')
         if (fd === 1) {
@@ -32,7 +38,7 @@ export function proposal(stdout, { initial, final, writes: chunks, overflow }) {
             cursor += bytes.length
         }
         const side = size === initial ? pre : post
-        side.push({ fd, ptr, bytes })
+        side.push({ call, fd, ptr, bytes })
     }
     assert.equal(cursor, stdout.length, 'Incomplete write transcript')
     return { pages, pre: writes(pre), post: writes(post) }
@@ -42,6 +48,7 @@ export function heapTarget(bytes, code, { pages, pre, post }, reason = 'return')
     const end = ending(code, reason)
     return `from RattleWasmOutput.CounterImage use Image
 from RattleWasmOutput.WorkerWrites use Writes
+from RattleWasmOutput.OutputCall use by-fd, diagnostic
 from RattleWasmOutput.HeapReport use Target
 ${end.use}
 from std.List use [], ◌∷◌, ◌++◌

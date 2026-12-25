@@ -21,7 +21,7 @@ from RattleWasmOutput.MemorySimulation use abort-kind-of
 from RattleWasmOutput.MirTimeline use Schedule
 from RattleWasmOutput.WorkerWrites use stdout
 from RattleWasmOutput.Trace use entry
-from RattleWasmOutput.WasiSimulation use wasi-write-events
+from RattleWasmOutput.OutputCall use output-events
 from RattleWasmOutput.WorkerOutput use
     Mark, Delivery, End, exit, failed, blocked, invalid, deliver, Selected, select,
     record-of, recorded, messages, events, charged, remaining, account, partial, Last, Seen, Before, start, next-step, timeout
@@ -36,8 +36,8 @@ from std.Path use ap, refl, subst, sym, ◌≡◌, ◌∙◌
 finished : (p : Program) (tr : List Event) (d : Dialogue) → Allowed p tr d → Finished d
 finished p tr (allocate _ size a b) ok =
     (finished p tr a ok.0, finished p (tr ++ [ map_refused size ]) b ok.1)
-finished p tr (send fd _ n b rest) ok =
-    finished p (tr ++ wasi-write-events 0 fd b (pos n)) rest ok
+finished p tr (send via _ n b rest) ok =
+    finished p (tr ++ output-events 0 via b (pos n)) rest ok
 finished _ _ (finish _) _ = refl
 finished _ _ (abort _) _ = refl
 finished _ _ _ bad = absurd bad
@@ -48,8 +48,8 @@ abbrev pub Matches : End → Outcome → List Event → Type 0
 Matches (exit n) out rest = (out ≡ returned (int u8 (pos n))) × (rest ≡ [])
 Matches (failed i) out rest =
     (kind : AbortKind) × (abort-kind-of i ≡ some kind) × (out ≡ aborted kind) × (rest ≡ [])
-Matches (blocked fd _ n b) _ rest =
-    (tail : List Event) × rest ≡ wasi-write-events 0 fd b (pos n) ++ tail
+Matches (blocked via _ n b) _ rest =
+    (tail : List Event) × rest ≡ output-events 0 via b (pos n) ++ tail
 Matches invalid _ _ = ⊥
 
 mod _ (p : Program) (g : Guest) (tr : List Event) (left : ℕ) where
@@ -64,9 +64,9 @@ mod _ (p : Program) (g : Guest) (tr : List Event) (left : ℕ) where
       subst (Agrees (exit n)) (sym eq) (λ _. (refl, refl))
   agrees (failed i) _ _ eq =
       subst (Agrees (failed i)) (sym eq) (λ ok. (ok.0, ok.1, refl, refl))
-  agrees (blocked fd ptr n b) _ _ (_, t, eq) =
-      subst (Agrees (blocked fd ptr n b)) (sym eq)
-          (λ ok. ((extend p (tr ++ wasi-write-events 0 fd b (pos n)) (run g left t) ok).1, refl))
+  agrees (blocked via ptr n b) _ _ (_, t, eq) =
+      subst (Agrees (blocked via ptr n b)) (sym eq)
+          (λ ok. ((extend p (tr ++ output-events 0 via b (pos n)) (run g left t) ok).1, refl))
   agrees invalid _ _ bad = absurd bad
 
 mod _ (p : Program) (g : Guest) (s : State) (fuel : ℕ) where
@@ -86,17 +86,17 @@ mod _ (p : Program) (g : Guest) (s : State) (fuel : ℕ) where
   Ending path _ (exit x) = Complete p g s fuel path (returned (int u8 (pos x)))
   Ending path _ (failed i) =
       (k : AbortKind) × (abort-kind-of i ≡ some k) × Complete p g s fuel path (aborted k)
-  Ending path cap (blocked fd ptr n b) =
-      (cap < n) × (t : State) × (step g (reached path) ≡ write fd ptr n b t) ×
-      Shared p (effects [] path) g.write-slot (tick g (reached path)) fd ptr n b t
+  Ending path cap (blocked via ptr n b) =
+      (cap < n) × (t : State) × (step g (reached path) ≡ write via ptr n b t) ×
+      Shared p (effects [] path) g.write-slot (tick g (reached path)) via ptr n b t
   Ending _ _ invalid = ⊥
 
   final : {n : ℕ} (path : Path g s n) → Prefix p g s fuel n path →
       (cap : ℕ) (result : End) → Last cap result (step g (reached path)) → Ending path cap result
   final path proof _ (exit n) (st, eq) = proof.success n st eq
   final path proof _ (failed i) eq = proof.failure i eq
-  final path proof _ (blocked fd ptr n b) (short, t, eq) =
-      (short, t, eq, proof.buffer fd ptr n b t eq)
+  final path proof _ (blocked via ptr n b) (short, t, eq) =
+      (short, t, eq, proof.buffer via ptr n b t eq)
   final _ _ _ invalid bad = absurd bad
 
   mod _ (out : Outcome) (tr : List Event) where

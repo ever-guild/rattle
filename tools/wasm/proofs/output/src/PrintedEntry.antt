@@ -12,7 +12,7 @@ from RattleWasmOutput.CounterTrace use
     Dialogue, Move, Path, stop, more, observe, run, finish, abort, send, silent, reply
 from RattleWasmOutput.GuestPaths use effects, history, reached
 from RattleWasmOutput.MirDecoder use Bytes
-from RattleWasmOutput.WasiSimulation use wasi-write-events
+from RattleWasmOutput.OutputCall use descriptor, output-events
 from RattleWasmOutput.WorkerWrites use Writes, writes, output, events
 from native.Bool use eqb, eqb-eq-true_iff
 from native.List use length
@@ -59,7 +59,7 @@ mod _ (end : Ending) where
   abbrev pub valid : Dialogue → Bool
   valid (finish n) = accepts-return end n
   valid (abort i) = accepts-abort end i
-  valid (send fd _ n b rest) = (eqb fd 1 || eqb fd 2) && (eqb (length b) n && valid rest)
+  valid (send via _ n b rest) = (eqb (descriptor via) 1 || eqb (descriptor via) 2) && (eqb (length b) n && valid rest)
   valid _ = false
 
   abbrev pub Prints : Bytes → Dialogue → Type 0
@@ -97,13 +97,13 @@ mod _ (end : Ending) where
         advance _ (aborted i) eq good =
             (0, stop, subst (Last end) (sym eq) (abort-step end i good), refl)
         advance cont (next t) eq good = prepend s tr _ eq silent (cont t tr good)
-        advance cont (write fd ptr n b t) eq good =
+        advance cont (write via ptr n b t) eq good =
             let (size, rest) = (and-eq-true_iff _ _).0 (((and-eq-true_iff _ _).0 good).1) in
             let count = (eqb-eq-true_iff (length b) n).0 size in
-            let checked = cont t (tr ++ wasi-write-events 0 fd b (pos (length b))) rest in
+            let checked = cont t (tr ++ output-events 0 via b (pos (length b))) rest in
             prepend s tr _ eq reply (subst
-              (λ m. Ends t (tr ++ wasi-write-events 0 fd b (pos m))
-                (events tr ((fd, ptr, b) ∷ writes (run g k t)))) count checked)
+              (λ m. Ends t (tr ++ output-events 0 via b (pos m))
+                (events tr ((via, ptr, b) ∷ writes (run g k t)))) count checked)
         advance _ _ _ bad = absurd (cc bad)
 
     -- Every observation before the last instruction ends between
@@ -126,14 +126,14 @@ mod _ (end : Ending) where
         {seen : List Event} {last : Step} →
         Prefix (history tr m) (go t) seen last → Prefix tr (observe go a) seen last
     carry _ _ silent _ past = past
-    carry tr go (reply {fd} {ptr} {n} {bytes = b}) ok past =
+    carry tr go (reply {via} {ptr} {n} {bytes = b}) ok past =
         let valid-write = ((and-eq-true_iff _ _).0 ok).1 in
         let count = (eqb-eq-true_iff (length b) n).0 (((and-eq-true_iff _ _).0 valid-write).0) in
         record {
-          left = past.left; chunks = (fd, ptr, b) ∷ past.chunks; resumes = past.resumes;
-          trace = past.trace ∙ ap (λ size. events (tr ++ wasi-write-events 0 fd b (pos size)) past.chunks)
+          left = past.left; chunks = (via, ptr, b) ∷ past.chunks; resumes = past.resumes;
+          trace = past.trace ∙ ap (λ size. events (tr ++ output-events 0 via b (pos size)) past.chunks)
               (sym count);
-          split = ap (λ rest. (fd, ptr, b) ∷ rest) past.split
+          split = ap (λ rest. (via, ptr, b) ∷ rest) past.split
         }
     carry _ _ _ bad _ = absurd (cc bad)
 

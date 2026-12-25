@@ -69,6 +69,7 @@ pub mod CounterMain
 pub mod CounterLinks
 pub mod CounterHost
 pub mod CounterTrace
+pub mod OutputCall
 pub mod CounterMachine
 pub mod CounterInteger
 pub mod ExactCast

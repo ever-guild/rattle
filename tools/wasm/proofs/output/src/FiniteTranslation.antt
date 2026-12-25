@@ -53,7 +53,7 @@ mod _ (mir : Bytes) (xs : List Library) (file : Image) (fuel : ℕ) where
   refine installed joined ready boot runs =
       let p = program xs joined.application in
       let g = boot.guest.program in
-      let execution = follow p refl g boot.initial fuel runs in
+      let execution = follow p (refl, refl) g boot.initial fuel runs in
       record {
         installed = installed; joined = joined;
         complete = linked (wire xs mir) (image xs joined.application) joined.parsed;

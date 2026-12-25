@@ -10,7 +10,6 @@ from RattleIntegers.Integer use pos
 from RattleLanguage.MemoryOp use MemoryOp, allocate_stack, map_pages
 from RattleMachine.Machine use MayEnd, Outcome
 from RattleMachine.World use World, RequestChoice
-from RattleMachineTests.Linux use linux
 from RattleMachineTests.Run use over, first_state
 from RattleMachineTests.Script use no_scripts
 from RattleMemory.Memory use Memory, MemoryChoice, pages
@@ -26,6 +25,7 @@ from RattleWasmOutput.MirDecoder use Bytes
 from RattleWasmOutput.MirPackage use Link
 from RattleWasmOutput.MirReplay use Plan, run, finish
 from RattleWasmOutput.Trace use entry
+from RattleWasmOutput.OutputCall use byte-count, platform
 from native.List use get_or
 from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌
@@ -47,7 +47,7 @@ request i _ (find_thread_local _ _ _) = slot i
 request _ _ (atomic _ _ _ _) = 0
 request _ _ (wait _ _ _) = 0
 request _ _ (wake _ _) = λ _. 0
-request _ _ (await_reply it) = ([], pos (get_or it.request.arguments 1 0))
+request _ _ (await_reply it) = ([], pos (byte-count it.request))
 request _ _ _ = tt
 
 -- A mapped block keeps its ID after unmapping. Each previous attempt
@@ -70,7 +70,7 @@ abbrev pub policy : List Bool → Plan
 policy replies = record { worker = λ _. 0; hint = λ _. 0; input = answer replies }
 
 abbrev pub program : List Library → File → Program
-program xs app = record (code xs app no_foreign_code) { system_calls = linux }
+program xs app = record (code xs app no_foreign_code) { system_calls = platform }
 
 -- Check the loader once in the application kit. The two-pass load
 -- produces exactly these blocks, in order, for every replay.
