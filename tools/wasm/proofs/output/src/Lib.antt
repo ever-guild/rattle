@@ -199,5 +199,6 @@ pub mod FiniteReport
 pub mod HeapOutput
 
 pub mod HeapReport
+pub mod HeapPartition
 
 pub mod MirSystem

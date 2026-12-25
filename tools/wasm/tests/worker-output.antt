@@ -3,6 +3,7 @@
 from Prim.Native.Nat use ℕ, zero, suc
 from RattleWasmOutput.CounterTrace use Dialogue, allocate, send, finish, abort
 from RattleWasmOutput.HeapOutput use ChecksTree
+from RattleWasmOutput.HeapPartition use side, both as combine
 from RattleWasmOutput.MirDecoder use Bytes
 from RattleWasmOutput.Output use
     Write, State, Run, start, enqueue, publish, copy, initial, reserve, commit, copying, same, store
@@ -83,6 +84,18 @@ wrong-call bad = cc bad
 
 pub different-call : output-request diagnostic [ 65, 66 ] ≡ output-request (by-fd 2) [ 65, 66 ] → ⊥
 different-call bad = cc bad
+
+-- The first answer agrees. Only a retry changes the original call
+abbrev swapped : Dialogue
+swapped = report 100 100 (by-fd 2) [ 65, 66 ]
+
+pub same-grant : side 0 true claim ≡ side 0 true swapped
+same-grant = refl
+
+pub different-retry : side 0 false claim ≡ side 0 false swapped → ⊥
+different-retry bad =
+    let same-tree : claim ≡ swapped = combine 0 claim swapped same-grant bad in
+    cc same-tree
 
 abbrev chunks : List Bytes
 chunks = messages (run 5).marks

@@ -44,10 +44,50 @@ export function proposal(stdout, { initial, final, writes: chunks, overflow }) {
     return { pages, pre: writes(pre), post: writes(post) }
 }
 
+// Ask the kernel to compare small parts of the allocation tree.
+// The two projections must prove the original equality together.
+function compareAllocations(end, pages) {
+    const imports = `from RattleWasmOutput.CounterTrace use Dialogue
+from RattleWasmOutput.HeapPartition use actual, expected, side, both
+from std.Bool use true, false
+from std.Path use ◌≡◌
+`
+    const declarations = [`abbrev observed : Dialogue
+observed = actual image
+
+abbrev claimed : Dialogue
+claimed = expected ${end.term} ${pages} pre post observed`]
+    // Fifteen paths fit in one 8 GiB task on the grocery receipt
+    const groupSize = 15
+    function visit(rows, depth, real, proposed) {
+        let term = 'refl'
+        if (rows.length > groupSize) {
+            function branch(allowed) {
+                const group = rows.filter(({ answers }) => answers[depth] === allowed)
+                assert.ok(group.length, 'Missing growth answer')
+                const side = (name) => `(side ${depth} ${allowed} ${name})`
+                return visit(group, depth + 1, side(real), side(proposed))
+            }
+            term = `both ${depth} ${real} ${proposed} ${branch(true)} ${branch(false)}`
+        }
+        const name = 'returns' + declarations.length
+        declarations.push(`${name} : ${real} ≡ ${proposed}\n${name} = ${term}`)
+        return name
+    }
+    const proof = visit(schedules(), 0, 'observed', 'claimed')
+    return { imports, terms: declarations.join('\n\n') + '\n\n', proof }
+}
+
 export function heapTarget(bytes, code, { pages, pre, post }, reason = 'return') {
     const end = ending(code, reason)
+    const { image, parts } = split(bytes)
+    // Keep the single comparison when the data section fits in one
+    // block. Both proofs must establish the same Target for this image
+    const { imports, terms, proof } = parts.segments.length > 4096
+        ? compareAllocations(end, pages)
+        : { imports: '', terms: '', proof: 'refl' }
     return `from RattleWasmOutput.CounterImage use Image
-from RattleWasmOutput.WorkerWrites use Writes
+${imports}from RattleWasmOutput.WorkerWrites use Writes
 from RattleWasmOutput.OutputCall use by-fd, diagnostic
 from RattleWasmOutput.HeapReport use Target
 ${end.use}
@@ -55,7 +95,7 @@ from std.List use [], ◌∷◌, ◌++◌
 from std.Path use refl
 
 abbrev pub image : Image
-image = ${split(bytes).image}
+image = ${image}
 
 abbrev pub pre : Writes
 pre = ${pre}
@@ -63,8 +103,8 @@ pre = ${pre}
 abbrev pub post : Writes
 post = ${post}
 
-pub returns : Target ${end.term} ${code} ${pages} pre post image
-returns = (refl, (refl, refl, refl))
+${terms}pub returns : Target ${end.term} ${code} ${pages} pre post image
+returns = (refl, (refl, refl, ${proof}))
 `
 }
 

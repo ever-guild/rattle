@@ -126,7 +126,7 @@ rebuilt-mir = ${list(read(join(out, 'program.rtm')))}
         const detail = error.message
         if (/ResourceLimit|ETIMEDOUT/.test(detail))
             throw Error('AnTT reached the check limit. The MIR translation remains unproved.\n' + detail, { cause: error })
-        if (/TypeMismatch: in `returns`/.test(detail))
+        if (/TypeMismatch: in `returns\d*`/.test(detail))
             throw Error('AnTT could not confirm this guest. Check the exit reason, code, stdout, memory growth and host calls.\n' + detail, { cause: error })
         if (/TypeMismatch: in `(?:source|run\d+)`/.test(detail))
             throw Error('AnTT could not match the guest outcome and writes with a linked MIR run.\n' + detail, { cause: error })

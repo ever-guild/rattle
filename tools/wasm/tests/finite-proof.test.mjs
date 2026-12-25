@@ -344,6 +344,48 @@ test('Reject a missing write before an allocation refusal in the MIR trace', () 
     assert.throws(() => verifyTerm(lost), /TypeMismatch.*assemble/)
 })
 
+// Four initial refusals stop before the report. Change that one exit
+// without changing the trace observed by a worker that obtains memory
+function allocationModule(overflow) {
+    const stop = (code) => 'i32.const ' + code + ' call $abort unreachable'
+    const done = 'i64.const 4096 i64.const 1 call $report drop i32.const 0 return'
+    const ask = (pages, size, grant, refuse) => `block
+        i64.const ${size} local.set 0
+        i32.const ${pages} memory.grow i32.const -1 i32.eq br_if 0
+        ${grant}
+    end ${refuse}`
+    const round = (n, last, retry) => ask(63, n, done, ask(63, 2097136,
+        ask(32, n, done, ask(32, n + 2097152, done, last)),
+        ask(63, n, done, ask(95, n + 2097152, done, retry))))
+    const short = (n) => round(n, done, round(n, stop(2), stop(2)))
+    const long = round(2097136, done, round(2097136, done, short(2097152)))
+    const first = (grant, refuse) => ask(30, 2104, grant, refuse)
+    const run = first(long, first(long, first(short(2097136), first(short(2097136), stop(overflow)))))
+    const input = `(module
+        (import "rattle" "abort" (func $abort (param i32)))
+        (import "rattle" "trap" (func (param i32 i32)))
+        (import "rattle" "remainder" (func (param f64 f64) (result f64)))
+        (import "sys" "report" (func $report (param i64 i64) (result i64)))
+        (memory (export "memory") 131 4096)
+        (data (i32.const 0) "${'x'.repeat(4096)}!")
+        (func (export "_start") (result i32) (local i64) ${run}))`
+    return exec('wat2wasm', ['-', '--output=-'], { input })
+}
+
+test('Check the last refusal even when the worker obtains memory', async () => {
+    const limits = { timeoutMs: 10000, outputBytes: 64, observe: true }
+    const original = allocationModule(2)
+    const changed = allocationModule(1)
+    const run = await execute(original, limits)
+    assert.equal(run.reason, 'return')
+    assert.deepEqual(await execute(changed, limits), run)
+    const writes = proposal(run.stdout, run.growth)
+    const term = heapTarget(original, run.code, writes)
+    assert.match(term, /both 0 observed claimed/)
+    verifyTerm(term)
+    assert.throws(() => verifyTerm(heapTarget(changed, run.code, writes)), /TypeMismatch.*returns\d+/)
+})
+
 test('Require the actual growth requests even if the final memory size matches', async () => {
     const input = `(module
         (import "rattle" "abort" (func (param i32)))
