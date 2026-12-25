@@ -12,6 +12,7 @@ const home = resolve(process.env.RATTLE_HOST_HOME || join(import.meta.dirname, '
 const load = (name) => import(pathToFileURL(join(home, name)))
 const { root, verifyTerm } = await load('proofs/project.mjs')
 const { targetTerm } = await load('proofs/finite.mjs')
+const { split } = await load('proofs/image.mjs')
 const { heapAssembly, heapTarget, proposal } = await load('proofs/heap.mjs')
 const { routes, schedules } = await load('proofs/routes.mjs')
 const { execute } = await load('host.mjs')
@@ -54,6 +55,7 @@ test('Resume a quote and charge seven rides at six each', (t) => {
     const result = call('prove', '--from-mir')
     assert.deepEqual(result, {
         scope: 'finite-mir',
+        reason: 'return',
         code: 0,
         stdout: sha(program),
         outputBytes: program.length,
@@ -74,6 +76,7 @@ test('Resume a quote and charge seven rides at six each', (t) => {
     const rejected = join(dir, 'rejected')
     for (const change of [
         (c) => (c.scope = 'u8-entry'),
+        (c) => (c.reason = 'user-abort'),
         (c) => (c.code = 42),
         (c) => (c.stdout = sha('Fare 35\n')),
         (c) => (c.outputBytes = 7),
@@ -90,6 +93,90 @@ test('Resume a quote and charge seven rides at six each', (t) => {
     }
 })
 
+test('Distinguish a return of 1 from an abort after the same write', async (t) => {
+    const returned = project(t, 'fn main() -> u8 { println!("Order 17"); 1 }')
+    const aborted = project(t, 'fn main() { println!("Order 17"); panic!("insufficient funds"); }')
+    const bytes = Buffer.from('Order 17\n')
+    for (const [guest, reason, wrong] of [
+        [returned, 'return', 'user-abort'],
+        [aborted, 'user-abort', 'return']
+    ]) {
+        const run = await execute(guest.wasm, guest.report.limits)
+        assert.deepEqual(run, { code: 1, reason, stdout: bytes })
+        const result = guest.call('prove', '--from-mir')
+        assert.deepEqual(result, {
+            scope: 'finite-mir',
+            code: 1,
+            reason,
+            stdout: sha(bytes),
+            outputBytes: bytes.length,
+            module: guest.report.module,
+            proof: 'unchecked',
+            assumptions: contract.assumptions
+        })
+        assert.throws(() => verifyTerm(targetTerm(guest.wasm, 1, bytes, wrong)), /TypeMismatch.*returns/)
+        const saved = JSON.parse(read(guest.receipt))
+        const dir = join(guest.dir, 'changed')
+        write(guest.receipt, JSON.stringify({ ...saved, reason: wrong }, null, 2) + '\n')
+        assert.throws(() => guest.call('verify', '--from-mir', '--emit-antt', dir), /Certificate differs/)
+        assert.ok(!existsSync(dir))
+    }
+    assert.throws(() => verifyTerm(targetTerm(aborted.wasm, 0, bytes, 'user-abort')), /TypeMismatch.*returns/)
+    const mir = read(join(aborted.bundle, 'program.rtm'))
+    const swapped = `pub mod Proof
+from Application.Proof use image
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.CounterLinks use Library
+from RattleWasmOutput.MirBoot use Ready
+from RattleWasmOutput.FiniteImage use Accept
+from RattleWasmOutput.FiniteEntry use budget
+from RattleWasmOutput.FiniteReplay use leaf
+from RattleWasmOutput.MirDecoder use Bytes
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use refl
+
+abbrev app : Bytes
+app = ${list(mir)}
+
+abbrev inputs : List Library
+inputs = ${libraries()}
+
+pub start : Ready app inputs
+start = λ _. (refl, refl)
+
+abbrev cancelled : Image
+cancelled = ${split(aborted.wasm).image}
+
+pub correct : Accept app inputs budget (leaf []) cancelled
+correct = (refl, refl, (start, refl))
+
+pub false-return : Accept app inputs budget (leaf []) image
+false-return = (refl, refl, (start, refl))
+`
+    assert.throws(
+        () => verifyTerm(targetTerm(returned.wasm, 1, bytes), swapped, { stepLimit: 1_200_000_000 }),
+        (error) => {
+            assert.match(error.message, /TypeMismatch.*false-return/)
+            assert.doesNotMatch(error.message, /TypeMismatch.*(start|correct|returns)|ResourceLimit/)
+            return true
+        }
+    )
+})
+
+test('Check an abort before the first write and replay the proof', (t) => {
+    const { call, dir, receipt, wasm } = project(t, 'fn main() { panic!("closed"); }')
+    const result = call('prove', '--from-mir')
+    assert.equal(result.reason, 'user-abort')
+    assert.equal(result.code, 1)
+    assert.equal(result.stdout, undefined)
+    const review = join(dir, 'review')
+    assert.deepEqual(call('verify', '--from-mir', '--emit-antt', review), result)
+    const source = read(join(review, 'src', 'Lib.antt'))
+    assert.equal(sha(source), JSON.parse(read(receipt)).modules['Lib.antt'])
+    assert.match(source.toString(), /Receipt panicked 1 \[\]/)
+    assert.throws(() => verifyTerm(targetTerm(wasm, 1)), /TypeMismatch.*returns/)
+})
+
 test('Keep the order number when the heap cannot hold the fares', async (t) => {
     const source = read(join(home, 'examples/order/main.rt'), 'utf8')
     const { call, dir, receipt, report, wasm } = project(t, source)
@@ -98,7 +185,7 @@ test('Keep the order number when the heap cannot hold the fares', async (t) => {
     const { growth, code, stdout } = await execute(wasm, { ...report.limits, observe: true })
     assert.deepEqual(stdout, printed)
     assert.equal(code, 0)
-    assert.deepEqual(growth.writes.map(([, n, size]) => [n, size]), [[9, growth.initial], [9, growth.final]])
+    assert.deepEqual(growth.writes.map(({ bytes, size }) => [bytes.length, size]), [[9, growth.initial], [9, growth.final]])
     const paths = growthPaths(dir, wasm, printed, {
         pointer: null,
         lengths: [9, 9],
@@ -108,6 +195,7 @@ test('Keep the order number when the heap cannot hold the fares', async (t) => {
     const result = call('prove', '--from-mir')
     assert.deepEqual(result, {
         scope: 'finite-mir',
+        reason: 'return',
         code: 0,
         stdout: sha(printed),
         outputBytes: printed.length,
@@ -134,9 +222,57 @@ test('Keep the order number when the heap cannot hold the fares', async (t) => {
     }
     // Same stdout and exit code, but the order number comes too late.
     const shifted = structuredClone(growth)
-    shifted.writes[0][2] = growth.final
+    shifted.writes[0].size = growth.final
     const term = heapTarget(wasm, code, proposal(printed, shifted))
     assert.throws(() => verifyTerm(term, undefined, { stepLimit: 1_200_000_000 }), /TypeMismatch.*returns/)
+})
+
+test('Keep the diagnostic separate from stdout when an order is declined', async (t) => {
+    const source = read(join(home, 'examples/order/main.rt'), 'utf8').replace('balance = 50u32', 'balance = 35u32')
+    const { call, dir, receipt, report, wasm } = project(t, source)
+    const printed = Buffer.from('Order 17\nShort 7\n')
+    const run = await execute(wasm, { ...report.limits, observe: true })
+    assert.equal(run.code, 1)
+    assert.equal(run.reason, 'user-abort')
+    assert.deepEqual(run.stdout, printed)
+    const { growth } = run
+    assert.deepEqual(growth.writes.map(({ fd, size }) => [fd, size]), [
+        [1, growth.initial], [1, growth.final], [2, growth.final]
+    ])
+    const diagnostic = Buffer.from(growth.writes[2].bytes)
+    assert.match(diagnostic.toString(), /^panicked at main\.rt:\d+:\d+:\ninsufficient funds\n$/)
+    const diagnosticPointers = new Set()
+    assert.deepEqual(growthPaths(dir, wasm, printed, {
+        pointer: null,
+        lengths: [9, 8],
+        before: [Buffer.from('Order 17\n')],
+        diagnostic,
+        diagnosticPointers
+    }), schedules())
+    assert.ok(diagnosticPointers.has(BigInt(growth.writes[2].ptr)))
+    assert.ok(diagnosticPointers.size > 1)
+    const need = printed.length + diagnostic.length
+    for (const [outputBytes, reason] of [[printed.length, 'output-limit'], [need - 1, 'output-limit'], [need, 'user-abort']])
+        assert.deepEqual(await execute(wasm, { ...report.limits, outputBytes }), { code: 1, reason, stdout: printed })
+    const changed = structuredClone(growth)
+    changed.writes[2].bytes[0] ^= 1
+    const altered = heapTarget(wasm, 1, proposal(printed, changed), run.reason)
+    assert.throws(() => verifyTerm(altered, undefined, { stepLimit: 1_200_000_000 }), /TypeMismatch.*returns/)
+    assert.deepEqual(call('prove', '--from-mir'), {
+        scope: 'finite-mir',
+        code: 1,
+        reason: 'user-abort',
+        stdout: sha(printed),
+        outputBytes: printed.length,
+        paths: 77,
+        traces: 69,
+        module: report.module,
+        proof: 'unchecked',
+        assumptions: contract.assumptions
+    })
+    const saved = JSON.parse(read(receipt))
+    write(receipt, JSON.stringify({ ...saved, reason: 'return' }, null, 2) + '\n')
+    assert.throws(() => call('verify', '--from-mir'), /Certificate differs/)
 })
 
 test('Reject a missing write before an allocation refusal in the MIR trace', () => {
@@ -161,14 +297,21 @@ test('Require the actual growth requests even if the final memory size matches',
     const guessed = proposal(stdout, growth)
     assert.throws(() => verifyTerm(heapTarget(bytes, code, guessed)), /TypeMismatch.*returns/)
     assert.throws(() => proposal(stdout, { ...growth, final: growth.final + 65536 }), /one heap/)
-    assert.throws(() => proposal(stdout, { ...growth, writes: [[0, 0, growth.initial + 65536]] }), /between/)
+    assert.throws(() => proposal(stdout, { ...growth, writes: [{ size: growth.initial + 65536 }] }), /between/)
     assert.throws(() => proposal(Buffer.from('x'), growth), /Incomplete/)
     assert.throws(() => proposal(stdout, { ...growth, overflow: true }), /at most 64/)
+    const row = { size: growth.initial, ptr: 0, bytes: Buffer.from('x'), fd: 1 }
+    const propose = (write) => proposal(stdout, { ...growth, writes: [write] })
+    assert.throws(() => propose(row), /Unexpected stdout bytes/)
+    assert.throws(() => propose({ ...row, fd: 0 }), /stdout or stderr/)
+    assert.throws(() => propose({ ...row, fd: 2, bytes: Buffer.alloc(4097) }), /4096/)
+    assert.throws(() => propose({ ...row, fd: 2, ptr: growth.initial }), /complete write/)
+    assert.throws(() => proposal(stdout, { ...growth, writes: Array(65).fill(row) }), /at most 64/)
 })
 
 test('Count empty writes even when they leave stdout unchanged', async () => {
     const limits = { timeoutMs: 10000, outputBytes: 64, observe: true }
-    for (const [fd, count, accepted] of [[1, 64, true], [1, 65, false], [2, 1, false]]) {
+    for (const [fd, count, accepted] of [[1, 64, true], [1, 65, false], [2, 1, true], [2, 65, false]]) {
         const write = `i64.const ${fd} i64.const 0 i64.const 0 call $write drop\n`
         const input = `(module
             (import "sys" "write" (func $write (param i64 i64 i64) (result i64)))
@@ -180,7 +323,8 @@ test('Count empty writes even when they leave stdout unchanged', async () => {
         const { growth, stdout, reason } = await execute(bytes, limits)
         assert.equal(reason, 'return')
         assert.equal(stdout.length, 0)
-        assert.equal(growth.writes.length, fd === 1 ? 64 : 0)
+        assert.equal(growth.writes.length, Math.min(64, count))
+        assert.ok(growth.writes.every((row) => row.fd === fd && row.bytes.length === 0))
         assert.equal(growth.overflow, !accepted)
         if (accepted) assert.equal(proposal(stdout, growth).post, '[]')
         else assert.throws(() => proposal(stdout, growth), /at most 64/)
@@ -226,6 +370,7 @@ test('Find sys.write by its name and type in both import orders', () => {
         assert.deepEqual(chunks, [Buffer.from('A'), Buffer.from('B')])
         verifyTerm(targetTerm(bytes, 0, text))
     }
+    verifyTerm(targetTerm(module(report, write, 2), 0))
     for (const bytes of [
         module(write.replace('"write"', '"other"'), report),
         module(report.replace('i64 i64)', 'i32 i64)'), write),
@@ -238,6 +383,7 @@ test('Keep the silent return bound to the exact source even if the price stays t
     const { call, main, receipt } = project(t, quiet)
     const result = call('prove', '--from-mir')
     assert.equal(result.scope, 'finite-mir')
+    assert.equal(result.reason, 'return')
     assert.equal(result.code, 42)
     assert.equal(result.proof, 'unchecked')
     assert.equal(result.stdout, undefined)

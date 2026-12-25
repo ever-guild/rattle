@@ -6,7 +6,7 @@ import { join } from 'node:path'
 // Use the engine to propose source schedules. AnTT independently runs
 // the unmodified guest and the linked source for the claimed traces.
 export function growthPaths(dir, bytes, expected, {
-    pointer = 8454208n, lengths = [39, 40, 39], before = []
+    pointer = 8454208n, lengths = [39, 40, 39], before = [], diagnostic, diagnosticPointers
 } = {}) {
     // Let the test host refuse an allocation even below the engine limit.
     const text = execFileSync('wasm2wat', ['-'], {
@@ -39,19 +39,22 @@ export function growthPaths(dir, bytes, expected, {
     let printed = 0,
         refused = 0
     const fork = Symbol('grow')
-    const abort = Symbol('abort')
+    const failed = Symbol('heap-overflow')
+    const cancelled = Symbol('user-abort')
     while (pending.length) {
         const answers = pending.pop()
         const writes = []
         const refusals = []
         const mappings = []
-        let requested, returned = false
+        let requested, allocated = false
+        const diagnostics = []
         let i = 0
         const { exports } = new WebAssembly.Instance(module, {
             rattle: {
                 abort(kind) {
+                    if (kind === 0 && diagnostic) throw cancelled
                     assert.equal(kind, 2)
-                    throw abort
+                    throw failed
                 },
                 trap: assert.fail,
                 remainder: assert.fail
@@ -77,9 +80,15 @@ export function growthPaths(dir, bytes, expected, {
             },
             sys: {
                 write(fd, ptr, n) {
-                    assert.equal(fd, 1n)
                     if (pointer !== null) assert.equal(ptr, pointer)
-                    writes.push(Buffer.from(new Uint8Array(exports.memory.buffer, Number(ptr), Number(n))))
+                    const bytes = Buffer.from(new Uint8Array(exports.memory.buffer, Number(ptr), Number(n)))
+                    if (fd === 2n) {
+                        diagnostics.push(bytes)
+                        diagnosticPointers?.add(ptr)
+                    } else {
+                        assert.equal(fd, 1n)
+                        writes.push(bytes)
+                    }
                     return n
                 },
                 report: assert.fail
@@ -87,21 +96,25 @@ export function growthPaths(dir, bytes, expected, {
         })
         try {
             assert.equal(exports._start(), 0)
-            assert.deepEqual(
-                writes.map((bytes) => bytes.length),
-                lengths
-            )
-            assert.deepEqual(Buffer.concat(writes), expected)
-            returned = true
-            printed++
+            assert.equal(diagnostic, undefined)
+            allocated = true
         } catch (error) {
             if (error === fork) continue
-            if (error !== abort) throw error
+            if (error === cancelled) allocated = true
+            else if (error !== failed) throw error
+        }
+        if (allocated) {
+            assert.deepEqual(writes.map((bytes) => bytes.length), lengths)
+            assert.deepEqual(Buffer.concat(writes), expected)
+            assert.deepEqual(diagnostics, diagnostic ? [diagnostic] : [])
+            printed++
+        } else {
             assert.deepEqual(writes, before)
+            assert.deepEqual(diagnostics, [])
             refused++
         }
         assert.equal(i, answers.length)
-        paths.push({ answers, mappings, refusals, returned })
+        paths.push({ answers, mappings, refusals, allocated })
     }
     assert.deepEqual({ printed, refused }, { printed: 68, refused: 9 })
     return paths
