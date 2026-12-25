@@ -5848,7 +5848,7 @@ fn a_host_refuses_names() {
     use crate::matter::scope::{Finding, Unbound};
     use crate::session::entry::GuestScope;
     use crate::session::entry::Lent::{Local, Refused};
-    let low = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub data P : N → N → Type 0 where\n\nunfoldable pub a : N\na = z\n\npub g : N\ng = z\n\ninfixl 6 ◌+◌\npub ◌+◌ : N → N → N\nm + n = m\n\ninfixl 5 ◌by◌\npub ◌by◌ : N → N → N\nm by n = m\n";
+    let low = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub data P : N → N → Type 0 where\n\nunfoldable pub a : N\na = z\n\npub g : N\ng = z\n\ninfixl 6 ◌+◌\npub ◌+◌ : N → N → N\nm + n = m\n\ninfixl 5 ◌by◌\npub ◌by◌ : N → N → N\nm by n = m\n\ninfixl 5 ◌⊕◌\npub ◌⊕◌ : N → N → N\nm ⊕ n = m\n\ninfixl 30 ◌!\npub ◌! : N → N\nn ! = n\n\ninfixl 6 ◌+◌!\npub ◌+◌! : N → N → N\nm + n ! = m\n\ninfixl 5 ◌⊕◌!\npub ◌⊕◌! : N → N → N\nm ⊕ n ! = m\n";
     let mut resolve = MemoryModules([("L".to_string(), low.to_string())].into_iter().collect());
     let lines = [ImportLine::new("L", Span::default())];
     let mut entry =
@@ -5867,6 +5867,8 @@ fn a_host_refuses_names() {
         "V",
         "by",
         "L.◌+◌",
+        "L.◌+◌!",
+        "◌⊕◌!",
     ];
     let terms = [
         ("a", Some(0)),
@@ -5900,6 +5902,8 @@ fn a_host_refuses_names() {
         ("V", Some(10)),
         ("L.a", None),
         ("x L.+ x", Some(12)),
+        ("z + z !", Some(4)),
+        ("z ⊕ z !", Some(14)),
         ("x Q.+ x", None),
         ("package.L.g", None),
         ("Prim.tt", None),
@@ -5916,7 +5920,7 @@ fn a_host_refuses_names() {
         path(None, "a.yes", Local(t), ""),
     ];
     let scope = GuestScope {
-        uses: super::leaves(&["L.{N, P, z, s, a, g, ◌+◌, ◌by◌}", "L as Q"]),
+        uses: super::leaves(&["L.{N, P, z, s, a, g, ◌+◌, ◌by◌, ◌!, ◌⊕◌, ◌⊕◌!}", "L as Q"]),
         locals: vec![(nm("x"), x), (nm("T"), t)],
         paths: refused.chain(lent).collect(),
         ..GuestScope::default()

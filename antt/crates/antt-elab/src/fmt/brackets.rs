@@ -9,7 +9,7 @@ use crate::cst::{
     Binder, ConDecl, Cst, Decl, Expr, ExprId, FieldDecl, Item, LamBinder, Stmt, TypedBinder,
 };
 use crate::hash::{Map, Set, TextSet};
-use crate::session::operators::{Operator, may_begin_one};
+use crate::session::operators::{Operator, may_begin_one, spelled_as_a_part};
 use crate::token::{Rw, TokIx, TokKind, Token, Tokens, Trivium};
 use antt_text::atoms;
 
@@ -314,8 +314,10 @@ fn needless(
                 continue;
             };
             let text = |it: &Item| toks.text(src, cst.item_toks(it).0);
-            let begins_one =
-                |it: &Item| matches!(it, Item::QName(_)) && may_begin_one(brought, text(it));
+            let begins_one = |it: &Item| match it {
+                Item::QName(t) => may_begin_one(brought, &spelled_as_a_part(src, toks, *t)),
+                _ => false,
+            };
             let an_option = |it: &[Item]| {
                 matches!(it, [word @ Item::Name(_), Item::Numeral(_)]
                     if crate::elab::forms::is_an_options_word(text(word)))

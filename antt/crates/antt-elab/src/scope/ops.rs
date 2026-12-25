@@ -52,12 +52,16 @@ impl<'a, 't> Scoper<'a, 't> {
     #[inline(never)]
     pub(super) fn begins_an_operator(
         &mut self,
-        (name, text, span): (Dotted<'_>, &str, Span),
+        (name, span): (Dotted<'_>, Span),
         (table, first): (&ModuleExports, &str),
+        beside: Option<GlobalId>,
     ) -> SResult<bool> {
         if first.contains('.') || self.asked.has_a_row(table, first) {
             return Ok(false);
         }
+        // Ported from manelsen, openrattleorg/rattle@c357dcf18ccc726ec07a6c9b30ca50d2d86f8eaa
+        // Dotted's display keeps the keyword `package.` distinct from the block `«package»`.
+        let text = name.to_string();
         if (self.qualified.0[self.qualified.1..].iter()).any(|it| it.first().1 == text) {
             return Ok(true);
         }
@@ -73,8 +77,26 @@ impl<'a, 't> Scoper<'a, 't> {
         };
         let near = from(first.to_string()).chain(from(format!("{}{first}", atoms::HOLE)));
         let mut rows = Vec::from_iter(near.filter(begins_so));
+        if let Some(item) = beside
+            && let Some(row) = rows.iter().find(|row| self.covers(item, row))
+        {
+            return self.finds_cold(span, |s| {
+                let owner_names =
+                    name.names[..name.names.len() - first.len()].trim_end_matches('.');
+                crate::matter::scope::Finding::CoveredModuleOperator {
+                    written: Self::dotted_name(name),
+                    owner: Box::new(Self::dotted_name(Dotted {
+                        names: owner_names,
+                        ..name
+                    })),
+                    operator: Box::new(Self::name_spelling(&row.spelling)),
+                    of_type: Box::new(s.item_by_its_own_name(item)),
+                }
+            });
+        }
         rows.dedup_by_key(|row| &row.spelling);
-        let module = &text[..text.len() - first.len()];
+        let dot = text.rfind('.').expect("a qualified operator has a dot");
+        let module = &text[..=dot];
         let before = &name.names[..name.names.len() - first.len()];
         for row in &rows {
             let recorded = self.resolutions.len();
@@ -91,7 +113,7 @@ impl<'a, 't> Scoper<'a, 't> {
             };
             let mut pattern = fixity::pattern(&row.spelling);
             let at = usize::from(pattern[0] == fixity::PatElem::Hole);
-            pattern[at] = fixity::PatElem::Part(text.to_string());
+            pattern[at] = fixity::PatElem::Part(text.clone());
             self.qualified.0.push(Qualified {
                 name: format!("{module}{}", row.spelling),
                 path: (!name.rooted).then(|| format!("{before}{}", row.spelling)),
@@ -184,6 +206,7 @@ impl<'a, 't> Scoper<'a, 't> {
         ReadSoFar { items, taken, .. }: ReadSoFar,
         span: Span,
     ) -> SResult<TmRef> {
+        self.refuse_hidden_operator_parts(&items)?;
         if items.iter().any(|it| matches!(it, SeqItem::Joins(..))) {
             return self.joined_in_a_term(&items, span);
         }
@@ -289,6 +312,61 @@ impl<'a, 't> Scoper<'a, 't> {
             self.record(p, site, ResKind::OperatorPart);
         }
         Ok(r.tm)
+    }
+
+    /// A hidden mixfix name still claims its written parts, including parts the built-in
+    /// connectives consume before the operator resolver sees a sequence.
+    fn refuse_hidden_operator_parts(&self, items: &[SeqItem]) -> SResult<()> {
+        for (hidden, _) in self.hidden.iter() {
+            if !fixity::is_operator_name(hidden) {
+                continue;
+            }
+            let pattern = fixity::pattern(hidden);
+            let leading_hole = matches!(pattern.first(), Some(fixity::PatElem::Hole));
+            let trailing_hole = matches!(pattern.last(), Some(fixity::PatElem::Hole));
+            let mut cursor = usize::from(leading_hole);
+            let mut first = None;
+            let mut first_index = None;
+            let mut last = None;
+            let mut matched = true;
+            for part in pattern.iter().filter_map(|elem| match elem {
+                fixity::PatElem::Part(part) => Some(part.as_str()),
+                fixity::PatElem::Hole => None,
+            }) {
+                let Some((at, span)) =
+                    items
+                        .iter()
+                        .enumerate()
+                        .skip(cursor)
+                        .find_map(|(at, item)| match item {
+                            SeqItem::Part { text, span } if text == part => Some((at, *span)),
+                            SeqItem::Joins(and, span)
+                                if part == (if *and { "∧" } else { "∨" }) =>
+                            {
+                                Some((at, *span))
+                            }
+                            _ => None,
+                        })
+                else {
+                    matched = false;
+                    break;
+                };
+                first.get_or_insert(span);
+                first_index.get_or_insert(at);
+                last = Some(at);
+                cursor = at + 2;
+            }
+            let has_leading_hole = !leading_hole || first_index.is_some_and(|at| at > 0);
+            let has_trailing_hole = !trailing_hole || last.is_some_and(|at| at + 1 < items.len());
+            if matched
+                && has_leading_hole
+                && has_trailing_hole
+                && let Some(at) = first
+            {
+                self.refuse_hidden(hidden, hidden, at)?;
+            }
+        }
+        Ok(())
     }
 
     /// The name parts among `items` that could also be read as names (spec §2.4, R1), by where each begins, each with whether the name can be used here. A name that
