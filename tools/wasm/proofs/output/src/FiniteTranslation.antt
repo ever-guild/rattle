@@ -23,6 +23,7 @@ from RattleWasmOutput.MirRead use decode-function
 from RattleWasmOutput.MirSource use Calls, from-file, lift
 from RattleWasmOutput.MirStartup use target
 from RattleWasmOutput.StructuredSource use lower-generic
+from RattleWasmOutput.WorkerObservation use Observations, observe
 from std.List use List, []
 from std.Option use some, none
 from std.Path use refl, ◌≡◌
@@ -44,19 +45,23 @@ mod _ (mir : Bytes) (xs : List Library) (file : Image) (fuel : ℕ) where
     pub boot : Instance file
     pub execution : (n : ℕ) (path : Path boot.guest.program boot.initial n) →
         Prefix (program xs joined.application) boot.guest.program boot.initial fuel n path
+    pub worker : Observations (program xs joined.application) boot.guest.program boot.initial fuel
 
   abbrev pub refine : Certified mir xs none → (joined : Link mir xs) → Ready mir xs →
       (boot : Instance file) →
       Allowed (program xs joined.application) [] (run boot.guest.program fuel boot.initial) → Checked
   refine installed joined ready boot runs =
+      let p = program xs joined.application in
       let g = boot.guest.program in
+      let execution = follow p refl g boot.initial fuel runs in
       record {
         installed = installed; joined = joined;
         complete = linked (wire xs mir) (image xs joined.application) joined.parsed;
         bodies = λ id r. from-file platform (wire xs mir) (image xs joined.application) id r joined.parsed;
         start = initialize mir xs joined ready;
         boot = boot;
-        execution = follow (program xs joined.application) refl g boot.initial fuel runs
+        execution = execution;
+        worker = observe p g boot.initial fuel runs execution
       }
 
   pub validate : Certified mir xs none → (joined : Link mir xs) → Ready mir xs →

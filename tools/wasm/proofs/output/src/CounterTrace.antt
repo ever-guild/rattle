@@ -101,7 +101,7 @@ pub data Path (p : Program) : State → ℕ → Type 0 where
   stop : {s : State} → Path p s 0
   more : {s t : State} {n : ℕ} → Move (step p s) t → Path p t n → Path p s (suc n)
 
-abbrev Complete : Dialogue → Type 0
+abbrev pub Complete : Dialogue → Type 0
 Complete (allocate _ _ a b) = Complete a × Complete b
 Complete (send _ _ _ _ rest) = Complete rest
 Complete (finish _) = zero ≡ zero

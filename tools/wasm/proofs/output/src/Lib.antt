@@ -183,6 +183,9 @@ pub mod FiniteSimulation
 pub mod FiniteExecution
 pub mod WorkerWrites
 pub mod PrintedEntry
+pub mod WorkerPublication
+pub mod WorkerOutput
+pub mod WorkerObservation
 pub mod FiniteReplay
 pub mod FiniteImage
 pub mod FiniteTranslation

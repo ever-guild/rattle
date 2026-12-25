@@ -177,6 +177,68 @@ test('Check an abort before the first write and replay the proof', (t) => {
     assert.throws(() => verifyTerm(targetTerm(wasm, 1)), /TypeMismatch.*returns/)
 })
 
+test('Read only complete writes across a timeout and a memory retry', () => {
+    const term = read(new URL('./worker-output.antt', import.meta.url), 'utf8')
+    verifyTerm(term)
+    const partial = term.replace('pub racing : Read chunks 1 [ 65, 66 ]', 'pub racing : Read chunks 1 [ 65, 66, 67 ]')
+    assert.notEqual(partial, term)
+    assert.throws(() => verifyTerm(partial), /TypeMismatch.*racing/)
+})
+
+test('Stop before the first write that does not fit the output budget', async (t) => {
+    const order = project(t, read(join(home, 'examples/order/main.rt'), 'utf8'))
+    const cancelled = project(t, 'fn main() { println!("Order 17"); panic!("insufficient funds"); }')
+    const first = 'Order 17\n'
+    for (const [guest, outputBytes, reason, expected] of [
+        [order, 0, 'output-limit', ''],
+        [order, 8, 'output-limit', ''],
+        [order, 9, 'output-limit', first],
+        [order, 17, 'output-limit', first],
+        [order, 18, 'return', first + 'Total 42\n'],
+        [cancelled, 8, 'output-limit', ''],
+        [cancelled, 9, 'user-abort', first]
+    ]) {
+        const run = await execute(guest.wasm, { ...guest.report.limits, outputBytes })
+        assert.deepEqual(run, { code: reason === 'return' ? 0 : 1, reason, stdout: Buffer.from(expected) })
+    }
+})
+
+test('Charge both streams and publish each complete stdout buffer once', async () => {
+    const write = (fd, offset, n) =>
+        `i64.const ${fd} i64.const ${offset} i64.const ${n} call $write drop`
+    const guest = (last) => exec('wat2wasm', ['-', '--output=-'], {
+        input: `(module
+            (import "sys" "write" (func $write (param i64 i64 i64) (result i64)))
+            (memory (export "memory") 1)
+            (data (i32.const 0) "AB!CD")
+            (func (export "_start") (result i32)
+                ${write(1, 0, 2)}
+                ${write(2, 2, 1)}
+                ${write(1, 3, 0)}
+                ${write(1, 3, 2)}
+                ${last} i32.const 0))`
+    })
+    const normal = guest('')
+    const waiting = guest('loop br 0 end')
+    const shared = globalThis.SharedArrayBuffer
+    try {
+        for (const buffer of [shared, undefined]) {
+            globalThis.SharedArrayBuffer = buffer
+            for (const [wasm, outputBytes, reason, expected] of [
+                [normal, 2, 'output-limit', 'AB'],
+                [normal, 4, 'output-limit', 'AB'],
+                [normal, 5, 'return', 'ABCD'],
+                [waiting, 5, 'timeout', 'ABCD']
+            ]) {
+                const run = await execute(wasm, { timeoutMs: 3000, outputBytes })
+                assert.deepEqual(run, { reason, code: reason === 'return' ? 0 : 1, stdout: Buffer.from(expected) })
+            }
+        }
+    } finally {
+        globalThis.SharedArrayBuffer = shared
+    }
+})
+
 test('Keep the order number when the heap cannot hold the fares', async (t) => {
     const source = read(join(home, 'examples/order/main.rt'), 'utf8')
     const { call, dir, receipt, report, wasm } = project(t, source)

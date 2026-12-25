@@ -45,7 +45,7 @@ abbrev pub Continuation : Program → List Event → Type 0
 Continuation p tr = (out : Outcome) × (rest : List Event) ×
     (out ≡ stopped → ⊥) × (out ≡ faulted → ⊥) × MayEnd p entry out (tr ++ rest)
 
-pub extend : (p : Program) (tr : List Event) (d : Dialogue) → Allowed p tr d → Continuation p tr
+unfoldable pub extend : (p : Program) (tr : List Event) (d : Dialogue) → Allowed p tr d → Continuation p tr
 extend p tr (allocate _ _ a _) ok = extend p tr a ok.0
 extend p tr (send fd _ n b r) ok =
     let pair = wasi-write-events 0 fd b (pos n) in
