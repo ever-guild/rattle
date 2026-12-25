@@ -440,6 +440,59 @@ test('Load a long data segment before applying the next one', () => {
     assert.throws(() => verifyTerm(targetTerm(over, 90)), /ExpectedRecord.*returns/)
 })
 
+test('Read sys.report as a two-argument write to stderr', async () => {
+    const report = '(import "sys" "report" (func $report (param i64 i64) (result i64)))'
+    const write = '(import "sys" "write" (func (param i64 i64 i64) (result i64)))'
+    function module(imports, ptr = 4095, size = 2, keep = true) {
+        const input = `(module
+            (import "rattle" "abort" (func (param i32)))
+            (import "rattle" "trap" (func (param i32 i32)))
+            (import "rattle" "remainder" (func (param f64 f64) (result f64)))
+            ${imports}
+            (memory (export "memory") 1 4096)
+            (data (i32.const 4095) "AB")
+            (func (export "_start") (result i32)
+                ${keep ? 'i32.const 40' : ''}
+                i64.const ${ptr} i64.const ${size} call $report i32.wrap_i64
+                ${keep ? 'i32.add' : ''}))`
+        return exec('wat2wasm', ['-', '--output=-'], { input })
+    }
+    const limits = { timeoutMs: 10000, outputBytes: 2 }
+    for (const imports of [report + write, write + report, report]) {
+        const keep = imports !== report
+        const bytes = module(imports, 4095, 2, keep)
+        const run = await execute(bytes, limits)
+        assert.equal(run.reason, 'return')
+        assert.equal(run.code, keep ? 42 : 2)
+        assert.equal(run.stdout.length, 0)
+        const fail = () => assert.fail('Unexpected import')
+        const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes), {
+            rattle: { abort: fail, trap: fail, remainder: fail },
+            sys: {
+                write: fail,
+                report(ptr, n) {
+                    assert.equal(ptr, 4095n)
+                    assert.equal(n, 2n)
+                    assert.equal(Buffer.from(exports.memory.buffer, Number(ptr), Number(n)).toString(), 'AB')
+                    return n
+                }
+            }
+        })
+        assert.equal(exports._start(), run.code)
+        verifyTerm(targetTerm(bytes, run.code))
+        const short = await execute(bytes, { ...limits, outputBytes: 1 })
+        assert.equal(short.reason, 'output-limit')
+        assert.equal(short.stdout.length, 0)
+    }
+    const over = module(report, 65535)
+    assert.equal((await execute(over, limits)).reason, 'host-error')
+    for (const claim of [
+        targetTerm(over, 42),
+        targetTerm(module(report), 42, Buffer.from('AB')),
+        targetTerm(module(report.replace('"report"', '"other"')), 42)
+    ]) assert.throws(() => verifyTerm(claim), /TypeMismatch.*returns/)
+})
+
 test('Find sys.write by its name and type in both import orders', () => {
     const report = '(import "sys" "report" (func (param i64 i64) (result i64)))'
     const write = '(import "sys" "write" (func $write (param i64 i64 i64) (result i64)))'

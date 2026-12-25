@@ -209,15 +209,30 @@ abbrev pub tick : Program → State → Step
 tick p (active (frame code stack ls bound results labels) cs st) =
     execute p ls bound results labels cs st code stack
 
--- Slot zero reports aborts. Resolve sys.write in this module before
--- inspecting the three arguments of a request to the host.
+-- The checked import list ends with sys.write and sys.report in
+-- either order. The latter takes only the pointer and the count
+abbrev pub report-slot : ℕ → ℕ
+report-slot slot = cond (eqb slot 4) 3 4
+
+mod _ (n ptr : ℕ) (k : Code) (ls bound results : ℕ) (labels : List Label)
+    (cs : List Frame) (st : Store) where
+  abbrev pub deliver : ℕ → Bytes → Step
+  deliver fd stack =
+      cond ((eqb fd 1 || eqb fd 2) && fits st.pages ptr n)
+        (write fd ptr n (unpack n (load st.ram ptr n))
+          (active (frame k (n ∷ stack) ls bound results labels) cs st)) unsupported
+
+  abbrev pub explicit-fd : ℕ → ℕ → Bytes → Step
+  explicit-fd _ _ [] = unsupported
+  explicit-fd slot i (fd ∷ stack) = cond (eqb i slot) (deliver fd stack) unsupported
+
 abbrev pub counter : ℕ → Step → Step
 counter _ (request-host zero (active (frame _ (x ∷ _) _ _ _ _) _ _)) = aborted x
 counter slot (request-host (suc i)
-    (active (frame k (n ∷ ptr ∷ fd ∷ stack) ls bound results labels) cs st)) =
-    cond (eqb (suc i) slot && ((eqb fd 1 || eqb fd 2) && fits st.pages ptr n))
-      (write fd ptr n (unpack n (load st.ram ptr n))
-        (active (frame k (n ∷ stack) ls bound results labels) cs st)) unsupported
+    (active (frame k (n ∷ ptr ∷ args) ls bound results labels) cs st)) =
+    cond (eqb (suc i) (report-slot slot))
+      (deliver n ptr k ls bound results labels cs st 2 args)
+      (explicit-fd n ptr k ls bound results labels cs st slot (suc i) args)
 counter _ other = other
 
 abbrev pub step : Program → State → Step

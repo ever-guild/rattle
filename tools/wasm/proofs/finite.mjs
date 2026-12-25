@@ -13,7 +13,7 @@ function observed(bytes, code, stdout, reason) {
     if (reason === 'return' && !stdout.length) {
         // An empty stdout can hide diagnostics or zero-length writes
         const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes))
-        if (!imports.some((row) => row.module === 'sys' && row.name === 'write'))
+        if (!imports.some((row) => row.module === 'sys' && (row.name === 'write' || row.name === 'report')))
             return { name: 'FiniteEntry', args: String(code), use: '' }
     }
     return { name: 'FiniteReport', args: end.term + ' ' + code + ' ' + list(stdout), use: end.use + '\n' }
