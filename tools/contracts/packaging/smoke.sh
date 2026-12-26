@@ -76,6 +76,17 @@ jq -e '.findings | .route == "local-router-rules" and .charged == "1" and .unuse
 jq '.routing.receiver.thread = .routing.sender.thread | .local_free = true | .charged = "0" | .receiver = "8"' "$fee" > forged.json
 expect_exit 4 driver audit resources --evidence forged.json
 jq -e '.error.code == "RESOURCE_CONTRADICTION"' result.json >/dev/null
+rent="$source_dir/tests/fixtures/avm/frozen-rent.json"
+expect_exit 0 driver audit resources --evidence "$rent"
+jq -e '.findings | .rejectionFee == "3" and .receiverFuel == "0" and .returned == "0"
+  and .senderRent == "127" and .externalFee == "1000" and .deliveryFee == "1" and .callbackFee == "0"
+  and .expectedStatus == 12 and .callbackStatus == null and .resource_execution == "not-established"' result.json >/dev/null
+jq '.receiver.after = "3" | .receiver.charged = "0"' "$rent" > credited.json
+expect_exit 4 driver audit resources --evidence credited.json
+jq '.sender.after = "1865450" | .sender.charged = "1127"' "$rent" > refund.json
+expect_exit 4 driver audit resources --evidence refund.json
+jq 'del(.guest)' "$rent" > missing.json
+expect_exit 5 driver audit resources --evidence missing.json
 driver init --target acki-avm-v2 --out next >/dev/null
 cmp next/contracts/worker/src/lib.rs install/current/templates/acki-worker/src/lib.rs
 cmp next/contracts/worker/avm-contract.toml install/current/templates/acki-worker/avm-contract.toml

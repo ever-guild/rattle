@@ -1,0 +1,34 @@
+{
+  "schema": "wc/stand-rent/1",
+  "profile": "avm-local-stand-0.7.7",
+  "sender": {
+    "address": "166966bcb3d57a0ad80138a4cb8737868295f7a65c23e2febcca0c0a6ca08241166966bcb3d57a0ad80138a4cb8737868295f7a65c23e2febcca0c0a6ca08241",
+    "before": "1866580",
+    "after": "1865449",
+    "charged": "1128"
+  },
+  "senderFees": {
+    "external": "1000",
+    "billableBytes": "127",
+    "elapsedSeconds": "1"
+  },
+  "receiver": {
+    "address": "166966bcb3d57a0ad80138a4cb8737868295f7a65c23e2febcca0c0a6ca0824155f42706ed5d47cfdcefc0d7ac0293bb4315c36d168d18feaaad7126ce2ae226",
+    "before": "0",
+    "after": "0",
+    "charged": "3"
+  },
+  "value": "3",
+  "prepaid": "0",
+  "callbackRequested": false,
+  "storage": {
+    "debtBefore": "87319",
+    "debtAfter": "87319",
+    "unpaidBefore": 3,
+    "unpaidAfter": 3,
+    "billableBytes": "111",
+    "elapsedSeconds": "1"
+  },
+  "guest": null,
+  "callback": null
+}

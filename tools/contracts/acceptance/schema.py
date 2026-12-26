@@ -93,6 +93,11 @@ def main(bin_dir, bundles):
     schema = read(ROOT / "schemas/wc.json")
     Draft202012Validator.check_schema(schema)
     validator = Draft202012Validator(schema)
+    rent = read(ROOT / "tests/fixtures/avm/frozen-rent.json")
+    validator.validate(rent)
+    for changed in ({"prepaid": 0}, {"value": "03"}, {"callbackRequested": True}, {"senderFees": {}},
+                    {"callback": {"status": 12, "shells": "0"}}, {"guest": {"fuel": "0", "status": 0}}):
+        invalid(validator, {**rent, **changed})
     split = read(ROOT / "tests/fixtures/avm/router-fee.json")
     validator.validate(split)
     for bad in ([], [{}], [dict(split["routing"]["routerRules"][0], mask="ff")]):
