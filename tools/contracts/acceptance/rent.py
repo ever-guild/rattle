@@ -77,6 +77,17 @@ def collect(root, stand, profile):
                 call(copy, *case)
 
 
+def guest_status(row):
+    """A trap sets vm_status. A contract can return failure with vm_status zero."""
+    status = int(row["vm_status"])
+    assert str(status) == row["vm_status"] and 0 <= status < 2**32
+    if status:
+        return status
+    output = bytes.fromhex(row["output"])
+    assert output[:4] == b"ACMO"
+    return number(output, 4, 4)
+
+
 def traces(case, code):
     rows = [dict(pair.split("=", 1) for pair in line.split("\t"))
             for line in (case / "messages.tsv").read_text().splitlines()]
@@ -85,9 +96,10 @@ def traces(case, code):
     for row, run in zip(rows, meter["runs"]):
         assert row["code_hash"] == run["code_hash"] == code
         assert row["entrypoint"] == run["entrypoint"] == "process_message"
-        assert row["result"] == "ok" and row["vm_status"] == "0" and run["rejected_growths"] == 0
+        assert row["result"] == "ok" and run["rejected_growths"] == 0
         assert 0 < int(row["fuel_used"]) <= int(row["fuel_budget"])
-        assert bytes.fromhex(row["output"])[:8] == b"ACMO" + bytes(4)
+        row["status"] = guest_status(row)
+        assert row["status"] == 0, (case, row["status"])
     return rows
 
 
@@ -186,7 +198,7 @@ def observation(case, previous, timestamp, value, reserve, handler):
         assert int(row["fuel_budget"]) == 1_031_871_955
         received[34] += 1
         assert bytes.fromhex(row["output"]) == replacement(received) + bytes(16)
-        guest = {"status": int(row["vm_status"]), "fuel": row["fuel_used"]}
+        guest = {"status": row["status"], "fuel": row["fuel_used"]}
     if handler:
         assert len(receipts) == 3 and int(rows[-1]["fuel_budget"]) == 1_000_000
         reply = internal(rows[-1])

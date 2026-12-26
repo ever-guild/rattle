@@ -159,6 +159,24 @@ impl Rent {
     }
 }
 
+fn guest_fuel(guest: &Value, admitted: bool) -> Result<u128> {
+    if !admitted {
+        if !guest.is_null() {
+            return Err(bad("receiver ran before full rent payment"));
+        }
+        return Ok(0);
+    }
+    fields(guest, &["status", "fuel"])?;
+    if guest["status"] != 0 {
+        return Err(need("successful local guest or pre-Wasm refusal"));
+    }
+    let used = amount(guest, "fuel")?;
+    if !(1..=LOCAL_CAP).contains(&used) {
+        return Err(bad("guest meter outside the free local cap"));
+    }
+    Ok(used)
+}
+
 pub(super) fn audit(v: &Value) -> Result<Value> {
     fields(
         v,
@@ -190,6 +208,8 @@ pub(super) fn audit(v: &Value) -> Result<Value> {
     let storage = &v["storage"];
     let rent = rent(storage)?;
     let expected = rent.apply(receiver.before, value, reserve, handler)?;
+    // Paying rent admits the guest. Only success credits the reserve to the receiver.
+    let fuel = guest_fuel(&v["guest"], expected.status == 0)?;
     if amount(storage, "debtAfter")? != expected.debt
         || storage["unpaidAfter"]
             .as_u64()
@@ -222,23 +242,6 @@ pub(super) fn audit(v: &Value) -> Result<Value> {
     if sum(remaining, expected.returned)? != sender.after {
         return Err(bad("sender balance differs after the return"));
     }
-    let guest = &v["guest"];
-    let fuel = if expected.status == 0 {
-        fields(guest, &["status", "fuel"])?;
-        if guest["status"] != 0 {
-            return Err(need("successful local guest or pre-Wasm refusal"));
-        }
-        let used = amount(guest, "fuel")?;
-        if !(1..=LOCAL_CAP).contains(&used) {
-            return Err(bad("guest meter outside the free local cap"));
-        }
-        used
-    } else {
-        if !guest.is_null() {
-            return Err(bad("receiver ran before full rent payment"));
-        }
-        0
-    };
     let callback = &v["callback"];
     if handler {
         fields(callback, &["status", "shells"])?;

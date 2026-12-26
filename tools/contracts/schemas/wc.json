@@ -112,8 +112,15 @@
           }
         },
         "guest": {
+          "description": "Null when the receiver never started. The audit supports only successful execution after rent payment",
           "type": ["object", "null"], "additionalProperties": false, "required": ["fuel", "status"],
-          "properties": {"fuel": {"type": "string", "pattern": "^[1-9][0-9]{0,9}$"}, "status": {"const": 0}}
+          "properties": {
+            "fuel": {"type": "string", "pattern": "^[1-9][0-9]{0,9}$"},
+            "status": {
+              "description": "Use vm_status if nonzero. Otherwise read the contract status from ACMO bytes 4–7 as a little-endian u32. A nonzero result exits 5",
+              "const": 0
+            }
+          }
         },
         "callback": {
           "type": ["object", "null"], "additionalProperties": false, "required": ["status", "shells"],

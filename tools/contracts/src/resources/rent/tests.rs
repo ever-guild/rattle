@@ -10,6 +10,50 @@ fn refuses(record: &Value, exit: u8) {
 }
 
 #[test]
+fn a_failed_guest_has_no_success_balance_to_compare() {
+    let mut v = frozen();
+    v["value"] = json!("87430");
+    v["storage"]["debtAfter"] = json!("0");
+    v["storage"]["unpaidAfter"] = json!(0);
+    v["sender"]["after"] = json!("1778022");
+    v["receiver"]["charged"] = json!("87430");
+    v["guest"] = json!({"status":0,"fuel":"20867"});
+    assert_eq!(audit(&v).unwrap()["expectedStatus"], 0);
+
+    // At exact payment the balances alone cannot distinguish failure from success.
+    v["guest"] = json!({"status":1700,"fuel":"20084"});
+    refuses(&v, 5);
+    // On a trap the receiver does not keep the reserve.
+    v["prepaid"] = json!("1");
+    v["sender"]["charged"] = json!("1129");
+    v["sender"]["after"] = json!("1778021");
+    v["guest"] = json!({"status":30,"fuel":"15736"});
+    refuses(&v, 5);
+}
+
+#[test]
+fn a_frozen_receiver_cannot_keep_the_rejection_fee() {
+    let mut v = frozen();
+    v["receiver"]["after"] = json!("3");
+    refuses(&v, 4);
+}
+
+#[test]
+fn a_frozen_refusal_keeps_the_unpaid_count() {
+    let mut v = frozen();
+    v["storage"]["unpaidAfter"] = json!(2);
+    refuses(&v, 4);
+}
+
+#[test]
+fn the_local_rent_rule_does_not_cover_another_dapp() {
+    let mut v = frozen();
+    let address = v["receiver"]["address"].as_str().unwrap();
+    v["receiver"]["address"] = json!(format!("ff{}", &address[2..]));
+    refuses(&v, 5);
+}
+
+#[test]
 fn lowering_the_receipt_cannot_hide_a_spurious_refund() {
     let mut v = frozen();
     assert_eq!(audit(&v).unwrap()["senderRent"], "127");

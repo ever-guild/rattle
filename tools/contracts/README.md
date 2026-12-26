@@ -513,7 +513,9 @@ acceptance/avm-routing.sh rent-evidence --rent
 python3 -B acceptance/rent.py rent-evidence
 ```
 
-The 288 calls vary the unpaid count, transfer, reserve and handler. Each `rent.json` records one isolated same-DApp delivery from a sender with no prior debt. The audit checks the sender’s fees, rent and reserve against its receipt, then checks the receiver’s debt and both balances. Network settlement remains unknown
+The 288 calls vary the unpaid count, transfer, reserve and handler. Each `rent.json` records one isolated same-DApp delivery from a sender with no prior debt. The audit checks both balances, the sender’s receipt and the receiver’s debt. Network settlement remains unknown
+
+Set `guest` to `null` if the receiver never started. For `guest.status`, use `vm_status` when nonzero. When it is zero, read the contract status from bytes 4–7 of `ACMO` as a little-endian `u32`. A trap or contract failure after rent payment exits 5 before the audit compares balances
 
 ## Review a saved run
 

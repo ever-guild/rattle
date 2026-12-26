@@ -9,6 +9,8 @@ import tempfile
 
 from jsonschema import Draft202012Validator
 
+from rent import guest_status
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -98,6 +100,15 @@ def main(bin_dir, bundles):
     for changed in ({"prepaid": 0}, {"value": "03"}, {"callbackRequested": True}, {"senderFees": {}},
                     {"callback": {"status": 12, "shells": "0"}}, {"guest": {"fuel": "0", "status": 0}}):
         invalid(validator, {**rent, **changed})
+    # SDK 0.7.7. A trap has no output. MessageOutput::failure(1700) completes in the VM.
+    for vm, output, expected in (
+        ("30", "", 30),
+        ("0", "41434d4fa40600000000000000000000000000000000000000", 1700),
+    ):
+        status = guest_status({"vm_status": vm, "output": output})
+        if status != expected:
+            raise ValueError(f"Expected guest status {expected}, got {status}")
+        invalid(validator, {**rent, "guest": {"fuel": "1", "status": status}})
     split = read(ROOT / "tests/fixtures/avm/router-fee.json")
     validator.validate(split)
     for bad in ([], [{}], [dict(split["routing"]["routerRules"][0], mask="ff")]):
