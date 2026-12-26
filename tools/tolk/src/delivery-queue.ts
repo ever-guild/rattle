@@ -130,6 +130,7 @@ export function deliveryPlan<T>(
     let failed: { error: unknown } | undefined
     let counterexample: { order: string[]; state: T } | undefined
     function complete(prefix: string[], mask: number, deps: number[]) {
+        if (selected) return [...selected]
         const order = [...prefix]
         while (mask !== all) {
             const next = ids.findIndex((_, j) => ready(deps, mask, j))

@@ -649,13 +649,15 @@ test('A violation before an error in the same order keeps an interrupted counter
     )
     input.events = [
         { id: 'eleven', input: original(3, 0, 11) },
-        { id: 'nine', input: original(3, 0, 9, 2, 4) }
+        { id: 'nine', input: original(3, 0, 9, 2, 4) },
+        { id: 'p', input: original(3, 0, 1, 3, 5) },
+        { id: 'q', input: original(3, 0, 2, 4, 6) }
     ]
     input.invariant.scope = 'each'
     input.invariant.assertion = { path: '/b/amount', op: 'lte', value: '10' }
-    input.limits = { steps: 2, schedules: 8 }
+    input.limits = { steps: 4, schedules: 8 }
     const valid = new Ajv2020({ strictRequired: false, allowUnionTypes: true }).compile(reportSchema)
-    for (const order of [undefined, ['eleven', 'nine']]) {
+    for (const order of [undefined, ['eleven', 'nine', 'q', 'p']]) {
         if (order) Object.assign(input, { order })
         const report = run(4)
         assert.equal(valid(report), true, JSON.stringify(valid.errors))
@@ -669,7 +671,7 @@ test('A violation before an error in the same order keeps an interrupted counter
         assert.equal(report.scheduleCoverage.search.error.code, 'UNSUPPORTED')
         assert.equal(report.schedules.length, 1)
         const [only] = report.schedules
-        assert.deepEqual(only.order, ['eleven', 'nine'])
+        assert.deepEqual(only.order, order ?? ['eleven', 'nine', 'p', 'q'])
         assert.equal(only.status, 'interrupted')
         assert.equal(only.firstPending, 'nine')
         assert.equal(only.steps.length, 1)
