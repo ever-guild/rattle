@@ -416,6 +416,119 @@ fn a_stale_axiom_step_is_refused_until_its_source_is_rebuilt() {
     );
 }
 
+/// Source checks and both builds of the interface give the same account of
+/// the caller. Count the modules loaded separately to detect unnecessary work.
+#[test]
+fn linked_assumptions_match_source_reuse_and_isolated_rebuild() {
+    let room = Room::new("linked-assumption-equivalence");
+    room.library("q", "q", &[], "axiom pub ax : ⊥\n");
+    room.library("top", "top", &[], "pub boom : ⊥\nboom = q.ax\n");
+    room.write(
+        "top/antt-project.json",
+        r#"{"name":"top","mounts":{"q":"../q"}}"#,
+    );
+
+    let run = |cache: &str, args: &[&str]| {
+        let out = Command::new(common::antt_program())
+            .args(args)
+            .current_dir(&room.0)
+            .env("ANTT_CACHE_DIR", room.0.join(cache))
+            .output()
+            .expect("run antt");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let report = |cache, extra: &[&str], loaded, linked| {
+        let mut args = vec!["report", "--allow-axioms", "q.ax", "top"];
+        args.extend_from_slice(extra);
+        let value: serde_json::Value = serde_json::from_slice(&run(cache, &args)).expect("report");
+        assert_eq!(value["verdict"], "accepted:with-axioms", "{value}");
+        let trust = &value["trust"];
+        assert_eq!(trust["assumed"], json!(["q.ax"]), "{value}");
+        let modules = value["modules"].as_array().expect("module list");
+        assert_eq!(modules.len(), 2);
+        let reused = modules.iter().filter(|m| m["came"] == "loaded").count();
+        assert_eq!(reused, loaded, "{cache}: {modules:?}");
+        if linked {
+            assert_eq!(trust["interfaces"]["linked"], true);
+        }
+    };
+    report("source", &["--no-cache"], 0, false);
+    report("source", &[], 0, false);
+    report("source", &[], 2, false);
+
+    let build = |cache| {
+        run(
+            cache,
+            &["interface", "--allow-axioms", "q.ax", "q", "q.iantt"],
+        );
+        let record = std::fs::read(room.0.join("q.iantt.record")).expect("lower record");
+        room.write("records/q", &record);
+        record
+    };
+    room.write(
+        "top/antt-project.json",
+        r#"{"name":"top","mounts":{"q":"../q.iantt"}}"#,
+    );
+    let links = ["--recheck-links", "records"];
+    let first = build("lower");
+    report("upper", &links, 1, true);
+    assert_eq!(first, build("lower"));
+    report("upper", &links, 2, true);
+    assert_eq!(first, build("independent-lower"));
+    report("independent-upper", &links, 1, true);
+}
+
+/// A record keeps its connection to the source tree where the interface was written.
+#[test]
+fn copied_records_do_not_validate_another_tree() {
+    let a = Room::new("origin-tree");
+    let b = Room::new("copied-tree");
+    for room in [&a, &b] {
+        room.library("top", "top", &["m"], "x : Type 0\nx = m.T\n");
+    }
+    a.step("m", "m", &[], UNIT);
+    a.links(&["m"], 0, "of one build");
+    b.library("m", "m", &[], EMPTY);
+    for file in ["m.iantt", "m.iantt.record"] {
+        b.write(file, std::fs::read(a.0.join(file)).expect("original"));
+    }
+    b.links(&["m"], 2, "another location");
+    b.step("m", "m", &[], EMPTY);
+    b.links(&["m"], 0, "of one build");
+    a.links(&["m"], 0, "of one build");
+}
+
+/// Archiving one child preserves the source decisions made in the rest of the library.
+#[test]
+fn an_archived_child_keeps_its_live_siblings_in_the_record() {
+    let room = Room::new("archived-child");
+    room.library("q", "q", &[], "pub mod K\npub mod V\n");
+    room.write("q/src/K/Lib.antt", "pub use q.V.{T}\n");
+    room.write("q/src/V.antt", UNIT);
+    room.is(&["interface", "q/src/K", "q/src/K.iantt"], 0, "");
+    let record = std::fs::read(room.0.join("q/src/K.iantt.record")).expect("record");
+    room.write("records/k", record);
+    std::fs::remove_dir_all(room.0.join("q/src/K")).expect("replace with archive");
+    room.library("top", "top", &[], "x : Type 0\nx = q.K.T\n");
+    room.write(
+        "top/antt-project.json",
+        r#"{"name":"top","mounts":{"q":"../q"}}"#,
+    );
+    let link = &["check", "--recheck-links", "records", "top"];
+    room.is(link, 0, "of one build");
+    room.write("q/src/V.antt", EMPTY);
+    room.is(link, 2, "V.antt");
+    room.write("q/src/V.antt", UNIT);
+    room.is(link, 0, "of one build");
+    room.write("q/src/Other.antt", UNIT);
+    room.is(link, 2, "Other.antt");
+}
+
 /// The folder `K` has given way to its interface, and the text of `V`, which it read, is then another that can't be read.
 #[test]
 fn no_record_stands_for_a_text_that_is_there_and_cannot_be_read() {
