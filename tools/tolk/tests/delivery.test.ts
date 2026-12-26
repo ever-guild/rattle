@@ -742,6 +742,31 @@ test('A violation before the search limit keeps the interrupted counterexample a
     assert.deepEqual(cli(only.replay.split(' ').slice(1, -1), 4).schedules, [only])
 })
 
+test('Replay rejects a truncated violating bundle instead of reporting a step limit', (t) => {
+    const { cwd, input, run, cli } = fixture(t)
+    input.events = [
+        { id: 'eleven', input: original(3, 0, 11) },
+        { id: 'two', input: original(3, 0, 2, 2, 4) }
+    ]
+    input.invariant.scope = 'each'
+    input.invariant.assertion = { path: '/b/amount', op: 'lte', value: '10' }
+    input.limits = { steps: 2, schedules: 1 }
+    const report = run(4)
+    const bundlePath = join(cwd, report.bundle)
+    const truncated = json(bundlePath)
+    assert.equal(truncated.captures.length, 2)
+    truncated.captures = truncated.captures.slice(0, 1)
+    const damagedPath = join(cwd, 'truncated-delivery.json')
+    save(damagedPath, truncated)
+    const replayed = cli(
+        ['replay', 'truncated-delivery.json', '--bundle-sha256', sha(readFileSync(damagedPath))],
+        5
+    )
+    assert.equal(replayed.error.code, 'DELIVERY_EVIDENCE')
+    assert.match(replayed.error.message, /Missing capture/)
+    assert.equal(replayed.schedules, undefined)
+})
+
 test('The delivery plan stops after an error and keeps completed orders', () => {
     const events = [
         { id: 'a', input: 'a' },

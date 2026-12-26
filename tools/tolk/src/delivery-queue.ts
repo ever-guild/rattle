@@ -140,7 +140,7 @@ export function deliveryPlan<T>(
         return order
     }
     function keepViolated(prefix: string[], mask: number, deps: number[], state: T) {
-        if (!run.violated?.(state)) return
+        if (selected || !run.violated?.(state)) return
         const order = complete(prefix, mask, deps)
         if (order) schedules.push({ order, state })
     }
@@ -205,7 +205,7 @@ export function deliveryPlan<T>(
                 }
                 if (cyclic(rules, next)) continue
             }
-            if (!counterexample && run.violated?.(after)) {
+            if (!selected && !counterexample && run.violated?.(after)) {
                 const order = complete([...prefix, ids[i]], next, rules)
                 if (order) counterexample = { order, state: after }
             }
@@ -217,6 +217,7 @@ export function deliveryPlan<T>(
     }
     const total = visit([], 0, requirements, initial, run.start)
     if (
+        !selected &&
         (failed || search.exhausted) &&
         counterexample &&
         !schedules.some((schedule) => run.violated?.(schedule.state))
