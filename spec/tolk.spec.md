@@ -501,7 +501,7 @@ Bound the search by `limits.schedules × limits.steps` attempted steps, includin
 
 Record the number of attempts, the limit and whether the search exhausted it in `scheduleCoverage.search`
 
-When the search runs out of attempts or the remaining routes are unknown, report an unknown count and keep the orders already selected
+When the search runs out of attempts, stops on an error, or the remaining routes are unknown, report an unknown count and keep the orders already selected
 
 Respect additional ordering constraints and minimum delays without moving the clock backwards
 
@@ -511,9 +511,9 @@ A step limit interrupts the run at the first pending event and leaves a final as
 
 Record an observed violation separately from an interrupted schedule or a finite match
 
-Keep the report and return exit `4` if any assertion failed, including before an interruption
+Keep the report and return exit `4` if any assertion failed, including before an interruption or a later search error
 
-Otherwise return exit `5` if the search ran out of attempts, a selected schedule stopped early or its precondition never held
+Otherwise return the search error, or return exit `5` if the search ran out of attempts, a selected schedule stopped early or its precondition never held
 
 The experiment leaves undeclared events, network scheduling and the universal invariant open
 

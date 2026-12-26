@@ -563,6 +563,118 @@ test('A completed order and its counterexample survive a later search limit', (t
     }
 })
 
+test('An unsupported output in the next order keeps the first result and its replay', (t) => {
+    const { cwd, input, run, cli } = fixture(t, (source) =>
+        source.replace(
+            'state.amount += a.delta;',
+            `state.amount += a.delta;
+    if (state.amount == 9) {
+        createExternalLogMessage({ dest: createAddressNone(), body: a }).send(SEND_MODE_REGULAR);
+    }`
+        )
+    )
+    input.events = [
+        { id: 'seven', input: original(3, 0, 7) },
+        { id: 'nine', input: original(3, 0, 9, 2, 4) }
+    ]
+    input.invariant.scope = 'each'
+    input.invariant.assertion = { path: '/b/amount', op: 'lte', value: '10' }
+    input.limits = { steps: 2, schedules: 1 }
+    const first = run(4)
+    assert.equal(first.schedules[0].invariant.firstFailure, 'nine')
+    assert.equal(first.scheduleCoverage.total, 2)
+    input.limits.schedules = 8
+    const valid = new Ajv2020({ strictRequired: false, allowUnionTypes: true }).compile(reportSchema)
+    for (const status of [4, 2]) {
+        input.invariant.assertion.value = status === 4 ? '10' : '16'
+        const report = run(status)
+        assert.equal(valid(report), true, JSON.stringify(valid.errors))
+        assert.deepEqual(json(join(cwd, report.report)), report)
+        assert.equal(report.error.code, status === 4 ? 'DELIVERY_INVARIANT' : 'UNSUPPORTED')
+        assert.equal(report.traceCheck, status === 4 ? 'mismatch' : 'incomplete')
+        const coverage = report.scheduleCoverage
+        assert.equal(coverage.total, null)
+        assert.equal(coverage.search.attempts, 3)
+        assert.equal(coverage.search.exhausted, false)
+        assert.equal(coverage.search.error.code, 'UNSUPPORTED')
+        assert.match(coverage.search.error.message, /outgoing message/)
+        assert.deepEqual(coverage.untested, { known: false, count: null })
+        assert.equal(coverage.selected, 1)
+        assert.equal(coverage.completed, 1)
+        assert.equal(coverage.interrupted, 0)
+        assert.equal(report.schedules.length, 1)
+        const [only] = report.schedules
+        assert.deepEqual(only.order, ['seven', 'nine'])
+        assert.equal(only.invariant.firstFailure, status === 4 ? 'nine' : undefined)
+        const replay = cli(only.replay.split(' ').slice(1, -1), status === 4 ? 4 : 0)
+        assert.deepEqual(replay.schedules, [only])
+        assert.equal(replay.scheduleCoverage.total, 1)
+        assert.equal(replay.scheduleCoverage.search.error, undefined)
+    }
+    input.events.reverse()
+    const blocked = run(2)
+    assert.equal(blocked.error.code, 'UNSUPPORTED')
+    assert.equal(blocked.schedules, undefined)
+    assert.equal(blocked.bundle, undefined)
+})
+
+test('A later clock overflow keeps the counterexample from the completed order', (t) => {
+    const { input, run, cli } = fixture(t)
+    input.events = [
+        { id: 'send', input: original(2, 2, 11) },
+        { id: 'late', input: original(3, 0, 1), delay: 0xffffffff - clock },
+        { id: 'receipt', from: 'send', index: 0, role: 'notification', delay: 1, after: ['late'] }
+    ]
+    input.invariant.assertion = { path: '/a/amount', op: 'lte', value: '10' }
+    const report = run(4)
+    assert.equal(report.error.code, 'DELIVERY_INVARIANT')
+    assert.equal(report.scheduleCoverage.search.error.code, 'DELIVERY_CLOCK')
+    assert.equal(report.scheduleCoverage.total, null)
+    assert.equal(report.schedules.length, 1)
+    const [only] = report.schedules
+    assert.deepEqual(only.order, ['send', 'late', 'receipt'])
+    assert.equal(only.invariant.firstFailure, 'final')
+    assert.deepEqual(cli(only.replay.split(' ').slice(1, -1), 4).schedules, [only])
+})
+
+test('The delivery plan stops after an error and keeps completed orders', () => {
+    const events = [
+        { id: 'a', input: 'a' },
+        { id: 'b', input: 'b' },
+        { id: 'c', input: 'c' }
+    ]
+    let calls = 0
+    const boom = new Error('boom')
+    const plan = deliveryPlan(events, 6, undefined, {
+        start: 0,
+        header: (dest) => ({ src: 'sender', dest, createdLt: '1' }),
+        advance: (state, event) => {
+            calls++
+            if (calls === 4 && event.id === 'c') throw boom
+            return { state: state + 1 }
+        }
+    })
+    assert.equal(plan.error, boom)
+    assert.equal(plan.total, null)
+    assert.equal(plan.search.attempts, 4)
+    assert.equal(plan.search.exhausted, false)
+    assert.deepEqual(
+        plan.schedules.map((s) => s.order),
+        [['a', 'b', 'c']]
+    )
+    assert.throws(
+        () =>
+            deliveryPlan(events, 6, undefined, {
+                start: 0,
+                header: (dest) => ({ src: 'sender', dest, createdLt: '1' }),
+                advance: () => {
+                    throw boom
+                }
+            }),
+        /boom/
+    )
+})
+
 test('The delivery plan counts unselected orders without executing them', () => {
     const events = [
         { id: 'a', input: 'a' },

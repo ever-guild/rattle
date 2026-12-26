@@ -202,6 +202,11 @@ function execution(input: DeliveryInput, saved?: Capture[]) {
         header: (input: string) => header(cell(input))
     }
 }
+function searchError(e: unknown) {
+    const code = e instanceof ToolError ? e.code : 'TOOL_FAILURE'
+    const message = (e instanceof ToolError ? e.message : String(e)) || code
+    return { code, message }
+}
 export function delivery(report: Record<string, any>, path: string, dir: string, expected?: string) {
     const project = process.cwd()
     const file = local(project, path, expected ? 5 : 2)
@@ -228,49 +233,60 @@ export function delivery(report: Record<string, any>, path: string, dir: string,
     const plan = deliveryPlan(input.events, input.limits.schedules, input.order, run)
     const schedules = []
     let completed = 0,
-        failure: string | undefined
-    if (!bundle) mkdirSync(dir, { recursive: true, mode: 0o700 })
+        failure: string | undefined,
+        error: unknown = plan.error
     for (const [i, schedule] of plan.schedules.entries()) {
-        const { order } = schedule
-        const { captures, result } = run.finish(schedule)
-        const name = bundle ? file : join(dir, i + 1 + '-delivery.json')
-        if (!bundle) {
-            const configBoc = captures[0].configBoc
-            save(name, {
-                input: { ...input, order },
-                configBoc,
-                captures: captures.map(({ metadata, steps, configSha256 }) => ({
-                    metadata,
-                    steps,
-                    configSha256
-                }))
-            })
+        try {
+            const { order } = schedule
+            const { captures, result } = run.finish(schedule)
+            const name = bundle ? file : join(dir, i + 1 + '-delivery.json')
+            if (!bundle) {
+                mkdirSync(dir, { recursive: true, mode: 0o700 })
+                const configBoc = captures[0].configBoc
+                save(name, {
+                    input: { ...input, order },
+                    configBoc,
+                    captures: captures.map(({ metadata, steps, configSha256 }) => ({
+                        metadata,
+                        steps,
+                        configSha256
+                    }))
+                })
+            }
+            const replay =
+                'rattle-tolk replay ' +
+                relative(project, name) +
+                ' --bundle-sha256 ' +
+                digest(name) +
+                ' --json'
+            if (!bundle && !i) {
+                report.bundle = relative(project, name)
+                report.bundleSha256 = digest(name)
+            }
+            if (result.status === 'completed') completed++
+            if (result.invariant.firstFailure) failure ??= result.invariant.firstFailure
+            schedules.push({ ...result, replay })
+        } catch (e) {
+            error ??= e
+            break
         }
-        const replay =
-            'rattle-tolk replay ' + relative(project, name) + ' --bundle-sha256 ' + digest(name) + ' --json'
-        if (!bundle && !i) {
-            report.bundle = relative(project, name)
-            report.bundleSha256 = digest(name)
-        }
-        if (result.status === 'completed') completed++
-        if (result.invariant.firstFailure) failure ??= result.invariant.firstFailure
-        schedules.push({ ...result, replay })
     }
+    if (error !== undefined && !schedules.length) throw error
+    const total = error !== undefined ? null : plan.total
+    const search = error !== undefined ? { ...plan.search, error: searchError(error) } : plan.search
     report.schedules = schedules
     report.scheduleCoverage = {
         scope: plan.scope,
-        search: plan.search,
-        total: plan.total,
+        search,
+        total,
         selected: schedules.length,
         completed,
         interrupted: schedules.length - completed,
-        untested:
-            plan.total === null
-                ? { known: false, count: null }
-                : { known: true, count: plan.total - completed },
+        untested: total === null ? { known: false, count: null } : { known: true, count: total - completed },
         outsidePlan: 'unknown'
     }
     if (failure) throw new ToolError(4, 'DELIVERY_INVARIANT', failure)
+    if (error !== undefined) throw error
     if (plan.search.exhausted)
         throw new ToolError(
             5,
