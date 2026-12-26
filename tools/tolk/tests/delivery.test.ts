@@ -637,6 +637,111 @@ test('A later clock overflow keeps the counterexample from the completed order',
     assert.deepEqual(cli(only.replay.split(' ').slice(1, -1), 4).schedules, [only])
 })
 
+test('A violation before an error in the same order keeps an interrupted counterexample', (t) => {
+    const { cwd, input, run, cli } = fixture(t, (source) =>
+        source.replace(
+            'state.amount += a.delta;',
+            `state.amount += a.delta;
+    if (state.amount == 20) {
+        createExternalLogMessage({ dest: createAddressNone(), body: a }).send(SEND_MODE_REGULAR);
+    }`
+        )
+    )
+    input.events = [
+        { id: 'eleven', input: original(3, 0, 11) },
+        { id: 'nine', input: original(3, 0, 9, 2, 4) }
+    ]
+    input.invariant.scope = 'each'
+    input.invariant.assertion = { path: '/b/amount', op: 'lte', value: '10' }
+    input.limits = { steps: 2, schedules: 8 }
+    const valid = new Ajv2020({ strictRequired: false, allowUnionTypes: true }).compile(reportSchema)
+    const report = run(4)
+    assert.equal(valid(report), true, JSON.stringify(valid.errors))
+    assert.deepEqual(json(join(cwd, report.report)), report)
+    assert.equal(report.error.code, 'DELIVERY_INVARIANT')
+    assert.equal(report.traceCheck, 'mismatch')
+    assert.equal(report.scheduleCoverage.total, null)
+    assert.equal(report.scheduleCoverage.completed, 0)
+    assert.equal(report.scheduleCoverage.interrupted, 1)
+    assert.equal(report.scheduleCoverage.search.error.code, 'UNSUPPORTED')
+    assert.equal(report.schedules.length, 1)
+    const [only] = report.schedules
+    assert.deepEqual(only.order, ['eleven', 'nine'])
+    assert.equal(only.status, 'interrupted')
+    assert.equal(only.firstPending, 'nine')
+    assert.equal(only.steps.length, 1)
+    assert.equal(only.invariant.firstFailure, 'eleven')
+    const replay = cli(only.replay.split(' ').slice(1, -1), 4)
+    assert.deepEqual(replay.schedules, [only])
+    assert.equal(replay.scheduleCoverage.search.error, undefined)
+
+    input.invariant.assertion.value = '15'
+    const clean = run(2)
+    assert.equal(clean.error.code, 'UNSUPPORTED')
+    assert.equal(clean.schedules, undefined)
+    assert.equal(clean.bundle, undefined)
+})
+
+test('A violation before a clock overflow in a later order keeps both orders and replays the failure', (t) => {
+    const { input, run, cli } = fixture(t)
+    input.events = [
+        { id: 'send', input: original(2, 2, 11) },
+        { id: 'late', input: original(3, 0, 1), delay: 0xffffffff - clock },
+        { id: 'receipt', from: 'send', index: 0, role: 'notification', delay: 1, after: ['late'] }
+    ]
+    Object.assign(input.invariant, {
+        id: 'b-zero-while-a-zero',
+        scope: 'each',
+        precondition: { path: '/a/amount', op: 'eq', value: '0' },
+        assertion: { path: '/b/amount', op: 'eq', value: '0' }
+    })
+    const valid = new Ajv2020({ strictRequired: false, allowUnionTypes: true }).compile(reportSchema)
+    const report = run(4)
+    assert.equal(valid(report), true, JSON.stringify(valid.errors))
+    assert.equal(report.error.code, 'DELIVERY_INVARIANT')
+    assert.equal(report.scheduleCoverage.search.error.code, 'DELIVERY_CLOCK')
+    assert.equal(report.scheduleCoverage.total, null)
+    assert.equal(report.scheduleCoverage.completed, 1)
+    assert.equal(report.scheduleCoverage.interrupted, 1)
+    assert.equal(report.schedules.length, 2)
+    const [matched, violated] = report.schedules
+    assert.deepEqual(matched.order, ['send', 'late', 'receipt'])
+    assert.equal(matched.invariant.result, 'matched')
+    assert.deepEqual(violated.order, ['late', 'send', 'receipt'])
+    assert.equal(violated.status, 'interrupted')
+    assert.equal(violated.firstPending, 'receipt')
+    assert.equal(violated.steps.length, 2)
+    assert.equal(violated.invariant.firstFailure, 'late')
+    assert.deepEqual(cli(violated.replay.split(' ').slice(1, -1), 4).schedules, [violated])
+})
+
+test('A violation before the search limit keeps the interrupted counterexample and its replay', (t) => {
+    const { input, run, cli } = fixture(t)
+    input.events = [
+        { id: 'x', input: original(3, 0, 9) },
+        { id: 'y', input: original(3, 0, 10, 2, 4) },
+        { id: 'send', input: original(2, 4, 5) },
+        { id: 'receive', from: 'send', index: 1, role: 'notification' }
+    ]
+    input.invariant.scope = 'each'
+    input.invariant.assertion = { path: '/b/amount', op: 'lte', value: '6' }
+    input.limits = { steps: 4, schedules: 1 }
+    const valid = new Ajv2020({ strictRequired: false, allowUnionTypes: true }).compile(reportSchema)
+    const report = run(4)
+    assert.equal(valid(report), true, JSON.stringify(valid.errors))
+    assert.equal(report.error.code, 'DELIVERY_INVARIANT')
+    assert.equal(report.traceCheck, 'mismatch')
+    assert.equal(report.scheduleCoverage.search.exhausted, true)
+    assert.equal(report.scheduleCoverage.total, null)
+    assert.equal(report.scheduleCoverage.completed, 0)
+    assert.equal(report.scheduleCoverage.interrupted, 1)
+    assert.equal(report.schedules.length, 1)
+    const [only] = report.schedules
+    assert.equal(only.status, 'interrupted')
+    assert.equal(only.invariant.firstFailure, 'x')
+    assert.deepEqual(cli(only.replay.split(' ').slice(1, -1), 4).schedules, [only])
+})
+
 test('The delivery plan stops after an error and keeps completed orders', () => {
     const events = [
         { id: 'a', input: 'a' },

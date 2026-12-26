@@ -13,6 +13,7 @@ type Execution<T> = {
     stepLimit?: number
     header: (input: string) => Message
     advance: (state: T, event: Event) => { state: T; sent?: Map<number, Message>; stopped?: boolean }
+    violated?: (state: T) => boolean
 }
 
 function invalid(detail: string): never {
@@ -127,6 +128,22 @@ export function deliveryPlan<T>(
     // A discarded prefix still cost an emulator run. Charge it before learning the route
     const search = { attempts: 0, limit: cap * stepLimit, exhausted: false }
     let failed: { error: unknown } | undefined
+    let counterexample: { order: string[]; state: T } | undefined
+    function complete(prefix: string[], mask: number, deps: number[]) {
+        const order = [...prefix]
+        while (mask !== all) {
+            const next = ids.findIndex((_, j) => ready(deps, mask, j))
+            if (next < 0) return
+            order.push(ids[next])
+            mask |= 1 << next
+        }
+        return order
+    }
+    function keepViolated(prefix: string[], mask: number, deps: number[], state: T) {
+        if (!run.violated?.(state)) return
+        const order = complete(prefix, mask, deps)
+        if (order) schedules.push({ order, state })
+    }
     function advance(state: T, event: Event, halted: boolean) {
         if (halted) return { state, stopped: true }
         if (search.attempts === search.limit) {
@@ -168,7 +185,10 @@ export function deliveryPlan<T>(
                 continue
             }
             const step = advance(state, events[i], halted || prefix.length >= stepLimit)
-            if (!step) return null
+            if (!step) {
+                keepViolated([...prefix, ids[i]], next, deps, state)
+                return null
+            }
             const { state: after, sent, stopped } = step
             if (stopped && !selected && unknownRoutes(mask, routes)) total = null
             // A different prefix may produce a different set of messages or destinations
@@ -180,9 +200,14 @@ export function deliveryPlan<T>(
                         enqueue(rules, pending, sent.get(index)!, receipts.get(ids[i] + '/' + index))
                 } catch (error) {
                     failed = { error }
+                    keepViolated([...prefix, ids[i]], next, deps, state)
                     return null
                 }
                 if (cyclic(rules, next)) continue
+            }
+            if (!counterexample && run.violated?.(after)) {
+                const order = complete([...prefix, ids[i]], next, rules)
+                if (order) counterexample = { order, state: after }
             }
             const suffixes = visit([...prefix, ids[i]], next, rules, pending, after, stopped)
             if (search.exhausted || failed) return null
@@ -191,6 +216,12 @@ export function deliveryPlan<T>(
         return total
     }
     const total = visit([], 0, requirements, initial, run.start)
+    if (
+        (failed || search.exhausted) &&
+        counterexample &&
+        !schedules.some((schedule) => run.violated?.(schedule.state))
+    )
+        schedules.push(counterexample)
     if (failed && !schedules.length) throw failed.error
     if (!schedules.length && !search.exhausted) invalid('No delivery order respects the send times')
     return {

@@ -199,6 +199,7 @@ function execution(input: DeliveryInput, saved?: Capture[]) {
         stepLimit: input.limits.steps,
         advance,
         finish,
+        violated: (state: Progress) => Boolean(state.failed),
         header: (input: string) => header(cell(input))
     }
 }
@@ -243,8 +244,12 @@ export function delivery(report: Record<string, any>, path: string, dir: string,
             if (!bundle) {
                 mkdirSync(dir, { recursive: true, mode: 0o700 })
                 const configBoc = captures[0].configBoc
+                const limits =
+                    result.reason === 'step limit' && captures.length < input.limits.steps
+                        ? { ...input.limits, steps: captures.length }
+                        : input.limits
                 save(name, {
-                    input: { ...input, order },
+                    input: { ...input, order, limits },
                     configBoc,
                     captures: captures.map(({ metadata, steps, configSha256 }) => ({
                         metadata,
