@@ -1,4 +1,6 @@
 import { Address, Cell, loadShardAccount, loadTransaction, loadOutList, type Transaction } from '@ton/core'
+import { phaseResult } from './snapshot-phases.ts'
+import { feeReport } from './snapshot-fees.ts'
 import { ToolError } from './types.ts'
 import { initialShard } from './snapshot-acton.ts'
 import type { BoundarySend, BoundaryStep, Emulator, LoadedCase, RawStep } from './snapshot-types.ts'
@@ -81,6 +83,35 @@ function outgoing(tx: Transaction, encoded: string | null, pool: Address) {
 }
 
 export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulator): BoundaryStep[] {
+    return validateTransactions(c, steps, emulator, (tx, step, pool, roots) => {
+        if (!c.phases) return outgoing(tx, step.actions, pool)
+        const { cell, before, after } = roots
+        const { phases, proposals } = phaseResult(tx, step, pool, roots.pre, roots.post)
+        const d = tx.description
+        if (d.type !== 'generic') unsupported('Transaction type')
+        const result = phases.aborted
+            ? {
+                  exit: d.computePhase.type === 'vm' ? d.computePhase.exitCode : null,
+                  sends: [],
+                  actions: proposals
+              }
+            : outgoing(tx, step.actions, pool)
+        const fees = feeReport(tx, cell, before, after, result.sends, c.history?.config)
+        return { ...result, phases, fees }
+    })
+}
+
+export function validateTransactions<T>(
+    c: LoadedCase,
+    steps: RawStep[],
+    emulator: Emulator,
+    read: (
+        tx: Transaction,
+        step: RawStep,
+        pool: Address,
+        roots: { pre: Cell; post: Cell; cell: Cell; before: Cell; after: Cell }
+    ) => T
+) {
     const clock = c.spec.clock ?? emulator.clock
     const pool = Address.parse(c.spec.account.address)
     let previous = initialShard(c, clock)
@@ -111,6 +142,9 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 invalid('transaction identity')
             if (tx.address !== integer(pool.hash) || tx.oldStatus !== 'active' || tx.endStatus !== 'active')
                 invalid('account')
+            const envelope = c.envelopes?.[i]
+            if (envelope && !cell.refs[0]?.beginParse().loadMaybeRef()?.equals(envelope))
+                invalid('inMessage envelope')
             const input = c.spec.messages[i],
                 m = tx.inMessage,
                 info = m?.info
@@ -118,7 +152,7 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 !m ||
                 m.init ||
                 info?.type !== 'internal' ||
-                info.bounced ||
+                info.bounced !== (c.delivery?.bounced ?? false) ||
                 !info.ihrDisabled ||
                 info.bounce !== input.bounce ||
                 !info.src.equals(Address.parse(input.sender)) ||
@@ -144,13 +178,8 @@ export function validateSteps(c: LoadedCase, steps: RawStep[], emulator: Emulato
                 return state.state.data
             }
             previous = after
-            return {
-                pre: data(pre),
-                post: data(post),
-                lt: step.lt,
-                hash: cell.hash().toString('hex'),
-                ...outgoing(tx, step.actions, pool)
-            }
+            const roots = { pre: data(pre), post: data(post), lt: step.lt, hash: cell.hash().toString('hex') }
+            return { ...roots, ...read(tx, step, pool, { ...roots, cell, before, after }) }
         } catch (e) {
             const err = e instanceof ToolError ? e : new ToolError(5, 'SNAPSHOT_EVIDENCE', String(e))
             throw new ToolError(err.exit, err.code, c.spec.id + ' step ' + (i + 1) + ' ' + err.message, {

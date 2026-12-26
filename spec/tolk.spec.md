@@ -230,6 +230,44 @@ Use English for diagnostics and field names, identify skipped stages on every co
 
 ## Project format and generation
 
+### Instruction traces
+
+Use [snapshot trace](../tools/tolk/README.md#follow-a-tvm-branch) with `ton-trace-v1` to observe instructions in execution order independently of the development model
+
+Check the account and transaction chain before comparing a [declared path](../tools/tolk/README.md#compare-a-declared-path)
+
+For each selected guard compare the code root, cell hash, bit offset and decision in order
+
+Give each expected visit a distinct ID, even when a loop or a repeated call returns to the same instruction
+
+Report the first extra, missing or different decision on a complete trace and keep unobserved visits unknown on a partial trace
+
+Retain the first discrepancy even if the exit code agrees
+
+Distinguish a guard after an early return from a decision missing from a partial trace
+
+Keep executions and distinct outcomes by version, excluding partial transactions
+
+Count both outcomes of conditional jumps and returns, including early exits
+
+Keep the instruction that raised an exception and continue at the handler when the contract catches it
+
+Account for handler steps with no gas record separately and check the total against the transaction before declaring the trace complete
+
+When Acton runs out of gas before it reports a complete step, name the reason in `stoppingPoint` and keep the trace incomplete
+
+Count a tuple as one stack slot even when it contains other tuples or appears in a relative stack edit
+
+Use [the source map](../tools/tolk/README.md#find-an-instruction-in-the-source) only for the corresponding compiler inputs and code
+
+Record all matches and keep the two incoming producers when a supported pair of inline continuations rejoins
+
+Measure each instruction within one occurrence of its code cell in the disassembly
+
+When the same cell appears again, merge the source ranges for each matching instruction and reject conflicting decodings of the same bit offset
+
+Mapping an instruction to source establishes no translation theorem
+
 ### Saved active accounts
 
 Use [`ton-snapshot-v1`](../tools/tolk/src/snapshot-types.ts) to compare one transaction per request when the deployed address, balance, code and data are available but the deployment history is missing
@@ -258,11 +296,29 @@ The [Moon example](../tools/tolk/research/moon/prepare.mjs) records the RPC resp
 
 #### Transaction boundary
 
-The [Acton harness](../tools/tolk/src/snapshot-acton.ts) creates a fresh shard account for each case at the supplied address
+Without `history`, the [Acton harness](../tools/tolk/src/snapshot-acton.ts) builds the active account at the supplied address, sets the last payment time to the case clock and sets storage usage and previous transaction identifiers to zero
 
-It sets the last payment time to the case clock and initializes storage usage and previous transaction identifiers to zero
+For a [saved account and block configuration](../tools/tolk/README.md#reproduce-the-starting-state), require `history.version = 1` and the original `shardAccount` and `config` cells
 
-The run records the local configuration digest and the account metadata used by the harness
+Check that the case clock is at least the account's `lastPaid` time
+
+Accept the full masterchain shard as a configuration reference or a basechain shard at depth 0 to 60 that contains the account address
+
+Match the address, balance, code and data against the account in the first cell before invoking the model, preserve the storage statistics and previous transaction identifiers, then check the installed configuration root
+
+Record the block reference supplied by the caller, the Unix clock, the previous transaction hash and LT, each execution LT and both configuration digests
+
+Use `metadata.configInputSha256` for the supplied file and `configSha256` for the BoC read back from Acton when selecting rules
+
+The manifest binds the case to those files without establishing inclusion in a block
+
+For a library reference require the target in the case's `libraries` list, including references inside declared libraries
+
+On run and replay, resolve each local BoC once and check its file digest and root hash, reject duplicate declarations and report a missing dependency by its requested hash
+
+For `messages[].envelope`, validate the sender, destination, amount, bounce flag and body, submit the original internal message cell unchanged and check it against the transaction's inbound reference
+
+Without an envelope, [Acton constructs the header](https://github.com/ton-blockchain/acton/blob/v1.2.1/crates/ton-emulator/src/emulator.rs#L491-L530) and uses the host clock for `created_at`, so repeated runs can have different transaction hashes
 
 The [trace reader](../tools/tolk/src/snapshot-trace.ts) checks the following before the model runs
 
@@ -282,6 +338,44 @@ Mode `1` pays forwarding fees separately, so the outgoing value must equal the n
 The report separates the nominal action value, the native value sent and any token or refund amount selected from the body
 
 The cursor stops after one transaction, so the run establishes no recipient balance or fee calculation
+
+#### Rejected and aborted transactions
+
+Select [`ton-snapshot-phases-v1`](../tools/tolk/README.md#check-an-aborted-transaction) to compare the compute outcome, action result, abort flag and bounce outcome in addition to the model's exit, data and sends
+
+Use the compute success bit to decide whether an action phase must exist, since an exception after `COMMIT` can leave a committed result
+
+For skipped compute retain the reason and a null exit
+
+Bind the list of proposed actions to the action list hash, keep any bounce separate from sends and check the final data against the prestate on rollback
+
+On action failure reconstruct the stack from the full Acton log and read the top cell at each direct `POP c4`
+
+Check the VM step count and the final action cell before reporting the discarded value
+
+A missing phase, missing operand or unsupported register update leaves that evidence incomplete and returns exit `5`
+
+The recorded VM log is trusted for the discarded register value, the transaction alone does not establish it
+
+When the caller supplies a saved reference, compare the phase outcomes, final data root and outgoing messages in send order for each supplied step
+
+Compare `created_lt` relative to the transaction LT and retain all other bits and references, including `created_at`, fees and body layout
+
+Report both original message hashes and keep the original cells for fee calculation and delivery
+
+#### Native balance
+
+The phase profile [prices each transaction](../tools/tolk/README.md#reconcile-the-balance) using the saved storage counters, elapsed time, recorded gas units and the distinct descendants of each original outgoing cell
+
+Apply the basechain prices from configuration parameters 18, 21 and 25
+
+Deduct the actual outgoing values, collected fees and remaining forwarding fees once each, including a bounced message when present
+
+Report the recorded and calculated amounts separately and keep the first differing phase
+
+Requiring `reconcileFees` rejects an incomplete calculation even when the recorded total reconciles the balance
+
+The comparison leaves the correctness of the measured gas usage and the recipient's subsequent execution open
 
 #### Model and comparison
 
@@ -374,6 +468,54 @@ A finite match, a missing value and an interrupted comparison all leave the univ
 Retain the first applicable counterexample with its input and replay command
 
 Checked commands ignore the development cache, which retains the executable only after the driver saves a bundle
+
+### Delivery between two active accounts
+
+The [delivery profile](../tools/tolk/README.md#follow-a-message-between-accounts) starts with two complete shard accounts and original internal messages
+
+For each event submit one message, advance only its recipient and retain the complete resulting account for the next event
+
+Link an output to the original input by representation hash and both addresses
+
+Keep the sender's transaction hash, LT and output index even when no recipient transaction is available
+
+Check the account code, data and message body for unresolved library references before emulation and on replay
+
+Return exit `5` for a missing library or an incomplete capture, including missing emulator metadata
+
+Count each receipt once, report ambiguous links as incomplete and keep the bounce request flag separate from the flag on a bounced message
+
+Report the selected field before and after each delivery, the compute result, abort status, caller-declared role and the messages still waiting for delivery
+
+The [scheduler](../tools/tolk/src/delivery-queue.ts) requires every send to precede its delivery and counts legal orders over the declared events
+
+Apply the [FIFO rule in section 2.2.10](https://docs.ton.org/tblkch.pdf#page=44) to each sender and destination
+
+Use the output index within a transaction and increasing `created_lt` across transactions, including the initial messages
+
+Derive the order from the original messages emitted along each execution path and reject a selected permutation that contradicts it
+
+Exclude impossible orders before applying the schedule limit
+
+Bound the search by `limits.schedules × limits.steps` attempted steps, including steps on paths that later prove impossible
+
+Record the number of attempts, the limit and whether the search exhausted it in `scheduleCoverage.search`
+
+When the search runs out of attempts, stops on an error, or the remaining routes are unknown, report an unknown count and keep the orders already selected
+
+Respect additional ordering constraints and minimum delays without moving the clock backwards
+
+Save one self-contained bundle per selected order, validate its transactions, configuration and account chain on replay without enumerating other orders
+
+A step limit interrupts the run at the first pending event and leaves a final assertion unchecked
+
+Record an observed violation separately from an interrupted schedule or a finite match
+
+Keep the report and return exit `4` if any assertion failed, including before an interruption or a later search error
+
+Otherwise return the search error, or return exit `5` if the search ran out of attempts, a selected schedule stopped early or its precondition never held
+
+The experiment leaves undeclared events, network scheduling and the universal invariant open
 
 ### File ownership
 

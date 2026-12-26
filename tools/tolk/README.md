@@ -40,9 +40,9 @@ rattle-tolk replay "$(jq -r .bundle run.json)" --case USDT \
 | Exit | Result |
 |---|---|
 | `0` | The selected fields match with `traceCheck=matched` and `modelProof=unproved` |
-| `2` | The run lacks a required input, the manifest is invalid or the transaction falls outside the profile |
+| `2` | The manifest is invalid, a run lacks code, data or a message body, or the transaction falls outside the profile |
 | `4` | The report identifies the first difference and gives the expected and observed values |
-| `5` | A tool failed, evidence is inconsistent or replay lacks a required file |
+| `5` | A tool failed, captured evidence is missing or inconsistent, or replay lacks a required file |
 
 ### Select a model by code hash
 
@@ -74,6 +74,10 @@ Use one entry for each root hash of the code cell
 Replace the example hash with `account.code.hash`
 
 A rule can restrict the effective clock with inclusive `from` and `through` seconds, the network and the SHA-256 of the Acton configuration in `configSha256`
+
+For a rule, copy `emulator.cases[].configSha256` from the report
+
+Acton can serialize the same root differently, so the digest of the [original file](#reproduce-the-starting-state) in `metadata.configInputSha256` can differ
 
 For an assumption inferred from examples use `"evidence": "observed"` and give the reason in `reason`
 
@@ -122,6 +126,114 @@ Set `compareCanonicalBytes: true` next to `boc` to compare the predicted file by
 The transaction embeds that cell and supplies no independent BoC file for it
 
 With no cell prediction the driver checks only decoded fields
+
+### Reproduce the starting state
+
+For each case, keep the original account and block configuration under the manifest directory
+
+Use the [same file and cell pins](../../spec/tolk.spec.md#inputs) as for `code` and `data` on each BoC below
+
+| Case field | Input |
+|---|---|
+| `history.version` | `1` |
+| `history.block` | `workchain` of `0` or `-1`, 16 lowercase hex digits for `shard`, unsigned 32-bit `seqno`, 64 lowercase hex digits each for `rootHash` and `fileHash` |
+| `history.shardAccount` | The full `ShardAccount`, including storage usage and the previous transaction |
+| `history.config` | The root of the local configuration dictionary for that block |
+| `libraries` | Optional list of library cells, each with `file`, `sha256` and the requested `hash` |
+| `messages[].envelope` | Optional original internal message, including the header and body |
+
+Keep the existing `account` and `messages` fields so the driver can check the supplied cells before a run
+
+The case clock must reach the account's `lastPaid` time
+
+Use the full masterchain shard for a configuration anchor or a basechain shard at depth 0 to 60 that contains the account address
+
+`origin.block` and `origin.lastTransaction` are descriptive labels, the driver checks the predecessor against the saved shard account
+
+A missing history file, library, envelope or saved transaction is missing evidence and returns exit `5`
+
+Use an envelope to preserve the input creation time and forwarding fee across independent runs
+
+Inspect `emulator.cases[].metadata` in the report for the initial root, the previous transaction, the execution LTs and the inputs supplied by the harness
+
+Omit the whole `history` object for a synthetic account, keep the original files for offline replay in either case
+
+The [Counter tests](tests/snapshot.test.ts) exercise two accounts with different storage histories, change a configuration and remove a required library
+
+### Check an aborted transaction
+
+Set `profile` to `ton-snapshot-phases-v1` and keep the same [snapshot command](#compare-a-saved-ton-account)
+
+Return `phases` from the decoder’s `predict` alongside `state`, `exit` and `sends`
+
+```js
+{
+    state: previous,
+    exit: 0,
+    sends: [],
+    phases: { compute: 'committed', action: 37, aborted: true, bounce: 'none' }
+}
+```
+
+The [Counter](tests/snapshot.test.ts) asks to send more than it has
+
+Compute succeeds, action 37 rolls the data back and no send leaves the account
+
+Compare the proposed data in `phases.c4` with `phases.finalData` and the proposed action list in `phases.c5` with the actual sends
+
+The three fields hold root hashes and `c4` and `c5` are null when compute has no committed result
+
+After rollback the driver reconstructs the stack at each `POP c4` from the full Acton log, including copied and unchanged slots
+
+A missing operand or an incomplete log leaves the check inconclusive with exit `5`
+
+The model can also predict either hash by including it in `phases`
+
+| Prediction | Values |
+|---|---|
+| `compute` | `committed`, `failed` or `skipped`, with a null exit for skipped compute |
+| `action` | Result code or null when the executor skipped the phase |
+| `aborted` | Boolean from the transaction description |
+| `bounce` | `none`, `ok`, `no-funds` or `negative-funds` |
+
+An exception after `COMMIT` can still send a reply
+
+A bounce generated by the executor appears in `phases.bounceMessage`, separately from contract sends
+
+With a saved reference the driver compares the phase results, final data and outgoing messages in send order, including bounces
+
+The two executions can start at different logical times
+
+For comparison only, `fees.messages[i].relativeHash` uses `created_lt - transaction.lt` in the original message cell
+
+Read the original hashes in `fees.messages[i].hash` and `savedMessageHashes[i]`
+
+### Reconcile the balance
+
+Set `reconcileFees` to `true` in the phase profile and supply [the original shard account and configuration](#reproduce-the-starting-state)
+
+Inspect `coverage[id].observations[i].fees` on run or replay
+
+```text
+end = start + inbound - sent - total - remaining
+total = storage + compute + action + bounce
+```
+
+The [ledger](src/snapshot-fees.ts) uses nanograms throughout
+
+`sent` sums actual outgoing values, including the returned value of a bounce
+
+`forwarding` includes the part already collected in `action`, so only `remaining` leaves with the messages in addition to `total`
+
+For example, of 66,667 nanograms for one message, 22,221 go into the transaction fee and 44,446 go with the message
+
+`observed` reads the transaction and both accounts, `calculated` prices the recorded gas usage, storage history and original outgoing cells with configuration parameters 21, 18 and 25
+
+The first mismatch reports `phase`, `expected`, `observed` and `remaining` as expected minus observed
+
+A synthetic account, storage debt, unsupported tariff or action fine leaves the calculation incomplete, even if the recorded amounts balance
+
+Requiring reconciliation makes incomplete evidence return exit `5`, a mismatch returns `4`
 
 ### Require snapshot fields
 
@@ -247,6 +359,210 @@ Keep the digest separately and retain the original driver, manifest, BoCs and de
 Keep these files private and replay only trusted projects because the decoder and executable run locally
 
 Replay needs neither Acton nor a compiler
+
+## Follow a message between accounts
+
+Run the [two Counters](tests/fixtures/delivery/Counter.tolk) from their saved shard accounts
+
+The [small example](tests/fixtures/delivery/one.json) includes the compiled cells, original incoming messages and one delivery order
+
+From `tools/tolk` with Node.js 24 and the pinned Acton on PATH
+
+```bash
+node src/cli.ts snapshot delivery --manifest tests/fixtures/delivery/one.json --json > delivery.json
+jq '.scheduleCoverage, .schedules[0] | {total, order, final, pending, invariant}' delivery.json
+node src/cli.ts replay "$(jq -r .bundle delivery.json)" \
+  --bundle-sha256 "$(jq -r .bundleSha256 delivery.json)" --json
+```
+
+The last command checks the saved transactions without Acton
+
+To try both orders of the initial messages, remove `order` from the input
+
+```bash
+jq 'del(.order)' tests/fixtures/delivery/one.json > both.json
+node src/cli.ts snapshot delivery --manifest both.json --json > schedules.json
+jq '.schedules[] | {order, final, replay}' schedules.json
+```
+
+The first Counter adds 7 and sends a request to the second
+
+The second also receives an independent credit of 9 and adds 7 on the request
+
+Its reply arrives 30 seconds later, leaving the first Counter at 14 and the second at 16
+
+### Describe a delivery
+
+Use schema 1 and profile `ton-delivery-v1`
+
+Provide self-contained code, data and message bodies
+
+This profile has no library table and returns exit `5` with `SNAPSHOT_LIBRARY_UNDECLARED` for an unresolved library reference
+
+| Input | Meaning |
+|---|---|
+| `accounts` | Two distinct basechain accounts, each with a base64 `shardAccount` BoC and an unsigned `field` selected by name, bit offset and width in the root data cell |
+| `emulator` | Pinned Acton version, starting Unix clock and seed, with an optional top-level `config` BoC shared by both accounts |
+| `events[].input` | Original internal message BoC from a sender outside the pair |
+| `events[].from` and `index` | Earlier sending event and zero-based output index, with a caller-declared role of `request`, `notification` or `return` |
+| `after` and `delay` | Additional events that must finish first and minimum seconds since the send or the initial clock |
+| `order` | Optional permutation of all event IDs that respects their dependencies |
+| `limits` | Up to 12 delivery steps and 64 selected schedules over at most 12 events |
+| `invariant` | An ID, `each` or `final` scope, optional precondition on the previous or initial state and an assertion on the resulting state |
+
+Use a path such as `/a/amount`, an operator `eq`, `lte` or `gte` and a decimal string for each condition
+
+The [scheduler](src/delivery-queue.ts) checks the source, destination and `createdLt` of each original message
+
+When one account sends 5 and then 6 to a peer that stores the last value, only the order ending at 6 is possible
+
+This [FIFO rule](https://docs.ton.org/tblkch.pdf#page=44) also applies across transactions of the sender
+
+A selected order that reverses these messages gives exit `2` with `DELIVERY_ORDER`
+
+An unmet assertion returns exit 4 with the event and the command to reproduce the schedule
+
+When no assertion fails, an interrupted schedule or a precondition that never holds returns exit 5
+
+The report keeps the checks that ran and the first pending event
+
+A match leaves the general claim `UNKNOWN`
+
+### Read the delivery evidence
+
+Each link records the send index, both transaction identities and the hash of the original internal message cell
+
+The role comes from the schedule, the flags come from the message
+
+`bounce` requests a return on failure and `bounced` identifies the returned message
+
+A confirmed receipt can still have failed compute and no change to the selected field
+
+Unconfirmed sends stay in `pending`, including sends to accounts outside the pair
+
+`scheduleCoverage` counts orders of the declared events, including interrupted orders in `untested`
+
+`scheduleCoverage.search.attempts` counts each attempted step once, including steps in orders that later prove impossible
+
+The search stops if another step would exceed `limits.schedules × limits.steps`
+
+In that case `search.exhausted` is true and the report keeps each selected order and its replay command
+
+An earlier counterexample still gives exit `4`, otherwise the command returns exit `5` with `DELIVERY_SEARCH_LIMIT` even if it found no order
+
+When the search runs out of attempts or an unobserved send could change the order, `total` and `untested.count` are null and `untested.known` is false
+
+The count outside those events remains unknown
+
+## Follow a TVM branch
+
+The [Branch example](tests/fixtures/tvm-mapping/contracts/Branch.tolk) rejects both a small amount and a low limit with exit 409
+
+On input `1, 7` both checks would reject and only the amount check runs
+
+Use the saved account and message format above, set `profile` to `ton-trace-v1` and give a `limit` from 1 to 10000 complete steps per transaction
+
+The [trace manifest](src/snapshot-vm.ts) takes `schema`, `profile`, `emulator`, `cases` and `limit`
+
+It accepts optional `sources` and `paths` and runs without a model executable
+
+```bash
+rattle-tolk snapshot trace --manifest trace.json --json > trace-report.json
+jq '.coverage.branch.observations[0].trace.steps[] | select(.opcode == "THROWIFNOT 409")' trace-report.json
+```
+
+[Acton](src/snapshot-acton.ts) supplies the ordered execution log with `--backtrace full`
+
+Read `executionIndex` for order, including jumps to a lower offset
+
+Read `codeVersion` for the code root and `codeCellHash`, `bitOffset` and `instructionLength` for the instruction
+
+Implicit transfers have zero width
+
+Read `exception` on the instruction that raised it
+
+When Acton transfers control to a handler without reporting gas, `gasRemaining` is null and `trace.exceptionSteps` counts the extra VM step
+
+For a complete trace, `trace.steps.length + trace.exceptionSteps` equals the transaction's `vmSteps`
+
+On exit `-14` Acton can stop before it prints the opcode or the gas left after it
+
+The trace keeps the last complete step and records the cause in `stoppingPoint`
+
+The command returns exit `5` with `TRACE_INCOMPLETE` unless it already found a guard mismatch
+
+Stack slots start at zero at the bottom
+
+The tuple from `contract.getOriginalBalance()` occupies one slot of type `unknown`, as does a nested tuple
+
+The [step reader](src/tvm-steps.ts) follows supported direct reads from `c4` through references to integer loads and checks the value against the original storage
+
+Other origins stay unknown
+
+The final complete record remains available when the log stops early or reaches the limit
+
+Incomplete transactions contribute no branch counts
+
+### Compare a declared path
+
+Use the code root as `codeVersion` and identify each guard by its code cell and bit offset
+
+In this example replace both placeholders with the hashes from the same build
+
+```json
+{
+  "paths": [{
+    "case": "branch",
+    "message": 1,
+    "codeVersion": "<code root>",
+    "exit": 409,
+    "guards": [
+      { "id": "amount", "codeCellHash": "<code cell>", "bitOffset": 104, "branch": "taken" },
+      { "id": "limit", "codeCellHash": "<code cell>", "bitOffset": 144, "branch": "unreached" }
+    ]
+  }]
+}
+```
+
+For a conditional throw, `taken` means the instruction threw and `not-taken` means it continued
+
+List the expected decisions in execution order
+
+When a [loop](tests/fixtures/tvm-mapping/contracts/Loop.tolk) visits the same guard three times, repeat its cell hash and offset with a separate `id` for each visit
+
+The [comparison](src/tvm-guards.ts) reports the first different decision and its operands even when the final state and exit agree
+
+A mismatch gives exit `4`, a missing prefix or suffix gives exit `5` when there is no earlier mismatch
+
+`branchCoverage` separates executions, distinct outcomes and incomplete transactions by code version
+
+It counts `THROWIF`, `IF`, `IFJMP`, `IFRET`, their negated forms and `IFELSE`
+
+The [exception fixture](tests/fixtures/tvm-mapping/contracts/Exceptions.tolk) takes one jump to a failing load and follows the other path into a catch block
+
+### Find an instruction in the source
+
+Set `sources` to an object mapping a code root hash to the relative path of its Tolk entry point
+
+The [mapper](src/tvm-mapping.ts) requires the fresh build to reproduce the supplied code cell
+
+Keep the private build artifact named under `programs` with its SHA-256
+
+It contains the source files, compiler settings, Fift output, source map, BoC and disassembly
+
+Use `sourceToInstructions` for every matching instruction on a line and `source` on a mapped instruction for the reverse lookup
+
+When two calls reference the [same code cell](tests/fixtures/tvm-mapping/contracts/RepeatedInline.tolk), the instruction table has one entry for each bit offset and the trace keeps both calls
+
+For a pair of inline continuations selected by IFELSE, the join block records the supported producers from both arms
+
+Without a source map only the bytecode locations remain available
+
+An edited file invalidates its saved mapping
+
+The map identifies locations and leaves translation `not-verified`
+
+The original `snapshot run` command keeps step logging off
 
 ## Install the release
 

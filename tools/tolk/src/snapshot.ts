@@ -1,10 +1,12 @@
+import { Cell } from '@ton/core'
+import { checkClock, shardMetadata } from './snapshot-history.ts'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, realpathSync, rmSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { canonical } from './abi.ts'
 import { compareCell } from './cell-diff.ts'
 import { parseUnique } from './json.ts'
-import { digest, save, sha } from './proof.ts'
+import { base, digest, json, save, sha } from './proof.ts'
 import { ToolError } from './types.ts'
 import { initialShard, runActon } from './snapshot-acton.ts'
 import { validateSteps } from './snapshot-trace.ts'
@@ -19,10 +21,10 @@ import {
 } from './snapshot-bindings.ts'
 import { loadCase, local, manifest } from './snapshot-input.ts'
 import { observeFields } from './snapshot-fields.ts'
-import type { Decoder, Fields, LoadedCase, BoundaryStep, RequiredField } from './snapshot-types.ts'
+import type { Decoder, Fields, LoadedCase, BoundaryStep, RequiredField, Snapshot } from './snapshot-types.ts'
 
 type Bundle = Provenance & {
-    profile: 'ton-snapshot-v1'
+    profile: Snapshot['profile']
     runId: string
     manifest: string
     manifestSha256: string
@@ -51,7 +53,8 @@ function compare(
     file: string,
     report: Record<string, any>,
     required: RequiredField[],
-    saved: BoundaryStep[]
+    saved: BoundaryStep[],
+    requireFees: boolean
 ) {
     const id = c.spec.id
     const observations: unknown[] = []
@@ -108,6 +111,7 @@ function compare(
             ...(prediction.cells ? { cells } : {}),
             savedTransaction: external?.hash,
             savedLt: external?.lt,
+            savedMessageHashes: external?.fees?.messages.map((m) => m.hash),
             request,
             ...(report.ruleEvidence?.connection === 'direct-adapter'
                 ? { ruleCall: { definition: report.ruleEvidence.definition, args, result: r.stdout.trim() } }
@@ -117,6 +121,8 @@ function compare(
             exit: t.exit,
             state: actual,
             actions: t.actions,
+            phases: t.phases,
+            fees: t.fees,
             sends
         })
         const local = { exit: t.exit, state: actual, sends: sends.map((s) => s.fields) }
@@ -131,6 +137,55 @@ function compare(
             observeFields(rules, prediction, local, recorded, location, evidence, coverage.comparisons)
         let checks = observe(exitRules)
         check('EXIT_MISMATCH', '/exit', prediction.exit, t.exit)
+        if (t.phases) {
+            const expected = prediction.phases
+            if (!expected) damaged('Missing phase prediction')
+            for (const key of ['compute', 'action', 'aborted', 'bounce', 'c4', 'c5'] as const) {
+                if ((key === 'c4' || key === 'c5') && !Object.hasOwn(expected, key)) continue
+                if (expected[key] === undefined) damaged('Missing phase prediction ' + key)
+                check('PHASE_MISMATCH', '/phases/' + key, expected[key], t.phases[key])
+            }
+            if (external) {
+                if (!external.phases || !external.fees || !t.fees) damaged('Saved phase evidence')
+                for (const key of [
+                    'compute',
+                    'action',
+                    'aborted',
+                    'bounce',
+                    'c4',
+                    'c5',
+                    'finalData'
+                ] as const)
+                    check('SAVED_PHASE_MISMATCH', '/saved/' + key, external.phases[key], t.phases[key])
+                check('SAVED_PHASE_MISMATCH', '/saved/exit', external.exit, t.exit)
+                const messages = external.fees.messages
+                check(
+                    'SAVED_PHASE_MISMATCH',
+                    '/saved/messages/length',
+                    messages.length,
+                    t.fees.messages.length
+                )
+                for (const [j, message] of messages.entries())
+                    check(
+                        'SAVED_PHASE_MISMATCH',
+                        '/saved/messages/' + j,
+                        message.relativeHash,
+                        t.fees.messages[j].relativeHash
+                    )
+            }
+            if (t.fees?.difference)
+                throw new ToolError(4, 'FEE_MISMATCH', t.fees.difference.phase, {
+                    ...location,
+                    ...t.fees.difference
+                })
+            if (requireFees && t.fees?.status !== 'matched')
+                throw new ToolError(
+                    5,
+                    'FEES_INCOMPLETE',
+                    t.fees?.missing ?? 'Missing fee calculation',
+                    location
+                )
+        }
         checks = observe(stateRules)
         compareFields(prediction.state, actual, '')
         check('MESSAGE_MISMATCH', '/sends/length', prediction.sends.length, sends.length)
@@ -188,7 +243,7 @@ export async function snapshot(
         if (sha(bytes) !== replay.digest) damaged('bundle SHA-256')
         saved = parseUnique(bytes.toString()) as Bundle
         if (
-            saved.profile !== report.profile ||
+            !['ton-snapshot-v1', 'ton-snapshot-phases-v1'].includes(saved.profile) ||
             saved.modelProof !== 'unproved' ||
             !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(saved.runId)
         )
@@ -201,6 +256,8 @@ export async function snapshot(
     if (saved && saved.manifestSha256 !== sha(source)) damaged('manifest')
     const spec = manifest(source),
         root = dirname(manifestFile)
+    report.profile = spec.profile
+    if (saved && saved.profile !== spec.profile) damaged('Profile')
     if (replay && !spec.cases.some((c) => c.id === replay.id))
         throw new ToolError(2, 'UNKNOWN_CASE', replay.id)
     const claims = (interrupted?: string) =>
@@ -217,7 +274,11 @@ export async function snapshot(
     const { selected, omitted } = selectCases(spec, report)
     const unavailable = () => new ToolError(5, 'VERSION_BINDING', omitted.join(', '))
     if (!selected.length || (replay && omitted.includes(replay.id))) throw unavailable()
-    const cases = selected.map(({ spec: c }) => loadCase(root, c, missing))
+    const cases = selected.map(({ spec: c }) => ({
+        ...loadCase(root, c, missing),
+        phases: spec.profile === 'ton-snapshot-phases-v1'
+    }))
+    for (const c of cases) checkClock(c, c.spec.clock ?? spec.emulator.clock)
     const external = cases.map((c) => {
         if (!c.saved) return []
         const messages = c.spec.messages.slice(0, c.saved.length)
@@ -237,7 +298,7 @@ export async function snapshot(
         const built = bindPrograms(active, project, root, cache, saved)
         programs = built.programs
         bundle = saved ?? {
-            profile: 'ton-snapshot-v1',
+            profile: spec.profile,
             runId: report.runId,
             manifest: relative(project, manifestFile),
             manifestSha256: sha(source),
@@ -252,20 +313,55 @@ export async function snapshot(
             report.ruleEvidence = rule
             if (rule.connection === 'direct-adapter') report.checkedProperties.push('rule.' + rule.definition)
         }
-        if (bundle.cases.length !== cases.length) damaged('case count')
+        if (!Array.isArray(bundle.cases) || bundle.cases.length !== cases.length) damaged('case count')
+        const pins = json(join(base, 'fixtures/baseline.json'))
         // Check every case before reporting the first model mismatch
         all = cases.map((c, i) => {
-            const { metadata, configSha256, steps } = bundle.cases[i]
+            const bad = c.spec.id + ' emulator metadata'
+            if (!bundle.cases[i]) damaged(bad)
+            const { metadata, configBoc, configSha256, steps } = bundle.cases[i]
             const clock = c.spec.clock ?? spec.emulator.clock
+            const initial = shardMetadata(c, initialShard(c, clock), clock)
             if (
+                !Array.isArray(steps) ||
+                steps.some((step) => typeof step?.lt !== 'string') ||
+                typeof configSha256 !== 'string' ||
                 !/^[a-f0-9]{64}$/.test(configSha256) ||
-                metadata.initialShard !== initialShard(c, clock).hash().toString('hex') ||
-                metadata.lastPaid !== String(clock) ||
-                metadata.lastLt !== '0' ||
-                metadata.usedBits !== '0' ||
-                metadata.usedCells !== '0'
+                typeof metadata?.version !== 'string' ||
+                metadata.actonSha256 !== pins.actonSha256 ||
+                !metadata.version.startsWith('acton ' + spec.emulator.acton + ' ')
             )
-                damaged(c.spec.id + ' emulator metadata')
+                damaged(bad)
+            if (
+                configBoc === undefined &&
+                metadata.source === undefined &&
+                !c.history &&
+                !c.libraries &&
+                !c.envelopes?.some(Boolean)
+            ) {
+                // Older synthetic runs recorded the configuration digest alone
+                for (const key of ['initialShard', 'lastPaid', 'lastLt', 'usedBits', 'usedCells'] as const)
+                    if (metadata[key] !== initial[key]) damaged(bad)
+            } else {
+                if (typeof configBoc !== 'string') damaged(bad)
+                const config = Buffer.from(configBoc, 'base64')
+                if (config.toString('base64') !== configBoc || sha(config) !== configSha256) damaged(bad)
+                let roots: Cell[]
+                try {
+                    roots = Cell.fromBoc(config)
+                } catch {
+                    damaged(bad)
+                }
+                if (roots.length !== 1 || (c.history && !roots[0].equals(c.history.config))) damaged(bad)
+                const expected = {
+                    ...initial,
+                    version: metadata.version,
+                    actonSha256: metadata.actonSha256,
+                    configHash: roots[0].hash().toString('hex'),
+                    executionLt: steps.map((step) => step.lt)
+                }
+                if (canonical(metadata) !== canonical(expected)) damaged(bad)
+            }
             return validateSteps(c, steps, spec.emulator)
         })
         if (!saved) {
@@ -317,7 +413,16 @@ export async function snapshot(
             'data:text/javascript;base64,' + decoderBytes.toString('base64')
         )
         try {
-            compare(c, all[i], decoder, executable, report, spec.requiredFields ?? [], external[i])
+            compare(
+                c,
+                all[i],
+                decoder,
+                executable,
+                report,
+                spec.requiredFields ?? [],
+                external[i],
+                spec.reconcileFees ?? false
+            )
         } catch (e) {
             properties(e instanceof ToolError ? e.code : 'comparison interrupted')
             throw e
