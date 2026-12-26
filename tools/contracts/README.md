@@ -486,6 +486,37 @@ The cross-target test deploys the same bytes on both local hosts. AVM rejects th
 
 Use separate Linux x86_64 SDK directories for [0.7.4](https://github.com/gosh-sh/avm-sdk/releases/tag/avm-dev-3875e2abc74a-sdk-54ec233286ad) and [0.7.5](https://github.com/gosh-sh/avm-sdk/releases/tag/avm-dev-7df503c0d9af-sdk-9e56dad96f38). The profile test checks the same contract source with fresh builds, state and replay journals. Both SDKs must refuse the other journal on inspect and replay without changing it
 
+### Check storage rent
+
+In this example a frozen receiver owes 87,430 SHELL. Sending 87,429 with a reserve of 8 leaves it frozen. Sending 87,430 lets it run. On local success it receives the full reserve
+
+```sh
+rattle-contract audit resources --evidence tests/fixtures/avm/frozen-rent.json
+```
+
+In this [saved case](tests/fixtures/avm/frozen-rent.json) the rejection fee takes all 3 SHELL. No callback was requested, so `callbackStatus` stays null. `expectedStatus` is the [stand rule](https://github.com/gosh-sh/avm-sdk/blob/da280e8cb8c6ddebbba7b74f8bd3910403a9a6fc/docs/runtime-limits.md#storage-rent)
+
+Send 3 SHELL with a reserve of 8 and no handler. The receiver starts with zero. Neither call reaches Wasm
+
+| Receiver | Delivery receipt | Rent paid | Rejection fee | Reserve burned | Returned |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Third unpaid call | 3 | 3 | 0 | 8 | 0 |
+| Already frozen | 8 | 0 | 3 | 5 | 3 |
+
+The sender prepaid the reserve. Adding both receipts would count it twice on the second row. The stand exposes no block economics record for either call
+
+Run the [rent contract](adapters/acki/rent/src/lib.rs) with SDK 0.7.7 and the built driver. Use a fresh output directory. The last command [checks the saved calls](acceptance/rent.py) offline
+
+```sh
+export WC_DRIVER="$PWD/target/debug/rattle-contract"
+acceptance/avm-routing.sh rent-evidence --rent
+python3 -B acceptance/rent.py rent-evidence
+```
+
+The 288 calls vary the unpaid count, transfer, reserve and handler. Each `rent.json` records one isolated same-DApp delivery from a sender with no prior debt. The audit checks both balances, the sender’s receipt and the receiver’s debt. Network settlement remains unknown
+
+Set `guest` to `null` if the receiver never started. For `guest.status`, use `vm_status` when nonzero. When it is zero, read the contract status from bytes 4–7 of `ACMO` as a little-endian `u32`. A trap or contract failure after rent payment exits 5 before the audit compares balances
+
 ## Review a saved run
 
 Keep the index digest outside the archive. Replay verifies the recorded inputs against the project lock and checks the installed driver, oracle and proof graph before prediction. Use the original tool version for an older run

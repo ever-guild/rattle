@@ -1,6 +1,7 @@
 //! Arithmetic audit of supplied AVM fee observations; does not execute AVM.
 use crate::{Problem, Result};
 use serde_json::{Value, json};
+mod rent;
 fn bad(m: &str) -> Problem {
     Problem(4, "RESOURCE_CONTRADICTION", m.into())
 }
@@ -129,8 +130,11 @@ fn ceil(a: u128, b: u128) -> Option<u128> {
     }
     Some(a / b + u128::from(!a.is_multiple_of(b)))
 }
-/// Verify one paid/local-free execution settlement record.
+/// Check the arithmetic of one delivery or one local stand rent record.
 pub fn audit(input: &Value) -> Result<Value> {
+    if input["schema"] == "wc/stand-rent/1" {
+        return rent::audit(input);
+    }
     let versioned = input.get("schema").is_some();
     if versioned && input["schema"] != "wc/ordinary-fee/1" {
         return Err(need("schema"));

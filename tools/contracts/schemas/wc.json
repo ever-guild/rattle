@@ -6,6 +6,7 @@
     {"$ref": "#/$defs/lock"},
     {"$ref": "#/$defs/interface"},
     {"$ref": "#/$defs/ordinaryFee"},
+    {"$ref": "#/$defs/standRent"},
     {"$ref": "#/$defs/request"},
     {"$ref": "#/$defs/reply"},
     {"$ref": "#/$defs/observations"},
@@ -71,6 +72,67 @@
         "receiver": {"$ref": "#/$defs/credits"}, "via_callback": {"$ref": "#/$defs/credits"},
         "burned": {"$ref": "#/$defs/credits"}
       }
+    },
+    "standAccount": {
+      "type": "object", "additionalProperties": false,
+      "required": ["address", "before", "after", "charged"],
+      "properties": {
+        "address": {"type": "string", "pattern": "^[0-9a-f]{128}$"},
+        "before": {"$ref": "#/$defs/credits"}, "after": {"$ref": "#/$defs/credits"},
+        "charged": {"$ref": "#/$defs/credits"}
+      }
+    },
+    "standRent": {
+      "description": "One isolated local same-DApp delivery on SDK 0.7.7. The sender has no prior debt and transfers only SHELL",
+      "type": "object", "additionalProperties": false,
+      "required": ["schema", "profile", "sender", "senderFees", "receiver", "storage", "value", "prepaid",
+                   "callbackRequested", "guest", "callback"],
+      "properties": {
+        "schema": {"const": "wc/stand-rent/1"}, "profile": {"const": "avm-local-stand-0.7.7"},
+        "sender": {"$ref": "#/$defs/standAccount"}, "receiver": {"$ref": "#/$defs/standAccount"},
+        "senderFees": {
+          "type": "object", "additionalProperties": false,
+          "required": ["external", "billableBytes", "elapsedSeconds"],
+          "properties": {
+            "external": {"$ref": "#/$defs/credits"},
+            "billableBytes": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
+            "elapsedSeconds": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,9})$"}
+          }
+        },
+        "value": {"$ref": "#/$defs/credits"}, "prepaid": {"$ref": "#/$defs/credits"},
+        "callbackRequested": {"type": "boolean"},
+        "storage": {
+          "type": "object", "additionalProperties": false,
+          "required": ["debtBefore", "debtAfter", "unpaidBefore", "unpaidAfter", "billableBytes", "elapsedSeconds"],
+          "properties": {
+            "debtBefore": {"$ref": "#/$defs/credits"}, "debtAfter": {"$ref": "#/$defs/credits"},
+            "unpaidBefore": {"enum": [0, 1, 2, 3]}, "unpaidAfter": {"enum": [0, 1, 2, 3]},
+            "billableBytes": {"type": "string", "pattern": "^[1-9][0-9]{0,19}$"},
+            "elapsedSeconds": {"type": "string", "pattern": "^(0|[1-9][0-9]{0,9})$"}
+          }
+        },
+        "guest": {
+          "description": "Null when the receiver never started. The audit supports only successful execution after rent payment",
+          "type": ["object", "null"], "additionalProperties": false, "required": ["fuel", "status"],
+          "properties": {
+            "fuel": {"type": "string", "pattern": "^[1-9][0-9]{0,9}$"},
+            "status": {
+              "description": "Use vm_status if nonzero. Otherwise read the contract status from ACMO bytes 4–7 as a little-endian u32. A nonzero result exits 5",
+              "const": 0
+            }
+          }
+        },
+        "callback": {
+          "type": ["object", "null"], "additionalProperties": false, "required": ["status", "shells"],
+          "properties": {
+            "status": {"enum": [0, 12, 56]},
+            "shells": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/credits"}]}
+          }
+        }
+      },
+      "if": {"properties": {"callbackRequested": {"const": true}}},
+      "then": {"properties": {"callback": {"type": "object"}}},
+      "else": {"properties": {"callback": {"type": "null"}}}
     },
     "actor": {
       "type": "object",

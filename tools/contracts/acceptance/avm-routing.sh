@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # A06. Exercise the sender, remote receiver and callback as distinct executions.
 # shellcheck source-path=SCRIPTDIR
+if [[ $# != 1 && ( $# != 2 || $2 != --rent ) ]]; then
+  echo 'Usage: avm-routing.sh OUT [--rent]' >&2
+  exit 2
+fi
 funding=2000000
+example=routing
+if [[ ${2:-} == --rent ]]; then example=rent; fi
 # shellcheck source=avm-start.bash
-source "$(dirname "$0")/avm-start.bash" "$1" routing
+source "$(dirname "$0")/avm-start.bash" "$1" "$example"
 stand fund-user --address "$addr" --shells 1000 --extra-currencies '7:200' > funds.json
 stand inspect > registry.json
 package=$(jq -er '.registry_entries[]|select(.key[:2]=="01")|.key[2:]' registry.json)
@@ -47,6 +53,11 @@ inspect(){
   stand inspect > "journal-$1.json"
 }
 inspect 0
+if [[ ${2:-} == --rent ]]; then
+  cp journal-0.json sender-0.json local-0.json "$art"/contract.* "$art"/../avm-build-provenance.txt "$out/"
+  python3 -B "$here/rent.py" "$out" --collect "$sdk/bin/avm-local-stand" "$profile"
+  exit
+fi
 for i in {1..9}; do
   dest=$remote
   t=1800000000
