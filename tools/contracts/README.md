@@ -356,6 +356,24 @@ Repeat `--base` for each participant. The SDK rebuilds the active account from i
 
 Read `previousBalances` and `nextBalances` per update. Each base stays latest-only. Matching bytes cannot establish a shared snapshot, settlement or finality
 
+### Check SHELL transfers
+
+With 10,000 SHELL credited, 79,536 debited and 32 [transferred as value](https://github.com/gosh-sh/avm-sdk/blob/da280e8cb8c6ddebbba7b74f8bd3910403a9a6fc/docs/fuel-and-fees.md#message-fields), the receiver’s balance falls by 69,504 SHELL
+
+```text
+after − before = credit − debit + incoming − outgoing
+```
+
+[The ledger](src/avm_history/ledger.rs) counts a produced message at the sender, a consumed message at the receiver and a same-block message at both ends
+
+In `findings.ledger.balances[]`, `transfers.incomingQueue` and `transfers.outgoingQueue` index the block’s `queueInternal` array, including calls to other peers and explicit zeros for currency 2
+
+For reason 2 the ledger checks only records with zero credit and a positive debit equal to the burn, counting that debit once
+
+Check `netChecked` before using a balance change, as missing images, unsupported charges and unresolved returns leave gaps
+
+Use `--require-shell-transfer MESSAGE_ID` in [the offline checks](acceptance/avm_history.py) to require a nonzero same-block transfer with both account totals checked
+
 ## Read one imported receiver
 
 `fork` imports a complete protocol 86 receiver into a new isolated NEAR sandbox. It checks every key, balance and code byte before calling one view. It resolves a global reference at the source block and installs those bytes locally. The sandbox has a fresh block context and no imported keys or dependencies

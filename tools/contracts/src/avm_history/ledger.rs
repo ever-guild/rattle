@@ -12,13 +12,34 @@ fn add(total: &mut u128, n: u128) -> Result<()> {
     Ok(())
 }
 
-fn shells(coins: &[Value]) -> Result<u128> {
+fn shells(coins: &[Value]) -> Result<Option<u128>> {
     for coin in coins {
         if currency(coin)? == SHELL {
-            return amount(coin, "amount");
+            return amount(coin, "amount").map(Some);
         }
     }
-    Ok(0)
+    Ok(None)
+}
+
+// Each field fits u128. A side of the balance equation can need 130 bits.
+fn sum(a: u128, b: u128, c: u128) -> (u8, u128) {
+    let (ab, first) = a.overflowing_add(b);
+    let (low, second) = ab.overflowing_add(c);
+    (u8::from(first) + u8::from(second), low)
+}
+
+#[derive(Default)]
+struct Flow {
+    shells: u128,
+    queue: Vec<usize>,
+}
+
+impl Flow {
+    fn include(&mut self, index: usize, value: u128) -> Result<()> {
+        add(&mut self.shells, value)?;
+        self.queue.push(index);
+        Ok(())
+    }
 }
 
 #[derive(Default)]
@@ -27,11 +48,14 @@ struct Account<'a> {
     records: Vec<&'a Value>,
     other_inputs: usize,
     deliveries: Vec<&'a Value>,
+    incoming: Flow,
+    outgoing: Flow,
+    unresolved_value: bool,
 }
 impl Account<'_> {
     fn balance(&self, which: &str) -> Result<Option<u128>> {
         match self.body.and_then(|body| body[which].as_array()) {
-            Some(coins) => Ok(Some(shells(coins)?)),
+            Some(coins) => Ok(Some(shells(coins)?.unwrap_or(0))),
             None => Ok(None),
         }
     }
@@ -42,26 +66,30 @@ impl Account<'_> {
         let (mut debits, mut credits, mut burns) = (0, 0, 0);
         let mut supported = true;
         for r in &self.records {
-            add(&mut debits, amount(r, "debitAmount")?)?;
-            add(&mut credits, amount(r, "creditAmount")?)?;
-            add(&mut burns, amount(r, "burnAmount")?)?;
-            supported &= matches!(r["reason"].as_u64(), Some(1 | 4));
+            let debit = amount(r, "debitAmount")?;
+            let credit = amount(r, "creditAmount")?;
+            let burn = amount(r, "burnAmount")?;
+            add(&mut debits, debit)?;
+            add(&mut credits, credit)?;
+            add(&mut burns, burn)?;
+            supported &= matches!(r["reason"].as_u64(), Some(1 | 4))
+                || (r["reason"] == 2 && credit == 0 && debit > 0 && debit == burn);
         }
-        // Compare deltas without adding a debit to a possibly maximal balance.
-        // Burn is an independent counter and may already be included in debits.
+        // Burn is a separate counter. A debit can already include the burned amount.
+        let received = self.incoming.shells;
+        let sent = self.outgoing.shells;
         let gap = match (before, after) {
             (None, _) | (_, None) => Some("ACCOUNT_IMAGE_UNAVAILABLE"),
             _ if self.records.is_empty() => Some("SHELL_RECORDS_UNAVAILABLE"),
             _ if !supported => Some("OTHER_ECONOMICS_REASONS"),
+            _ if self.unresolved_value => Some("UNRESOLVED_SHELL_TRANSFER"),
             (Some(old), Some(new)) => {
-                if new.cmp(&old) != credits.cmp(&debits)
-                    || new.abs_diff(old) != credits.abs_diff(debits)
-                {
+                if sum(old, credits, received) != sum(new, debits, sent) {
                     return Err(Problem(
                         4,
                         "OBSERVATION_CONTRADICTION",
                         format!(
-                            "Block {block} account {who} changed from {old} to {new} SHELL with {credits} credited and {debits} debited"
+                            "Block {block} account {who} changed from {old} to {new} SHELL with {credits} credited, {debits} debited, {received} incoming and {sent} outgoing"
                         ),
                     ));
                 }
@@ -71,19 +99,27 @@ impl Account<'_> {
         if let Some(code) = gap {
             gaps.push(json!({"code":code,"block":block,"account":who}));
         }
-        Ok(
-            json!({"account":who,"block":block,"before":before.map(|n|n.to_string()),
+        let mut row = json!({"account":who,"block":block,"before":before.map(|n|n.to_string()),
             "after":after.map(|n|n.to_string()),"debit":debits.to_string(),"credit":credits.to_string(),
             "burn":burns.to_string(),"netChecked":gap.is_none(),
-            "records":self.records.iter().map(|r|&r["ordinal"]).collect::<Vec<_>>()}),
-        )
+            "records":self.records.iter().map(|r|&r["ordinal"]).collect::<Vec<_>>()});
+        // Show the terms alongside the two images. Without a balance delta
+        // the queue still records the value, including any explicit zero.
+        if before.is_some()
+            && after.is_some()
+            && (!self.incoming.queue.is_empty() || !self.outgoing.queue.is_empty())
+        {
+            row["transfers"] = json!({"incoming":received.to_string(),"outgoing":sent.to_string(),
+                "incomingQueue":self.incoming.queue,"outgoingQueue":self.outgoing.queue});
+        }
+        Ok(row)
     }
 
     fn credits(&self, block: &str, receiver: &str, gaps: &mut Vec<Value>) -> Result<Value> {
         let (mut reserve, mut attached) = (0, 0);
         for m in &self.deliveries {
             add(&mut reserve, amount(m, "reserveShells")?)?;
-            add(&mut attached, shells(array(m, "value")?)?)?;
+            add(&mut attached, shells(array(m, "value")?)?.unwrap_or(0))?;
         }
         let row = self.records.iter().find(|r| r["reason"] == 1);
         let credit = row.map(|r| amount(r, "creditAmount")).transpose()?;
@@ -107,6 +143,52 @@ impl Account<'_> {
             "comparison":comparison}),
         )
     }
+}
+
+// Each image covers a whole block, including calls to peers outside the selection.
+// A produced message changes the sender here. A consumed one arrived from elsewhere.
+fn transfers(
+    queue: &[Value],
+    actors: &BTreeSet<&str>,
+    accounts: &mut BTreeMap<String, Account<'_>>,
+) -> Result<()> {
+    if actors.is_empty() {
+        return Ok(());
+    }
+    let mut refused = BTreeSet::new();
+    for m in queue {
+        if m["location"] != "consumed" && !m["callback"].is_null() && m["callback"]["status"] != 0 {
+            refused.insert((
+                text(&m["callback"], "cause")?,
+                text(m, "destination")?,
+                text(m, "source")?,
+                text(m, "method")?,
+            ));
+        }
+    }
+    for (index, m) in queue.iter().enumerate() {
+        let Some(value) = shells(array(m, "value")?)? else {
+            continue;
+        };
+        let src = text(m, "source")?;
+        let dst = text(m, "destination")?;
+        if m["location"] != "consumed" && actors.contains(src) {
+            let a = accounts.entry(src.to_owned()).or_default();
+            a.outgoing.include(index, value)?;
+            a.unresolved_value |= value != 0 && !ordinary(m);
+        }
+        if m["location"] != "produced" && actors.contains(dst) {
+            let a = accounts.entry(dst.to_owned()).or_default();
+            a.incoming.include(index, value)?;
+            // A failed call can return value without crediting its receiver.
+            let id = text(m, "messageId")?;
+            let failed = m["handler"]
+                .as_str()
+                .is_some_and(|handler| refused.contains(&(id, src, dst, handler)));
+            a.unresolved_value |= value != 0 && (!ordinary(m) || failed);
+        }
+    }
+    Ok(())
 }
 
 pub(super) fn analyze(history: &Value) -> Result<Value> {
@@ -135,7 +217,8 @@ pub(super) fn analyze(history: &Value) -> Result<Value> {
                 .or_default()
                 .other_inputs += 1;
         }
-        for m in array(block, "queueInternal")? {
+        let queue = array(block, "queueInternal")?;
+        for m in queue {
             if m["location"] == "produced" {
                 continue;
             }
@@ -158,6 +241,7 @@ pub(super) fn analyze(history: &Value) -> Result<Value> {
                 account.other_inputs += 1;
             }
         }
+        transfers(queue, &actors, &mut accounts)?;
         let mut checked = BTreeSet::new();
         for who in actors {
             let a = accounts.entry(who.to_owned()).or_default();
