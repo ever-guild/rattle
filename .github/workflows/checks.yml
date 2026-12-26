@@ -655,6 +655,8 @@ jobs:
           done
           if (( ${#bun_tests[@]} )); then bun test "${bun_tests[@]}"; fi
           if (( ${#node_tests[@]} )); then node --test "${node_tests[@]}"; fi
+      - name: Check the release proof reader and the list of required statements
+        run: node --test tools/recheck/*.test.mjs
       - name: Check TVM inventory
         if: needs.changes.outputs.warm_only != 'true'
         run: node tools/tvm/cli.ts inventory --check --json
