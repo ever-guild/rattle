@@ -399,6 +399,8 @@ If the data section exceeds 4 KiB, [split the comparison](../tools/wasm/proofs/o
 
 [Registering `write` and `report`](../tools/wasm/proofs/output/src/MirSystem.antt) preserves both passes over the statics. Check those passes once. Start every [MIR replay](../tools/wasm/proofs/output/src/CounterSource.antt) from the exact blocks that the loader produced. A request followed by a reply does not count as a failed mapping. Share an execution only when the trace and outcome agree. Check all 77 paths with 69 linked MIR executions
 
+The [grocery receipt](../rattle/tests/first_programs/grocery_receipt/src/main.rt) needs memory before it can print the store name. [Refuse all four requests](../tools/wasm/tests/finite-proof.test.mjs#L851) for 2,104 bytes. The linked MIR must stop with `heap_overflow` after four `map_refused 2104` events and no stdout. Change one request to 2,105 bytes and the proof must fail
+
 The [verifier](../tools/wasm/proofs/finite.mjs) checks the original and rebuilt bytes, ordered commands, inputs, host contract, module hashes and the worker’s observation. [Reject](../tools/wasm/tests/finite-proof.test.mjs) a changed price, result, write order, import, table slot or proof module. Check the exported project without a cache. Keep the general translation theorem and release check open
 
 ## Two u32 arguments

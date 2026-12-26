@@ -14,11 +14,11 @@ const { root, verifyTerm } = await load('proofs/project.mjs')
 const { targetTerm } = await load('proofs/finite.mjs')
 const { split } = await load('proofs/image.mjs')
 const { heapAssembly, heapTarget, proposal } = await load('proofs/heap.mjs')
-const { routes, schedules } = await load('proofs/routes.mjs')
+const { routes, schedules, scenario } = await load('proofs/routes.mjs')
 const { execute } = await load('host.mjs')
 const { sha } = await load('driver.mjs')
 const { list } = await load('proofs/deposit.mjs')
-const { libraries } = await load('proofs/libraries.mjs')
+const { libraries, installedLibraries } = await load('proofs/libraries.mjs')
 const fare = read(join(home, 'examples/tickets/main.rt'), 'utf8')
 const quiet = fare.replace('fn main() {', 'fn main() -> u8 {')
     .replace('println!("Fare {}", amount);\n            break;', 'return amount;')
@@ -846,4 +846,39 @@ test('Check signed loads, shifts, division and float bits in the engine and AnTT
         assert.throws(() => start(bad), WebAssembly.RuntimeError)
         assert.throws(() => verifyTerm(targetTerm(bad, 42)), /TypeMismatch.*returns/)
     }
+})
+
+test('Stop before printing the grocery receipt when the first four allocations fail', (t) => {
+    const source = read(new URL('../../../rattle/tests/first_programs/grocery_receipt/src/main.rt', import.meta.url))
+    const { bundle } = project(t, source)
+    const mir = read(join(bundle, 'program.rtm'))
+    const kit = installedLibraries(mir, 'finite-mir').proof + `
+abbrev pub mir : Bytes
+mir = application
+
+abbrev pub files : List Library
+files = inputs
+`
+    const refused = schedules().find(({ mappings }) => mappings.every((grant) => !grant))
+    assert.deepEqual(refused.refusals, [2104, 2104, 2104, 2104])
+    const check = `pub mod Kit
+from RattleWasmOutput.CounterSource use Execution, policy
+from RattleWasmOutput.CounterLinks use Library
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.MirPackage use Link
+from std.Option use none-ne-some
+${scenario([], refused, 0)}
+pub too-early : {app : Bytes} {xs : List Library} → Link app xs →
+    Execution app xs (policy []) 0 (aborted heap_overflow) trace0 → ⊥
+too-early link claim = none-ne-some (aborted heap_overflow, trace0) (rw link.source at claim.1)
+`
+    const options = { kit, stepLimit: 1_200_000_000 }
+    verifyTerm(check, undefined, options)
+    const wrong = check.replace('map_refused 2104', 'map_refused 2105')
+    assert.notEqual(wrong, check)
+    assert.throws(() => verifyTerm(wrong, undefined, options), (error) => {
+        assert.match(error.message, /TypeMismatch.*run0/)
+        assert.doesNotMatch(error.message, /ResourceLimit/)
+        return true
+    })
 })
