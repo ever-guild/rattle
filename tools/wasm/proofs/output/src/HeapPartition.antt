@@ -3,15 +3,13 @@
 -- from both answers. Each side keeps every write before the request
 from Prim.Native.Nat use ℕ, zero, suc
 from RattleWasmOutput.CounterImage use Image
-from RattleWasmOutput.CounterMachine use start
-from RattleWasmOutput.CounterTrace use Dialogue, allocate, send, run, unknown, schedule-from
-from RattleWasmOutput.HeapOutput use locate, terminal
-from RattleWasmOutput.HeapReport use budget
-from RattleWasmOutput.HostImage use decode
-from RattleWasmOutput.PrintedEntry use Ending
+from RattleWasmOutput.CounterTrace use Dialogue, allocate, send, unknown, schedule-from
+from RattleWasmOutput.FiniteImage use actual as observation, Checks, confirm
+from RattleWasmOutput.HeapOutput use locate, terminal, ChecksTree
+from RattleWasmOutput.HeapReport use budget, Target
+from RattleWasmOutput.PrintedEntry use Ending, status
 from RattleWasmOutput.WorkerWrites use Writes, emit
 from std.Bool use Bool, true, false
-from std.Option use some, none
 from std.Path use refl, ◌≡◌, sym, ◌∙◌
 
 abbrev pub side : ℕ → Bool → Dialogue → Dialogue
@@ -43,17 +41,16 @@ pub both : (depth : ℕ) (actual claim : Dialogue) →
 both depth actual claim granted refused =
     sym (restore depth actual) ∙ (λ i. join depth (granted i) (refused i)) ∙ restore depth claim
 
--- The final Target also checks the header, entry and initial state.
--- Its premises exclude the two fallbacks
 abbrev pub actual : Image → Dialogue
-actual file = elim (decode file) [
-  | none ↦ unknown
-  | some g ↦ elim (start g.program) [
-      | none ↦ unknown
-      | some state ↦ run g.program budget state
-    ]
-]
+actual = observation budget
 
 abbrev pub expected : Ending → ℕ → Writes → Writes → Dialogue → Dialogue
 expected end pages pre post tree =
     locate true tree (emit pre (schedule-from pages (emit post (terminal end))))
+
+pub checked : (end : Ending) (code pages : ℕ) (pre post : Writes) (file : Image) →
+    status end ≡ code → Checks budget (λ _. Unit {0}) file →
+    actual file ≡ expected end pages pre post (actual file) → Target end code pages pre post file
+checked end code pages pre post file ok ready proof =
+    let claim = emit pre (schedule-from pages (emit post (terminal end))) in
+    (ok, confirm budget (ChecksTree claim) file ready proof)

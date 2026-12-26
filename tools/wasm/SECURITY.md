@@ -77,7 +77,7 @@ Both passes of the [MIR loader](proofs/output/src/MirBoot.antt) must succeed on 
 
 The [memory proof](proofs/output/src/InstalledMemory.antt) keeps all library blocks in the MIR world and checks that none have exposed addresses. The application gets the same blocks as in the separate start with the allocator declaration. These calls pass only scalars and leave the library blocks unchanged
 
-For `finite-mir`, a [table of string references](tests/finite-proof.test.mjs#L534) needs types from `core`. The [separate load](proofs/output/src/MirApplication.antt) can use the installed types only after checking that the allocator alone lacks a layout. It starts with empty memory and keeps the original indices for pointers. Both passes must succeed. The blocks must match the application part of the full load
+For `finite-mir`, a [table of string references](tests/finite-proof.test.mjs#L539) needs types from `core`. The [separate load](proofs/output/src/MirApplication.antt) can use the installed types only after checking that the allocator alone lacks a layout. It starts with empty memory and keeps the original indices for pointers. Both passes must succeed. The blocks must match the application part of the full load
 
 The [guest loader](proofs/output/src/GuestStartup.antt) checks both memory limits, both globals and the absence of data segments. The sparse store and the Core store agree on every initial byte. [Entry](proofs/output/src/EntryLaunch.antt) runs on the decoded Core module. [Pure calls](proofs/output/src/PureLaunch.antt) and [credit](proofs/output/src/CreditLaunch.antt) use their own instruction models with frames from that module
 

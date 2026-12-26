@@ -46,9 +46,9 @@ export function proposal(stdout, { initial, final, writes: chunks, overflow }) {
 
 // Ask the kernel to compare small parts of the allocation tree.
 // The two projections must prove the original equality together.
-function compareAllocations(end, pages) {
+function compareAllocations(end, code, pages) {
     const imports = `from RattleWasmOutput.CounterTrace use Dialogue
-from RattleWasmOutput.HeapPartition use actual, expected, side, both
+from RattleWasmOutput.HeapPartition use actual, expected, side, both, checked
 from std.Bool use true, false
 from std.Path use ◌≡◌
 `
@@ -74,7 +74,8 @@ claimed = expected ${end.term} ${pages} pre post observed`]
         declarations.push(`${name} : ${real} ≡ ${proposed}\n${name} = ${term}`)
         return name
     }
-    const proof = visit(schedules(), 0, 'observed', 'claimed')
+    const tree = visit(schedules(), 0, 'observed', 'claimed')
+    const proof = `checked ${end.term} ${code} ${pages} pre post image refl (refl, refl, tt) ${tree}`
     return { imports, terms: declarations.join('\n\n') + '\n\n', proof }
 }
 
@@ -84,8 +85,8 @@ export function heapTarget(bytes, code, { pages, pre, post }, reason = 'return')
     // Keep the single comparison when the data section fits in one
     // block. Both proofs must establish the same Target for this image
     const { imports, terms, proof } = parts.segments.length > 4096
-        ? compareAllocations(end, pages)
-        : { imports: '', terms: '', proof: 'refl' }
+        ? compareAllocations(end, code, pages)
+        : { imports: '', terms: '', proof: '(refl, (refl, refl, refl))' }
     return `from RattleWasmOutput.CounterImage use Image
 ${imports}from RattleWasmOutput.WorkerWrites use Writes
 from RattleWasmOutput.OutputCall use by-fd, diagnostic
@@ -104,7 +105,7 @@ abbrev pub post : Writes
 post = ${post}
 
 ${terms}pub returns : Target ${end.term} ${code} ${pages} pre post image
-returns = (refl, (refl, refl, ${proof}))
+returns = ${proof}
 `
 }
 

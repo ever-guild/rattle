@@ -346,7 +346,7 @@ test('Reject a missing write before an allocation refusal in the MIR trace', () 
 
 // Four initial refusals stop before the report. Change that one exit
 // without changing the trace observed by a worker that obtains memory
-function allocationModule(overflow) {
+function allocationModule(overflow, system = 'sys') {
     const stop = (code) => 'i32.const ' + code + ' call $abort unreachable'
     const done = 'i64.const 4096 i64.const 1 call $report drop i32.const 0 return'
     const ask = (pages, size, grant, refuse) => `block
@@ -365,7 +365,7 @@ function allocationModule(overflow) {
         (import "rattle" "abort" (func $abort (param i32)))
         (import "rattle" "trap" (func (param i32 i32)))
         (import "rattle" "remainder" (func (param f64 f64) (result f64)))
-        (import "sys" "report" (func $report (param i64 i64) (result i64)))
+        (import "${system}" "report" (func $report (param i64 i64) (result i64)))
         (memory (export "memory") 131 4096)
         (data (i32.const 0) "${'x'.repeat(4096)}!")
         (func (export "_start") (result i32) (local i64) ${run}))`
@@ -384,6 +384,11 @@ test('Check the last refusal even when the worker obtains memory', async () => {
     assert.match(term, /both 0 observed claimed/)
     verifyTerm(term)
     assert.throws(() => verifyTerm(heapTarget(changed, run.code, writes)), /TypeMismatch.*returns\d+/)
+
+    // The guest follows the same paths. Only the import module has changed
+    const renamed = allocationModule(2, 'log')
+    assert.ok(WebAssembly.validate(renamed))
+    assert.throws(() => verifyTerm(heapTarget(renamed, run.code, writes)), /TypeMismatch.*`returns`/)
 })
 
 test('Require the actual growth requests even if the final memory size matches', async () => {
