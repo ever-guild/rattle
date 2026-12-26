@@ -148,6 +148,11 @@ mod _ where
     )
 }
 
+export function defaultFragmentEvidence() {
+    requireEvidence(locate(codeBocHex).stop === null, 'The release fixture must reach both branch targets')
+    return bind(codeBocHex, null)
+}
+
 export function controls(checker: string) {
     const rejected: string[] = []
     project(checker, (dir, check) => {
