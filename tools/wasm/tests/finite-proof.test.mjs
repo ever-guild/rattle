@@ -304,16 +304,23 @@ test('Keep the diagnostic separate from stdout when an order is declined', async
     const diagnostic = Buffer.from(growth.writes[2].bytes)
     assert.match(diagnostic.toString(), /^panicked at main\.rt:\d+:\d+:\ninsufficient funds\n$/)
     const diagnosticPointers = new Set()
+    const records = []
     assert.deepEqual(growthPaths(dir, wasm, printed, {
         pointer: null,
         lengths: [9, 8],
         before: [Buffer.from('Order 17\n')],
         diagnostic,
-        diagnosticPointers
+        diagnosticPointers,
+        records
     }), schedules())
     assert.ok(diagnosticPointers.has(BigInt(growth.writes[2].ptr)))
     assert.ok(diagnosticPointers.size > 1)
     const need = printed.length + diagnostic.length
+    const calls = declinedCalls(proposal(printed, growth), need, records)
+    verifyTerm(calls)
+    const fewer = calls.replace('growth 32 4194288 true', 'growth 31 4194288 true')
+    assert.notEqual(fewer, calls)
+    assert.throws(() => verifyTerm(fewer), /TypeMismatch.*path/)
     for (const [outputBytes, reason] of [[printed.length, 'output-limit'], [need - 1, 'output-limit'], [need, 'user-abort']])
         assert.deepEqual(await execute(wasm, { ...report.limits, outputBytes }), { code: 1, reason, stdout: printed })
     const changed = structuredClone(growth)
@@ -908,3 +915,34 @@ test('Keep the lines printed before the heap runs out in six programs', (t) => {
         assert.deepEqual(paths, schedules(), name)
     }
 })
+
+// The same two MIR refusals can come from different growth requests
+// Compare each engine run with the calls predicted from one worker run
+function declinedCalls({ pages, pre, post }, cap, paths) {
+    assert.equal(paths.length, 77)
+    const proofs = paths.map(({ answers, calls, allocated }, i) => {
+        const picked = calls.map((item) => {
+            if ('pages' in item) return `growth ${item.pages} ${item.size} ${item.granted}`
+            const via = item.call === 'report' ? 'diagnostic' : `(by-fd ${item.fd})`
+            return `sent ${via} ${item.bytes.length} ${list(item.bytes)}`
+        })
+        picked.push(allocated ? 'aborted 0' : 'aborted 2')
+        return `pub path${i} : predict (λ k. get_or [ ${answers.join(', ')} ] k false) 0 ${cap} order ≡
+    [ ${picked.join(', ')} ]
+path${i} = refl
+`
+    })
+    return `from RattleWasmOutput.CounterTrace use Dialogue, schedule-from, abort
+from RattleWasmOutput.HeapCalls use predict, growth, sent, aborted
+from RattleWasmOutput.OutputCall use by-fd, diagnostic
+from RattleWasmOutput.WorkerWrites use emit
+from native.List use get_or
+from std.Bool use true, false
+from std.List use [], ◌∷◌, ◌++◌
+from std.Path use refl, ◌≡◌
+
+abbrev order : Dialogue
+order = emit ${pre} (schedule-from ${pages} (emit ${post} (abort 0)))
+
+${proofs.join('\n')}`
+}

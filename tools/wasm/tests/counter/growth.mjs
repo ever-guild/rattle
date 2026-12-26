@@ -7,7 +7,7 @@ import { join } from 'node:path'
 // the unmodified guest and the linked source for the claimed traces.
 export function growthPaths(dir, bytes, expected, {
     pointer = 8454208n, lengths = [39, 40, 39], before = [],
-    diagnostic, diagnosticPointers, diagnosticCall = 'write'
+    diagnostic, diagnosticPointers, diagnosticCall = 'write', records
 } = {}) {
     // Let the test host refuse an allocation even below the engine limit.
     const text = execFileSync('wasm2wat', ['-'], {
@@ -44,6 +44,7 @@ export function growthPaths(dir, bytes, expected, {
     const cancelled = Symbol('user-abort')
     while (pending.length) {
         const answers = pending.pop()
+        const calls = records && []
         const writes = []
         const refusals = []
         const mappings = []
@@ -54,6 +55,7 @@ export function growthPaths(dir, bytes, expected, {
             assert.equal(diagnostics.length, 0, 'Unexpected output after the diagnostic')
             if (pointer !== null) assert.equal(ptr, pointer)
             const bytes = Buffer.from(new Uint8Array(exports.memory.buffer, Number(ptr), Number(n)))
+            calls?.push({ call, fd, bytes })
             if (fd === 2n) {
                 assert.equal(call, diagnosticCall)
                 diagnostics.push(bytes)
@@ -86,6 +88,7 @@ export function growthPaths(dir, bytes, expected, {
                         pending.push([...answers, false], [...answers, true])
                         throw fork
                     }
+                    calls?.push({ pages, size, granted: answers[i] })
                     if (answers[i++]) return exports.memory.grow(pages)
                     assert.ok(size > 0n && size <= 0xffffffffn)
                     mappings[mappings.length - 1] = false
@@ -119,6 +122,7 @@ export function growthPaths(dir, bytes, expected, {
         }
         assert.equal(i, answers.length)
         paths.push({ answers, mappings, refusals, allocated })
+        records?.push({ answers, calls, allocated })
     }
     assert.deepEqual({ printed, refused }, { printed: 68, refused: 9 })
     return paths

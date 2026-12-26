@@ -14,6 +14,7 @@ from RattleWasmOutput.FiniteTranslation use Checked, refine
 from RattleWasmOutput.FiniteSimulation use Aligned
 from RattleWasmOutput.FiniteReport use complete
 from RattleWasmOutput.GuestPaths use Allowed
+from RattleWasmOutput.HeapCalls use Records, observed, Replays, reproduce
 from RattleWasmOutput.HeapOutput use ChecksTree, located, earlier, completes, terminal
 from RattleWasmOutput.WorkerWrites use Writes, emit, output, events
 from RattleWasmOutput.MirBoot use Ready
@@ -23,7 +24,7 @@ from RattleWasmOutput.MirPackage use Link
 from RattleWasmOutput.PrintedEntry use Ends, Ending, status, outcome
 from RattleWasmOutput.Trace use entry
 from native.Bool use leb
-from std.Bool use true
+from std.Bool use Bool, true
 from std.List use List, [], ◌++◌
 from std.Option use none
 from std.Path use subst, sym, ◌≡◌
@@ -48,6 +49,10 @@ mod _ (end : Ending) (code pages : ℕ) (pre post : Writes) where
       pub published : output pre ++ output post ≡ out
       pub refinement : Checked mir xs file budget
       pub actual : ChecksTree (emit pre branches) (run refinement.boot.guest.program budget refinement.boot.initial)
+      pub calls : (choose : ℕ → Bool) (cap : ℕ) →
+          Records choose refinement.boot.guest.program refinement.boot.initial budget cap
+            (emit pre branches) (refinement.worker choose cap).selected
+      pub replay : Replays refinement.boot.guest.program refinement.boot.initial (emit pre branches)
       pub paths : Source (program xs refinement.joined.application)
       pub target : Ends end refinement.boot.guest.program refinement.boot.initial [] (events (events [] pre) post)
       pub alignment : Aligned (program xs refinement.joined.application) refinement.boot.guest.program
@@ -73,6 +78,9 @@ mod _ (end : Ending) (code pages : ℕ) (pre post : Writes) where
         record {
           reported = reported; byte = fits; published = same; refinement = proof;
           actual = actual; paths = source; target = whole;
+          calls = λ choose cap. observed choose g s budget cap (emit pre branches) actual
+              (proof.worker choose cap).selected;
+          replay = reproduce g s budget (emit pre branches) actual (λ n path. (proof.execution n path).bound);
           alignment = subst (λ tr. Aligned p g (outcome end) tr s budget) trace last.aligned;
           source = subst (MayEnd p entry (outcome end)) trace last.result
         }

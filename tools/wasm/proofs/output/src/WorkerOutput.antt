@@ -264,3 +264,64 @@ mod _ {g : Program} where
             earlier k (packet m) (messages (record-of tail)) ∙
             ap (take (suc k)) (sym (queued m (record-of tail)))
       }
+
+-- Read the replies from a path in the guest. The value after the last
+-- request is irrelevant. No write can consume a growth reply
+abbrev pub answers : List Mark → ℕ → Bool
+answers [] _ = false
+answers (wrote _ _ _ _ ∷ xs) i = answers xs i
+answers (grew _ _ ∷ _) zero = true
+answers (refused _ _ ∷ _) zero = false
+answers (_ ∷ rest) (suc i) = answers rest i
+
+abbrev pub Halt : Step → End → Type 0
+Halt (returned n _) result = exit n ≡ result
+Halt (aborted i) result = failed i ≡ result
+Halt _ _ = ⊥
+
+abbrev Plays : Dialogue → List Mark → End → Type 0
+Plays d xs result =
+    (choose : ℕ → Bool) (i cap : ℕ) → ((k : ℕ) → choose (i + k) ≡ answers xs k) → charged xs ≤ cap →
+    deliver choose i cap d ≡ record { marks = xs; last = result }
+
+shift-replies : (choose : ℕ → Bool) (i : ℕ) (f : ℕ → Bool) →
+    ((k : ℕ) → choose (i + k) ≡ f k) → (k : ℕ) → choose (suc i + k) ≡ f (suc k)
+shift-replies choose i f eq k = ap choose (omega) ∙ eq (suc k)
+
+play : (go : State → Dialogue) {op : Step} {t : State} (m : Move op t) →
+    (xs : List Mark) (result : End) → Plays (go t) xs result → Plays (observe go op) (mark m xs) result
+play _ silent _ _ tail choose i cap ok fits = tail choose i cap ok fits
+play _ (grant {n} {size}) xs result tail choose i cap ok fits =
+    let yes : choose i ≡ true = ap choose (omega) ∙ ok 0 in
+    let eq = tail choose (suc i) cap (shift-replies choose i (answers (grew n size ∷ xs)) ok) fits in
+    rw (yes, eq) refl
+play _ (refuse {n} {size}) xs result tail choose i cap ok fits =
+    let no : choose i ≡ false = ap choose (omega) ∙ ok 0 in
+    let eq = tail choose (suc i) cap (shift-replies choose i (answers (refused n size ∷ xs)) ok) fits in
+    rw (no, eq) refl
+play _ (reply {n = n}) xs result tail choose i cap ok fits =
+    let room = (leb-eq-true_iff n cap).1 (omega) in
+    rw (room, tail choose i (cap - n) ok (omega)) refl
+
+terminal : (go : State → Dialogue) (op : Step) (result : End) →
+    Halt op result → Plays (observe go op) [] result
+terminal _ (returned _ _) _ eq _ _ _ _ _ = rw eq refl
+terminal _ (aborted _) _ eq _ _ _ _ _ = rw eq refl
+terminal _ _ _ bad _ _ _ _ _ = absurd bad
+
+mod _ (g : Program) where
+  follow : (fuel : ℕ) {s : State} {n : ℕ} (path : Path g s n) (result : End) →
+      n < fuel → Halt (step g (reached path)) result → Plays (run g fuel s) (record-of path) result
+  follow zero _ _ bound _ = absurd (omega)
+  follow (suc k) stop result _ h = terminal (run g k) _ result h
+  follow (suc k) (more m tail) result bound h =
+      play (run g k) m (record-of tail) result (follow k tail result omega h)
+
+  -- With enough room for both streams the worker repeats all the calls,
+  -- including their addresses, in the same order and stops for the same reason
+  pub replay : (fuel cap : ℕ) {s : State} {n : ℕ} (path : Path g s n) (result : End) →
+      n < fuel → charged (record-of path) ≤ cap → Halt (step g (reached path)) result →
+      deliver (answers (record-of path)) 0 cap (run g fuel s) ≡ record { marks = record-of path; last = result }
+  replay fuel cap path result bound fits h =
+      follow fuel path result bound h (answers (record-of path)) 0 cap
+        (λ k. ap (answers (record-of path)) (omega)) fits

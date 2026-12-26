@@ -198,7 +198,7 @@ pub mod FiniteEntry
 pub mod FiniteReport
 
 pub mod HeapOutput
-
+pub mod HeapCalls
 pub mod HeapReport
 pub mod HeapPartition
 

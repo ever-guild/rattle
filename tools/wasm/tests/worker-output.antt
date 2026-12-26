@@ -1,7 +1,8 @@
 -- The first growth fails after AB. A diagnostic costs one byte and
 -- the empty write costs none. Only AB and CD reach the parent
 from Prim.Native.Nat use ℕ, zero, suc
-from RattleWasmOutput.CounterTrace use Dialogue, allocate, send, finish, abort
+from RattleWasmOutput.CounterTrace use Dialogue, allocate, send, finish, abort, schedule-from
+from RattleWasmOutput.HeapCalls use growth, rejected, predict, matched
 from RattleWasmOutput.HeapOutput use ChecksTree
 from RattleWasmOutput.HeapPartition use side, both as combine
 from RattleWasmOutput.MirDecoder use Bytes
@@ -10,9 +11,9 @@ from RattleWasmOutput.Output use
 from RattleWasmOutput.OutputCall use OutputCall, by-fd, diagnostic, output-request
 from RattleWasmOutput.WorkerWrites use stdout
 from RattleWasmOutput.WorkerOutput use
-    Delivery, deliver, wrote, refused, grew, exit, failed, blocked, messages, charged, remaining
+    Delivery, deliver, wrote, refused, grew, exit, failed, blocked, events, messages, charged, remaining, answers
 from RattleWasmOutput.WorkerPublication use Read, shared, received, copy as receive, wait, visible
-from native.List use take
+from native.List use take, get_or
 from std.Bool use Bool, true, false
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
@@ -37,6 +38,9 @@ pub full : run 5 ≡ record {
     last = failed 0
   }
 full = refl
+
+pub play-again : deliver (answers (run 5).marks) 0 5 order ≡ run 5
+play-again = refl
 
 pub fits : (charged (run 5).marks ≡ 5) × (remaining 5 (run 5).marks ≡ 0)
 fits = (refl, refl)
@@ -68,6 +72,36 @@ claim = report 100 100 diagnostic [ 65, 66 ]
 
 pub moved : ChecksTree claim (report 100 200 diagnostic [ 65, 66 ])
 moved = refl
+
+-- On a retry the diagnostic can move. A budget of one byte stops
+-- the two-byte call before it writes either byte
+pub retry-calls : (cap : ℕ) →
+    predict replies 0 cap (report 100 200 diagnostic [ 65, 66 ]) ≡ predict replies 0 cap claim
+retry-calls cap = matched replies cap (report 100 200 diagnostic [ 65, 66 ]) claim moved
+
+pub blocked-report : predict replies 0 1 claim ≡
+    [ growth 2 131072 false, growth 1 65536 true, rejected diagnostic 2 [ 65, 66 ] ]
+blocked-report = refl
+
+-- Both schedules give MIR the same two refusals and return 0
+-- The five requests include a retry for 32 pages
+abbrev five : ℕ → Bool
+five i = get_or [ true, false, true, false, true ] i false
+
+abbrev four : ℕ → Bool
+four i = get_or [ true, false, false, true ] i false
+
+abbrev allocation : Dialogue
+allocation = schedule-from 30 (finish 0)
+
+pub same-trace : events [] (deliver five 0 0 allocation).marks ≡ events [] (deliver four 0 0 allocation).marks
+same-trace = refl
+
+pub same-result : (deliver five 0 0 allocation).last ≡ (deliver four 0 0 allocation).last
+same-result = refl
+
+pub distinct : predict five 0 0 allocation ≡ predict four 0 0 allocation → ⊥
+distinct bad = cc bad
 
 pub wrong-address : ChecksTree claim (report 101 200 diagnostic [ 65, 66 ]) → ⊥
 wrong-address bad = cc bad
