@@ -435,19 +435,21 @@ fn a_produced_callback_cannot_satisfy_a_delivery_requirement() {
     assert_eq!(orphan["gaps"][0]["code"], "CALLBACK_CAUSE_UNOBSERVED");
 }
 
+fn account(n: u8, before: u128, after: u128) -> Value {
+    json!({"dappId":hash(1),"accountId":hash(n),"body":{
+        "previousBalances":[{"currencyId":2,"amount":before.to_string()}],
+        "nextBalances":[{"currencyId":2,"amount":after.to_string()}]}})
+}
+
+fn record(n: u8, ord: u32, reason: u16, debit: u128, credit: u128, burn: u128) -> Value {
+    json!({"dappId":hash(1),"accountId":hash(n),
+        "ordinal":ord,"reason":reason,"currencyId":2,"debitAmount":debit.to_string(),
+        "creditAmount":credit.to_string(),"burnAmount":burn.to_string()})
+}
+
 fn totals() -> Value {
     let mut h = history(vec![call()]);
     let b = &mut h["blockAssertions"][0];
-    let account = |n, before: u128, after: u128| {
-        json!({"dappId":hash(1),"accountId":hash(n),"body":{
-        "previousBalances":[{"currencyId":2,"amount":before.to_string()}],
-        "nextBalances":[{"currencyId":2,"amount":after.to_string()}]}})
-    };
-    let record = |n, ord: i32, reason: i32, debit: u128, credit: u128, burn: u128| {
-        json!({"dappId":hash(1),"accountId":hash(n),
-        "ordinal":ord,"reason":reason,"currencyId":2,"debitAmount":debit.to_string(),
-        "creditAmount":credit.to_string(),"burnAmount":burn.to_string()})
-    };
     b["accountUpdates"] = json!([account(2, 100, 91), account(3, u128::MAX - 5, u128::MAX)]);
     b["economicsRecords"] = json!([
         record(2, 0, 1, 9, 0, 1),
@@ -455,6 +457,167 @@ fn totals() -> Value {
         record(3, 2, 4, 3, 0, 3)
     ]);
     h
+}
+
+#[test]
+fn count_local_and_outbound_value_separately_from_reserves() {
+    // The receiver is the only selected account. Its peer also sent value to another DApp.
+    let mut local = call();
+    local["handler"] = Value::Null;
+    local["reserveShells"] = json!("10000");
+    local["value"] = json!([{"currencyId":2,"amount":"32"}]);
+    let mut sent = local.clone();
+    sent["location"] = json!("produced");
+    sent["messageId"] = json!(hash(7));
+    sent["destination"] = json!(format!("{}:{}", hash(4), hash(4)));
+    sent["sameDapp"] = json!(false);
+    sent["value"] = json!([{"currencyId":2,"amount":"6230"}]);
+    let mut h = history(vec![local, sent]);
+    h["source"]["receivers"] = json!([who(3)]);
+    let b = &mut h["blockAssertions"][0];
+    b["accountUpdates"] = json!([
+        account(2, 2_890_040, 2_847_120),
+        account(3, 50_060_951_683, 50_060_882_179)
+    ]);
+    b["economicsRecords"] = json!([
+        record(2, 0, 1, 20000, 1031, 1),
+        record(2, 1, 2, 1, 0, 1),
+        record(2, 2, 4, 17688, 0, 17688),
+        record(3, 3, 1, 0, 10000, 0),
+        record(3, 4, 4, 79536, 0, 79536)
+    ]);
+    let ledger = ledger::analyze(&h).unwrap();
+    assert_eq!(ledger["counts"]["paired"], 1);
+    assert_eq!(
+        ledger["balances"][0]["transfers"],
+        json!({
+        "incoming":"0","outgoing":"6262","incomingQueue":[],"outgoingQueue":[0,1]})
+    );
+    assert_eq!(
+        ledger["balances"][1]["transfers"],
+        json!({
+        "incoming":"32","outgoing":"0","incomingQueue":[0],"outgoingQueue":[]})
+    );
+    assert_eq!(ledger["groups"][0]["reserveShells"], "10000");
+    assert_eq!(ledger["groups"][0]["attachedShells"], "32");
+    assert_eq!(ledger["groups"][0]["comparison"], "mixed-inputs");
+    assert_eq!(ledger["settlement"], "unknown");
+    let mut missing = h.clone();
+    missing["blockAssertions"][0]["accountUpdates"][0]["body"]["previousBalances"] = Value::Null;
+    let unpaired = ledger::analyze(&missing).unwrap();
+    assert_eq!(unpaired["counts"]["paired"], 0);
+    assert_eq!(unpaired["counts"]["checkedBalances"], 1);
+    assert!(unpaired["balances"][0].get("transfers").is_none());
+    assert_eq!(unpaired["balances"][1]["transfers"]["incoming"], "32");
+    for (i, changed) in [(0, "31"), (1, "6229")] {
+        let mut bad = h.clone();
+        bad["blockAssertions"][0]["queueInternal"][i]["value"][0]["amount"] = json!(changed);
+        assert_eq!(ledger::analyze(&bad).unwrap_err().0, 4);
+    }
+}
+
+#[test]
+fn count_remote_value_only_on_the_observed_side_and_preserve_explicit_zero() {
+    let mut h = totals();
+    let b = &mut h["blockAssertions"][0];
+    let mut incoming = call();
+    incoming["location"] = json!("consumed");
+    incoming["source"] = json!(who(3));
+    incoming["destination"] = json!(who(2));
+    incoming["value"] = json!([{"currencyId":0,"amount":"120"},{"currencyId":2,"amount":"6"}]);
+    let mut outgoing = call();
+    outgoing["location"] = json!("produced");
+    outgoing["value"] = json!([{"currencyId":2,"amount":"7"},{"currencyId":7,"amount":"11"}]);
+    let mut zero = call();
+    zero["value"] = json!([{"currencyId":2,"amount":"0"}]);
+    b["queueInternal"] = json!([call(), incoming, outgoing, zero]);
+    b["accountUpdates"][0] = account(2, 100, 90);
+    let ledger = ledger::analyze(&h).unwrap();
+    assert_eq!(ledger["counts"]["checkedBalances"], 2);
+    assert_eq!(
+        ledger["balances"][0]["transfers"],
+        json!({
+        "incoming":"6","outgoing":"7","incomingQueue":[1],"outgoingQueue":[2,3]})
+    );
+    assert_eq!(
+        ledger["balances"][1]["transfers"],
+        json!({
+        "incoming":"0","outgoing":"0","incomingQueue":[3],"outgoingQueue":[]})
+    );
+    assert!(
+        ledger::analyze(&totals()).unwrap()["balances"][0]
+            .get("transfers")
+            .is_none()
+    );
+}
+
+#[test]
+fn compare_full_width_totals_without_wrapping_or_losing_self_transfers() {
+    let mut h = totals();
+    let b = &mut h["blockAssertions"][0];
+    let mut same = call();
+    same["destination"] = json!(who(2));
+    same["value"] = json!([{"currencyId":2,"amount":u128::MAX.to_string()}]);
+    b["queueInternal"] = json!([call(), same]);
+    b["accountUpdates"][0] = account(2, u128::MAX, u128::MAX);
+    b["economicsRecords"][0] = record(2, 0, 1, u128::MAX, u128::MAX, 0);
+    let ledger = ledger::analyze(&h).unwrap();
+    assert_eq!(ledger["balances"][0]["netChecked"], true);
+    for key in ["incoming", "outgoing"] {
+        assert_eq!(
+            ledger["balances"][0]["transfers"][key],
+            u128::MAX.to_string()
+        );
+    }
+    // Both sides have identical low 128 bits but a different carry.
+    h["blockAssertions"][0]["accountUpdates"][0] = account(2, u128::MAX, 0);
+    h["blockAssertions"][0]["economicsRecords"][0] = record(2, 0, 1, 0, 1, 0);
+    assert_eq!(ledger::analyze(&h).unwrap_err().0, 4);
+    h["blockAssertions"][0]["queueInternal"][0]["value"] = json!([{"currencyId":2,"amount":"1"}]);
+    assert_eq!(ledger::analyze(&h).unwrap_err().0, 5);
+}
+
+#[test]
+fn leave_failed_or_special_transfers_unresolved() {
+    let mut h = totals();
+    let mut extra = call();
+    extra["value"] = json!([{"currencyId":2,"amount":"5"}]);
+    let mut deploy = extra.clone();
+    deploy["deploy"] = json!(true);
+    let mut credit = extra.clone();
+    credit["vmCredit"] = json!(true);
+    for row in [callback(), deploy, credit] {
+        h["blockAssertions"][0]["queueInternal"] = json!([call(), row]);
+        let ledger = ledger::analyze(&h).unwrap();
+        assert_eq!(ledger["counts"]["checkedBalances"], 0);
+        assert_eq!(ledger["gaps"][0]["code"], "UNRESOLVED_SHELL_TRANSFER");
+    }
+    let mut refusal = callback();
+    refusal["value"] = json!([]);
+    h["blockAssertions"][0]["queueInternal"] = json!([extra, refusal]);
+    h["blockAssertions"][0]["accountUpdates"][0] = account(2, 100, 86);
+    let ledger = ledger::analyze(&h).unwrap();
+    assert_eq!(ledger["balances"][0]["netChecked"], true);
+    assert_eq!(ledger["balances"][1]["netChecked"], false);
+    assert_eq!(ledger["counts"]["paired"], 0);
+    // A reply from a different account must not hide a wrong balance.
+    h["blockAssertions"][0]["queueInternal"][1]["source"] = json!(who(4));
+    assert_eq!(ledger::analyze(&h).unwrap_err().0, 4);
+}
+
+#[test]
+fn reject_unsupported_economics_without_assuming_the_amount_burned() {
+    for r in [
+        record(2, 0, 2, 9, 0, 8),
+        record(2, 0, 2, 9, 1, 9),
+        record(2, 0, 9, 9, 0, 9),
+    ] {
+        let mut h = totals();
+        h["blockAssertions"][0]["economicsRecords"][0] = r;
+        let ledger = ledger::analyze(&h).unwrap();
+        assert_eq!(ledger["gaps"][0]["code"], "OTHER_ECONOMICS_REASONS");
+        assert_eq!(ledger["balances"][0]["netChecked"], false);
+    }
 }
 
 #[test]

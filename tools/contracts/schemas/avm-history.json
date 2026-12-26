@@ -174,6 +174,25 @@
         }
       }
     },
+    "transferQueue": {
+      "type": "array", "uniqueItems": true, "items": {"$ref": "#/$defs/count"}
+    },
+    "transfers": {
+      "type": "object", "additionalProperties": false,
+      "required": ["incoming", "outgoing", "incomingQueue", "outgoingQueue"],
+      "properties": {
+        "incoming": {"$ref": "#/$defs/decimal"}, "outgoing": {"$ref": "#/$defs/decimal"},
+        "incomingQueue": {"$ref": "#/$defs/transferQueue"}, "outgoingQueue": {"$ref": "#/$defs/transferQueue"}
+      },
+      "anyOf": [
+        {"properties": {"incomingQueue": {"minItems": 1}}},
+        {"properties": {"outgoingQueue": {"minItems": 1}}}
+      ],
+      "allOf": [
+        {"if": {"properties": {"incomingQueue": {"maxItems": 0}}}, "then": {"properties": {"incoming": {"const": "0"}}}},
+        {"if": {"properties": {"outgoingQueue": {"maxItems": 0}}}, "then": {"properties": {"outgoing": {"const": "0"}}}}
+      ]
+    },
     "ledger": {
       "type": "object", "additionalProperties": false,
       "required": ["scope", "currencyId", "settlement", "counts", "groups", "balances", "paired", "gaps"],
@@ -194,11 +213,14 @@
         "balances": {"type": "array", "items": {
           "type": "object", "additionalProperties": false,
           "required": ["account", "block", "before", "after", "debit", "credit", "burn", "netChecked", "records"],
+          "if": {"required": ["transfers"]},
+          "then": {"properties": {"before": {"$ref": "#/$defs/decimal"}, "after": {"$ref": "#/$defs/decimal"}}},
           "properties": {
             "account": {"$ref": "#/$defs/address"}, "block": {"$ref": "#/$defs/hash"},
             "before": {"$ref": "#/$defs/optionalDecimal"}, "after": {"$ref": "#/$defs/optionalDecimal"},
             "debit": {"$ref": "#/$defs/decimal"}, "credit": {"$ref": "#/$defs/decimal"},
             "burn": {"$ref": "#/$defs/decimal"}, "netChecked": {"type": "boolean"},
+            "transfers": {"$ref": "#/$defs/transfers"},
             "records": {"type": "array", "items": {"$ref": "#/$defs/count"}}
           }
         }},

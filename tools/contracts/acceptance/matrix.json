@@ -216,7 +216,7 @@
       "id": "A06",
       "requirement": "Same-DApp split/unsplit and failures preserve payer, meter, reserve, value and terminal status",
       "gate_status": "partial",
-      "scope": "Nine stand deliveries cover unsplit same-DApp, paid cross-DApp, remote and callback failures, rent and frozen rejection. The SDK routing index separates the original accounts under a controlled split. A paid replay verifies cost. The independent router host credits 13 SHELL locally and 12 after a split. The captured calls with both account balances ran in the same block. The target runtime has yet to confirm the split settlement. The split check exits 5. Four cross-DApp escrow runs check payment, refusal, full return and retry. Across 19 saved blocks, 19 receiver credits matched grouped reserves. Account images covered both ends of three same-block calls. Aggregate credits cannot establish a per-call charge",
+      "scope": "Nine stand deliveries cover local and paid calls, remote and callback failures, rent and frozen rejection. Four escrow runs cover payment, refusal, full return and retry. In 19 blocks, receiver credits matched grouped reserves with both balances available for three calls. In 18 more blocks with attached SHELL, 27 account deltas matched the queues and economics records, including both ends of ten same-block transfers. Block totals cannot establish per-call fees. The SDK separates the accounts under supplied rules and prices the paid replay. The independent router credits 13 SHELL locally and 12 after a split. The target runtime has yet to confirm a same-DApp split settlement, so the split check exits 5",
       "evidence": [
         "tools/contracts/acceptance/avm-routing.sh#route.deploy",
         "tools/contracts/acceptance/routing.py#paidReplay",
@@ -237,6 +237,9 @@
         "tools/contracts/acceptance/escrow_vectors.py#native_only",
         "tools/contracts/src/avm_history/tests.rs#balance_reconciliation_accounts_for_debits_without_double_charging_burn",
         "tools/contracts/src/avm_history/tests.rs#sum_matching_receiver_groups_without_attributing_unrelated_credits",
+        "tools/contracts/src/avm_history/tests.rs#count_local_and_outbound_value_separately_from_reserves",
+        "tools/contracts/src/avm_history/tests.rs#compare_full_width_totals_without_wrapping_or_losing_self_transfers",
+        "tools/contracts/acceptance/avm_history.py#check_transfers",
         "tools/contracts/acceptance/avm_history.py#PER_CALL_METER_UNAVAILABLE"
       ]
     },

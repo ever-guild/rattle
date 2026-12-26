@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay real captures offline, then mutate copies. Keep original indexes out of the bundle."""
 import argparse
+from collections import defaultdict
 import hashlib
 import json
 import os
@@ -71,6 +72,83 @@ def check_pair(report, history, message_id):
         require(any(e["block"] == block and e["queueIndex"] == index
                     and e["location"] == row["location"] and e["position"] == row["position"]
                     for e in evidence), "Wrong queue position")
+
+
+def check_transfers(report, history, required):
+    """Rebuild the SHELL equation with Python integers and the complete SDK queues."""
+    def shell(coins):
+        return next((int(c["amount"]) for c in coins if c["currencyId"] == 2), None)
+
+    def address(row):
+        return row["dappId"] + ":" + row["accountId"]
+
+    def balance(coins):
+        return None if coins is None else str(shell(coins) or 0)
+
+    ledger = report["findings"]["ledger"]
+    participants = set(history["source"]["receivers"])
+    balances = defaultdict(dict)
+    for row in ledger["balances"]:
+        group = balances[row["block"]]
+        require(row["account"] not in group, "Duplicate account totals")
+        group[row["account"]] = row
+    checked, transfers = set(), []
+    for block in history["blockAssertions"]:
+        key = block["blockId"]
+        images = {address(r): r["body"] for r in block["accountUpdates"]}
+        records, incoming, outgoing = defaultdict(list), defaultdict(dict), defaultdict(dict)
+        actors = set()
+        for r in block["economicsRecords"]:
+            if r["currencyId"] == 2:
+                records[address(r)].append(r)
+        for index, m in enumerate(block["queueInternal"]):
+            if (m["location"] != "produced" and m["sameDapp"] and m["source"] != m["destination"]
+                    and not (m["deploy"] or m["vmCredit"] or m["callback"])
+                    and participants.intersection((m["source"], m["destination"]))):
+                actors.add(m["destination"])
+                if m["location"] == "same-block":
+                    actors.add(m["source"])
+            value = shell(m["value"])
+            if value is None:
+                continue
+            if m["location"] in ("same-block", "consumed"):
+                incoming[m["destination"]][index] = value
+            if m["location"] in ("same-block", "produced"):
+                outgoing[m["source"]][index] = value
+        rows = balances.pop(key, {})
+        require(rows.keys() == actors, "Balance coverage differs from the SDK queues")
+        for who, row in rows.items():
+            images_for_account = images.get(who) or {}
+            before, after = [balance(images_for_account.get(k)) for k in ("previousBalances", "nextBalances")]
+            require((row["before"], row["after"]) == (before, after), "Account images differ")
+            received, sent = sum(incoming[who].values()), sum(outgoing[who].values())
+            expected = {"incoming": str(received), "outgoing": str(sent),
+                        "incomingQueue": list(incoming[who]), "outgoingQueue": list(outgoing[who])}
+            if before is not None and after is not None and (incoming[who] or outgoing[who]):
+                require(row.get("transfers") == expected, "SHELL value or queue position differs")
+            else:
+                require("transfers" not in row, "Invented SHELL transfer")
+            debit, credit, burn = [sum(int(r[k]) for r in records[who])
+                                   for k in ("debitAmount", "creditAmount", "burnAmount")]
+            require(row["records"] == [r["ordinal"] for r in records[who]]
+                    and [int(row[k]) for k in ("debit", "credit", "burn")]
+                    == [debit, credit, burn], "Account totals differ from the SDK")
+            if row["netChecked"]:
+                require(records[who] and before is not None and after is not None, "Missing balance evidence")
+                require(int(after) - int(before) == credit - debit + received - sent, "SHELL balance differs")
+                checked.add((key, who))
+        for m in block["queueInternal"]:
+            if (m["messageId"] in required and m["location"] == "same-block"
+                    and m["sameDapp"] and m["source"] != m["destination"]
+                    and not (m["deploy"] or m["vmCredit"] or m["callback"]) and shell(m["value"])
+                    and all((key, m[k]) in checked for k in ("source", "destination"))):
+                pair = {"block": key, "messageId": m["messageId"], "position": m["position"]}
+                if pair in ledger["paired"]:
+                    transfers.append(m["messageId"])
+    require(not balances and len(checked) == ledger["counts"]["checkedBalances"], "Wrong checked balance count")
+    local = {c["messageId"] for c in report["findings"]["links"]["calls"] if c["delivery"] == "same-block"}
+    for mid in required:
+        require(mid in local and transfers.count(mid) == 1, "Expected a unique SHELL transfer with both balances checked")
 
 
 def check_block_order(report, history):
@@ -161,6 +239,7 @@ def main():
     parser.add_argument("--base", nargs=2, action="append", default=[])
     parser.add_argument("--system-minters", type=Path)
     parser.add_argument("--require-paired-call", action="append", default=[], metavar="MESSAGE_ID")
+    parser.add_argument("--require-shell-transfer", action="append", default=[], metavar="MESSAGE_ID")
     parser.add_argument("--require-callback", action="append", default=[])
     parser.add_argument("--expect-callback", nargs=3, action="append", default=[],
                         metavar=("MESSAGE_ID", "STATUS", "BODY_SHA256"))
@@ -215,6 +294,7 @@ def main():
     history = read(baseline / "history.json")
     check_block_order(report, history)
     check_reply_blocks(report, history)
+    check_transfers(report, history, args.require_shell_transfer)
     for message_id in args.require_paired_call:
         check_pair(report, history, message_id)
     require(report["matchedCallbackPrefix"] == len(args.expect_callback), "Unmatched expected callback")
@@ -296,7 +376,10 @@ def main():
     require(not unexpected.exists(), "A refused request created a bundle")
 
     # Use canonical indexes after each change. Outer integrity alone cannot detect these forgeries.
-    for name in ("claim", "sdk", "nested", "extra", "reader"):
+    controls = ["claim", "sdk", "nested", "extra", "reader"]
+    if any("transfers" in r for r in report["findings"]["ledger"]["balances"]):
+        controls.append("transfer")
+    for name in controls:
         with tempfile.TemporaryDirectory(dir=args.out) as temp:
             path = Path(temp) / name
             shutil.copytree(baseline, path)
@@ -312,6 +395,13 @@ def main():
                 sdk["blockAssertions"][0]["leaf9"] = "00" * 32
                 write(path / "history.json", sdk)
                 saved["historySha256"] = digest(path / "history.json")
+                write(path / "report.json", saved)
+                expected = "HISTORY_REPLAY_MISMATCH"
+            elif name == "transfer":
+                flow = next(r["transfers"] for r in saved["findings"]["ledger"]["balances"] if "transfers" in r)
+                direction = "incoming" if flow["incomingQueue"] else "outgoing"
+                flow[direction] = str(int(flow[direction]) ^ 1)
+                validator.validate(saved)
                 write(path / "report.json", saved)
                 expected = "HISTORY_REPLAY_MISMATCH"
             elif name == "nested":
