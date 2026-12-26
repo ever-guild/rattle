@@ -137,7 +137,7 @@ rattle-wasm verify --from-mir --emit-antt review
 
 Expect `reason: user-abort`, `code: 1` and `outputBytes: 17`. On the 68 paths that obtain memory, AnTT checks both lines, the diagnostic on stderr and the call to `rattle.abort(0)`. The diagnostic can move to another address after a retry. AnTT checks the bytes at the address the guest passes on each path. The other nine paths still run out of memory after the first line
 
-A program can also return 1. Its certificate must say `reason: return`, even if stdout matches byte for byte
+[Another order](tests/finite-proof.test.mjs#L952) prints `Order 17` and subtracts the price of 42 from a payment of 35. The signed balance is `-7`. The program returns 1 for a negative balance. Its certificate says `reason: return`, even when the output and exit code match a program that calls `panic!`
 
 The [worker proof](proofs/output/src/WorkerObservation.antt) counts both streams against one budget. At a timeout the reader sees a prefix of whole writes to stdout. If the run used to produce the certificate stops at a limit, `prove` leaves the claim unproved
 

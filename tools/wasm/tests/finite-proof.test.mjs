@@ -946,3 +946,87 @@ order = emit ${pre} (schedule-from ${pages} (emit ${post} (abort 0)))
 
 ${proofs.join('\n')}`
 }
+
+const balance = 'fn balance(paid: i32, cost: i32) -> i32 { paid - cost }'
+
+test('Return 1 when 35 does not cover the fare of 42', async (t) => {
+    const order = project(t, `${balance}
+fn main() -> u8 {
+    println!("Order 17");
+    if balance(35, 42) < 0 { 1 } else { 0 }
+}`)
+    const bytes = Buffer.from('Order 17\n')
+    const returned = await execute(order.wasm, order.report.limits)
+    assert.deepEqual(returned, { code: 1, reason: 'return', stdout: bytes })
+    const claim = order.call('prove', '--from-mir')
+    assert.equal(claim.scope, 'finite-mir')
+    assert.equal(claim.proof, 'unchecked')
+    assert.equal(claim.reason, 'return')
+    assert.equal(claim.code, 1)
+    assert.equal(claim.stdout, sha(bytes))
+})
+
+test('Check both signed bounds and require the overflow guard', async (t) => {
+    const claims = [
+        'from RattleWasmOutput.CounterTrace use abort, finish, unknown',
+        'from RattleWasmOutput.FiniteImage use actual',
+        'from std.List use [], ◌∷◌, ◌++◌',
+        'from std.Path use refl, ◌≡◌'
+    ]
+    function check(wasm, end) {
+        const name = 'case' + claims.length
+        claims.push(`\n${name} : actual 2048 ${split(wasm).image} ≡ ${end}\n${name} = refl`)
+    }
+    for (const [paid, cost, result] of [
+        [20, 21, -1],
+        [-2147483647, 1, -2147483648],
+        [2147483646, -1, 2147483647],
+        [-2147483648, 1, null],
+        [2147483647, -1, null],
+        [2147483647, -2147483648, null],
+        [-2147483648, 2147483647, null]
+    ]) {
+        const source = `${balance}
+fn main() -> u8 { if balance(${paid}, ${cost}) == ${result ?? 0} { 42 } else { 1 } }`
+        const { wasm, report, call, receipt } = project(t, source)
+        const run = await execute(wasm, report.limits)
+        if (result === null) {
+            assert.deepEqual(run, { code: 1, reason: 'overflow', stdout: Buffer.alloc(0) })
+            check(wasm, 'abort 6')
+            assert.throws(() => call('prove', '--from-mir'), /worker stopped with overflow/)
+            assert.ok(!existsSync(receipt))
+        } else {
+            assert.deepEqual(run, { code: 42, reason: 'return', stdout: Buffer.alloc(0) })
+            check(wasm, 'finish 42')
+        }
+    }
+
+    // All these modules return 1. Only the first checks the same local
+    // and calls rattle.abort(6) if the signed result would change
+    const guard = `local.get $a local.get $a i32.wrap_i64 i64.extend_i32_s i64.ne
+        if i32.const 6 call 0 unreachable end
+        local.get $a i32.wrap_i64 local.set $word`
+    const variants = [
+        guard,
+        guard.replace('local.get $a', 'local.get $b'),
+        guard.replace('local.get $a i32.wrap_i64 local.set', 'local.get $b i32.wrap_i64 local.set'),
+        guard.replace('const 6', 'const 5'),
+        guard.replace('call 0', 'call 1'),
+        guard.replace('unreachable', 'nop'),
+        'local.get $a i32.wrap_i64 local.set $word'
+    ]
+    for (const [index, body] of variants.entries()) {
+        const input = `(module
+            (import "rattle" "abort" (func (param i32)))
+            (memory 130 4096)
+            (func (param i32))
+            (func (export "_start") (result i32) (local $a i64) (local $b i64) (local $word i32)
+                i64.const -1 local.set $a i64.const -1 local.set $b
+                ${body}
+                local.get $word i32.const -1 i32.eq))`
+        const wasm = exec('wat2wasm', ['-', '--output=-'], { input })
+        assert.equal(start(wasm), 1)
+        check(wasm, index === 0 ? 'finish 1' : 'unknown')
+    }
+    verifyTerm(claims.join('\n') + '\n')
+})

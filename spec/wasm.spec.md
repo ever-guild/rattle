@@ -451,6 +451,10 @@ Keep earlier output and stop before the next write. Node.js, both browsers and P
 
 Use the [word](../tools/wasm/vendor/src/numbers.rs) and [128-bit](../tools/wasm/vendor/src/wide.rs) checks only where the MIR calls for them. Preserve explicit wrapping, saturation, overflow flags and the Rust dialect's own aborts
 
+For a strict `i32` result, the [generator](../tools/wasm/vendor/src/intrinsic.rs#L643) compares the full value with the sign extension of its low word. The [decoder](../tools/wasm/proofs/output/src/CounterCode.antt) must see the same local at all three reads, the two wraps, the signed extension, the comparison, the branch to `rattle.abort(6)` and the final store. Keep ordinary address conversions strict
+
+[Follow up to ten guest steps](../tools/wasm/proofs/output/src/CheckedResult.antt) for any value of the local. If the sign extension restores the original bits, store the low word and continue. Otherwise stop at the overflow import before changing the destination. [Check both bounds](../tools/wasm/tests/finite-proof.test.mjs#L969) and reject a different guard even when the guest would return the same byte. An overflow has no `finite-mir` certificate
+
 For `x + k` and `x - k` in a [pure export](#pure-u32-exports), prove the [MIR result](../tools/wasm/proofs/output/src/StrictWord.antt) and the [decoded steps](../tools/wasm/proofs/output/src/StrictGuest.antt) for all `u32` inputs and constants. Addition succeeds through `4294967295 - k`. Subtraction succeeds from `k` onward. Reject a changed comparison, bound, operation or abort code even when the edited module validates
 
 The [tests](../tools/wasm/tests/arithmetic.test.mjs) compare all 917,504 signed and unsigned 8-bit cases for `+`, `-`, `*`, `/`, `%`, `<<` and `>>` with exact arithmetic. Separate cases cover the ten signed and unsigned types through 128 bits. The all-input theorem covers the two adjustments above. Keep the general verdict `proof: unchecked`
