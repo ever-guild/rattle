@@ -6,6 +6,17 @@
 use super::*;
 use antt_text::session::{print_items, with_what_they_mention};
 
+#[test]
+fn the_version_command_needs_no_proof_input() {
+    let (status, output) = core(&["--version"]);
+    assert_eq!(status, 0, "{output}");
+    assert_eq!(
+        output,
+        concat!("antt-core ", env!("CARGO_PKG_VERSION"), "\n")
+    );
+    assert_eq!(core(&["--version", "missing.oantt"]).0, 2);
+}
+
 const TWO: &str =
     "data \"l.A.Two\" : Type 0 where\n  \"l.A.a\" : \"l.A.Two\"\n  \"l.A.b\" : \"l.A.Two\"\n";
 
