@@ -442,7 +442,24 @@
       "modelProof": {"const": "unproved"},
       "status": {"enum": ["completed", "fail"]},
       "checkedProperties": {"type": "array", "items": {"type": "string", "minLength": 1}},
-      "ruleEvidence": {"type": "object"},
+      "ruleEvidence": {
+        "type": "object",
+        "required": ["connection", "evidenceSource"],
+        "oneOf": [
+          {
+            "properties": {
+              "connection": {"const": "direct-adapter"},
+              "evidenceSource": {"enum": ["checked-build", "replayed-receipt"]}
+            }
+          },
+          {
+            "properties": {
+              "connection": {"const": "unknown"},
+              "evidenceSource": {"enum": ["unverified-build", "replayed-receipt"]}
+            }
+          }
+        ]
+      },
       "bundle": {"type": "string", "minLength": 1},
       "bundleSha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
       "replays": {"type": "object", "additionalProperties": {"type": "string", "minLength": 1}},
@@ -470,6 +487,7 @@
               "type": "object",
               "required": [
                 "verification",
+                "evidenceSource",
                 "connection",
                 "definition",
                 "callSite",
@@ -485,6 +503,7 @@
               "properties": {
                 "connection": {"const": "direct-adapter"},
                 "verification": {"const": "checked"},
+                "evidenceSource": {"enum": ["checked-build", "replayed-receipt"]},
                 "definition": {"type": "string", "minLength": 1},
                 "callSite": {"type": "string", "minLength": 1},
                 "theorem": {"type": "string", "pattern": "^[a-f0-9]{64}$"},

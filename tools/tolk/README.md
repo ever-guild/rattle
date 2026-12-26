@@ -332,6 +332,12 @@ The [driver](src/snapshot-rules.ts) recognizes the complete two-argument adapter
 
 It builds the library separately, checks its typing and theorem with AnTT and records the digests and trusted inputs in `ruleEvidence`
 
+Read `ruleEvidence.evidenceSource` to see where the result came from
+
+A fresh check records `checked-build` for a direct call and `unverified-build` for an unknown wrapper
+
+Replay validates the saved receipt and reports `replayed-receipt`. It keeps the original verdict and runs no proof checker
+
 The contract for `rule.add` covers two unsigned 32-bit arguments and an unsigned 64-bit result
 
 Read `ruleCall` in the observation for the arguments and result of the call

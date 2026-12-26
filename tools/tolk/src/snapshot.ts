@@ -310,7 +310,14 @@ export async function snapshot(
             damaged('Unexpected default model')
         const rule = bundle.model && ruleEvidence(root, cache, spec, bundle.model, bundle.ruleReceipt)
         if (rule) {
-            report.ruleEvidence = rule
+            report.ruleEvidence = {
+                ...rule,
+                evidenceSource: saved
+                    ? 'replayed-receipt'
+                    : rule.connection === 'direct-adapter'
+                      ? 'checked-build'
+                      : 'unverified-build'
+            }
             if (rule.connection === 'direct-adapter') report.checkedProperties.push('rule.' + rule.definition)
         }
         if (!Array.isArray(bundle.cases) || bundle.cases.length !== cases.length) damaged('case count')
