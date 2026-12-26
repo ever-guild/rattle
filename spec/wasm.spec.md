@@ -401,6 +401,8 @@ If the data section exceeds 4 KiB, [split the comparison](../tools/wasm/proofs/o
 
 The [grocery receipt](../rattle/tests/first_programs/grocery_receipt/src/main.rt) needs memory before it can print the store name. [Refuse all four requests](../tools/wasm/tests/finite-proof.test.mjs#L851) for 2,104 bytes. The linked MIR must stop with `heap_overflow` after four `map_refused 2104` events and no stdout. Change one request to 2,105 bytes and the proof must fail
 
+[Run all 77 paths](../tools/wasm/tests/finite-proof.test.mjs#L886) for each of six programs in the engine. On the nine paths that run out of memory the [timesheet](../rattle/tests/first_programs/weekly_timesheet/src/main.rt) prints `Week 1`. The other five print nothing. On the 68 paths that obtain memory, compare every line with the example’s `expected.txt`. Check the final diagnostic and distinguish `sys.write(2, ptr, n)` from `sys.report(ptr, n)`
+
 The [verifier](../tools/wasm/proofs/finite.mjs) checks the original and rebuilt bytes, ordered commands, inputs, host contract, module hashes and the worker’s observation. [Reject](../tools/wasm/tests/finite-proof.test.mjs) a changed price, result, write order, import, table slot or proof module. Check the exported project without a cache. Keep the general translation theorem and release check open
 
 ## Two u32 arguments

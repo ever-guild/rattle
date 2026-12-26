@@ -6,7 +6,8 @@ import { join } from 'node:path'
 // Use the engine to propose source schedules. AnTT independently runs
 // the unmodified guest and the linked source for the claimed traces.
 export function growthPaths(dir, bytes, expected, {
-    pointer = 8454208n, lengths = [39, 40, 39], before = [], diagnostic, diagnosticPointers
+    pointer = 8454208n, lengths = [39, 40, 39], before = [],
+    diagnostic, diagnosticPointers, diagnosticCall = 'write'
 } = {}) {
     // Let the test host refuse an allocation even below the engine limit.
     const text = execFileSync('wasm2wat', ['-'], {
@@ -49,6 +50,20 @@ export function growthPaths(dir, bytes, expected, {
         let requested, allocated = false
         const diagnostics = []
         let i = 0
+        function output(call, fd, ptr, n) {
+            assert.equal(diagnostics.length, 0, 'Unexpected output after the diagnostic')
+            if (pointer !== null) assert.equal(ptr, pointer)
+            const bytes = Buffer.from(new Uint8Array(exports.memory.buffer, Number(ptr), Number(n)))
+            if (fd === 2n) {
+                assert.equal(call, diagnosticCall)
+                diagnostics.push(bytes)
+                diagnosticPointers?.add(ptr)
+            } else {
+                assert.equal(fd, 1n)
+                writes.push(bytes)
+            }
+            return n
+        }
         const { exports } = new WebAssembly.Instance(module, {
             rattle: {
                 abort(kind) {
@@ -79,19 +94,8 @@ export function growthPaths(dir, bytes, expected, {
                 }
             },
             sys: {
-                write(fd, ptr, n) {
-                    if (pointer !== null) assert.equal(ptr, pointer)
-                    const bytes = Buffer.from(new Uint8Array(exports.memory.buffer, Number(ptr), Number(n)))
-                    if (fd === 2n) {
-                        diagnostics.push(bytes)
-                        diagnosticPointers?.add(ptr)
-                    } else {
-                        assert.equal(fd, 1n)
-                        writes.push(bytes)
-                    }
-                    return n
-                },
-                report: assert.fail
+                write: (fd, ptr, n) => output('write', fd, ptr, n),
+                report: (ptr, n) => output('report', 2n, ptr, n)
             }
         })
         try {

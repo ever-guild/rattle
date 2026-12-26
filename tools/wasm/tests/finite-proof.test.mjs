@@ -882,3 +882,29 @@ too-early link claim = none-ne-some (aborted heap_overflow, trace0) (rw link.sou
         return true
     })
 })
+
+test('Keep the lines printed before the heap runs out in six programs', (t) => {
+    const bounds = 'index out of bounds'
+    const overflow = 'attempt to subtract with overflow'
+    const invalidTime = 'called `Result::unwrap()` on an `Err` value: "no colon in 14.30"'
+    for (const [name, location, message, diagnosticCall, before] of [
+        ['bowling_night', '50:37', bounds, 'report', []],
+        ['dungeon_crawl', '36:23', overflow, 'report', []],
+        ['grocery_receipt', '31:29', bounds, 'report', []],
+        ['matrix_product', '47:17', bounds, 'report', []],
+        ['meter_ring_buffer', '75:31', overflow, 'report', []],
+        ['weekly_timesheet', '47:49', invalidTime, 'write', [Buffer.from('Week 1\n')]]
+    ]) {
+        const base = new URL(`../../../rattle/tests/first_programs/${name}/`, import.meta.url)
+        const { dir, wasm } = project(t, read(new URL('src/main.rt', base)))
+        const expected = read(new URL('expected.txt', base))
+        const paths = growthPaths(dir, wasm, expected, {
+            pointer: null,
+            lengths: expected.toString().match(/[^\n]*\n/g).map((line) => Buffer.byteLength(line)),
+            before,
+            diagnosticCall,
+            diagnostic: Buffer.from(`panicked at main.rt:${location}:\n${message}\n`)
+        })
+        assert.deepEqual(paths, schedules(), name)
+    }
+})
