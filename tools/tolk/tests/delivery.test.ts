@@ -655,26 +655,31 @@ test('A violation before an error in the same order keeps an interrupted counter
     input.invariant.assertion = { path: '/b/amount', op: 'lte', value: '10' }
     input.limits = { steps: 2, schedules: 8 }
     const valid = new Ajv2020({ strictRequired: false, allowUnionTypes: true }).compile(reportSchema)
-    const report = run(4)
-    assert.equal(valid(report), true, JSON.stringify(valid.errors))
-    assert.deepEqual(json(join(cwd, report.report)), report)
-    assert.equal(report.error.code, 'DELIVERY_INVARIANT')
-    assert.equal(report.traceCheck, 'mismatch')
-    assert.equal(report.scheduleCoverage.total, null)
-    assert.equal(report.scheduleCoverage.completed, 0)
-    assert.equal(report.scheduleCoverage.interrupted, 1)
-    assert.equal(report.scheduleCoverage.search.error.code, 'UNSUPPORTED')
-    assert.equal(report.schedules.length, 1)
-    const [only] = report.schedules
-    assert.deepEqual(only.order, ['eleven', 'nine'])
-    assert.equal(only.status, 'interrupted')
-    assert.equal(only.firstPending, 'nine')
-    assert.equal(only.steps.length, 1)
-    assert.equal(only.invariant.firstFailure, 'eleven')
-    const replay = cli(only.replay.split(' ').slice(1, -1), 4)
-    assert.deepEqual(replay.schedules, [only])
-    assert.equal(replay.scheduleCoverage.search.error, undefined)
+    for (const order of [undefined, ['eleven', 'nine']]) {
+        if (order) Object.assign(input, { order })
+        const report = run(4)
+        assert.equal(valid(report), true, JSON.stringify(valid.errors))
+        assert.deepEqual(json(join(cwd, report.report)), report)
+        assert.equal(report.error.code, 'DELIVERY_INVARIANT')
+        assert.equal(report.traceCheck, 'mismatch')
+        assert.equal(report.scheduleCoverage.scope, order ? 'single-order' : 'declared-events')
+        assert.equal(report.scheduleCoverage.total, null)
+        assert.equal(report.scheduleCoverage.completed, 0)
+        assert.equal(report.scheduleCoverage.interrupted, 1)
+        assert.equal(report.scheduleCoverage.search.error.code, 'UNSUPPORTED')
+        assert.equal(report.schedules.length, 1)
+        const [only] = report.schedules
+        assert.deepEqual(only.order, ['eleven', 'nine'])
+        assert.equal(only.status, 'interrupted')
+        assert.equal(only.firstPending, 'nine')
+        assert.equal(only.steps.length, 1)
+        assert.equal(only.invariant.firstFailure, 'eleven')
+        const replay = cli(only.replay.split(' ').slice(1, -1), 4)
+        assert.deepEqual(replay.schedules, [only])
+        assert.equal(replay.scheduleCoverage.search.error, undefined)
+    }
 
+    delete (input as { order?: string[] }).order
     input.invariant.assertion.value = '15'
     const clean = run(2)
     assert.equal(clean.error.code, 'UNSUPPORTED')

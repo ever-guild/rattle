@@ -199,7 +199,7 @@ function execution(input: DeliveryInput, saved?: Capture[]) {
         stepLimit: input.limits.steps,
         advance,
         finish,
-        violated: (state: Progress) => Boolean(state.failed),
+        violated: (state: Progress) => !saved && Boolean(state.failed),
         header: (input: string) => header(cell(input))
     }
 }
