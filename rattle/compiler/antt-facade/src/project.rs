@@ -13,6 +13,7 @@ use std::thread::JoinHandle;
 
 use antt_elab::session::RestedOn;
 
+use crate::axioms::Grant;
 use crate::check::hashed::Hashed;
 use crate::check::hashed::Texts;
 use crate::check::BUILT_IN;
@@ -80,8 +81,8 @@ pub struct Project {
     pub(crate) hashed: Hashed,
     /// The folders' modules that are checked even if nothing imports them.
     pub(crate) whole: Vec<String>,
-    /// The accepted axioms, each with where its library is.
-    pub(crate) axioms: BTreeMap<RestedOn, String>,
+    /// The caller's grants, keyed by the name that AnTT reports.
+    pub(crate) axioms: BTreeMap<RestedOn, Grant>,
     pub(crate) caches: Vec<PathBuf>,
     /// Each with whether the check passes it on.
     pub(crate) interfaces: Vec<(Arc<Interface>, bool)>,

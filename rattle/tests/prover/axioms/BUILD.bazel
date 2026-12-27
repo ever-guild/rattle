@@ -3,11 +3,12 @@
 
 load("//bazel:logic.bzl", "logic_test")
 load("//bazel:proofs.bzl", "rattle_logic")
+load("//tests/prover/axioms:pins.bzl", "LOGIC_DIGIT")
 
 rattle_logic(
     name = "logic",
     axioms = [
-        "Postulates.digit",
+        LOGIC_DIGIT,
         "Prim.Axiom.ac",
         "Prim.Axiom.lem",
     ],

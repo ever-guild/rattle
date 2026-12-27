@@ -3,6 +3,7 @@
 
 //! The result of a check.
 
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::collections::HashMap;
 use std::ops::Range;
@@ -13,6 +14,7 @@ use antt_elab::report::INTERNAL_NOTE;
 use antt_elab::report::is_a_warning;
 use antt_elab::session::ModuleReport;
 use antt_elab::session::Placed;
+use antt_elab::session::RestedOn;
 use antt_elab::session::Status;
 use antt_elab::span::Handle;
 use antt_elab::span::Span;
@@ -176,6 +178,7 @@ pub(crate) fn errors_in(
     file: Option<u32>,
     libraries: &Paths,
     handles: &Handles,
+    pins: &BTreeMap<RestedOn, String>,
 ) -> Vec<Error> {
     let (is_own, file) = (file.is_some(), file.unwrap_or(NO_LOCATION));
     let error_at = |span: Span, message: String| {
@@ -246,7 +249,11 @@ pub(crate) fn errors_in(
 
     for axiom in &module.not_accepted {
         let message = format!("this rests on the axiom `{}`", axiom.whole_name());
-        errors.push(error_at(Span::default(), message));
+        let mut error = error_at(Span::default(), message);
+        if let Some(note) = pins.get(axiom) {
+            error.message.push_str(note);
+        }
+        errors.push(error);
     }
 
     errors

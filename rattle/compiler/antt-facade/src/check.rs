@@ -26,6 +26,7 @@ use antt_elab::plugin::Plugin;
 use antt_elab::plugin::Plugins;
 use antt_elab::plugin::WithPlugins;
 use antt_elab::project as antt;
+use antt_elab::session::AcceptedAxioms;
 use antt_elab::session::Below;
 use antt_elab::session::Cache;
 use antt_elab::session::CheckOptions;
@@ -33,7 +34,6 @@ use antt_elab::session::HeldTexts;
 use antt_elab::session::LibraryChecked;
 use antt_elab::session::Own;
 use antt_elab::session::ProjectModules;
-use antt_elab::session::RestedOn;
 use antt_elab::session::Threads;
 use antt_elab::session::Verdict;
 use antt_elab::session::axioms_rested_on;
@@ -71,6 +71,8 @@ use crate::report::errors_in;
 
 /// The root of antt's own modules. It checks them again unless a cache may hold this one.
 pub(crate) const BUILT_IN: &str = "Prim";
+
+pub(crate) const NATIVE_EXTENSIONS: [&str; 3] = ["nat", "char", "string"];
 
 /// What a check leaves for later ones.
 enum Leaves {
@@ -141,7 +143,7 @@ pub(crate) fn load(
     for report in &mut loaded.modules {
         // Nothing is proved here, so they may have any axioms.
         report.not_accepted.clear();
-        if let Some(error) = errors_in(report, None, &Paths::of(std::iter::empty()), &Handles::default()).first() {
+        if let Some(error) = errors_in(report, None, &Paths::of(std::iter::empty()), &Handles::default(), &BTreeMap::new()).first() {
             return Err(error.message().to_string());
         }
     }
@@ -159,6 +161,9 @@ fn run(
 
     if let Some(problem) = project.problems.first() {
         return Err(fail(problem.clone()));
+    }
+    if let Some(name) = project.unpinned_axiom() {
+        return Err(fail(format!("user axiom `{name}` needs a reviewed pin as `{name}=sha256:HEX`")));
     }
     if cache.join(FAULT).exists() {
         let cache = cache.display();
@@ -246,11 +251,13 @@ fn run(
 
     let (leaves, homes) = (attempt.leaves, project.exported_homes());
     let (modules, names, mut held) = (attempt.modules, attempt.names, attempt.checked);
-    drop(attempt.libraries);
     let roots = Vec::from_iter(modules.keys().chain(&project.whole));
     let Some(checked) = &mut held else {
         return Err(fail("antt didn't check the project".to_string()));
     };
+    let plugins = attempt.libraries.0.iter().flatten().map(|library| library.root());
+    let notes = project.refused_pins(checked, plugins, stack);
+    drop(attempt.libraries);
     let Project {
         records,
         reported_alone,
@@ -263,7 +270,7 @@ fn run(
     let (mut errors, mut alone) = (Vec::new(), Vec::new());
     for report in &checked.modules {
         let file = modules.get(&report.name).copied();
-        let found = errors_in(report, file, &names, &handles);
+        let found = errors_in(report, file, &names, &handles, &notes);
         let library = report.name.split('.').next();
         if library.is_some_and(|it| reported_alone.contains(it)) {
             alone.extend(found.iter().filter(|it| it.has_location()).cloned());
@@ -481,6 +488,8 @@ fn options(
             antt_meter::left(u64::MAX)
         }))),
         keeps_records,
+        // Only the caller can authorize a statement for this check.
+        axioms: AcceptedAxioms::Only(project.axiom_specs()),
         session_wanted: !project.computed.is_empty(),
         ..CheckOptions::on(stack)
     }
@@ -549,7 +558,7 @@ impl Attempt {
             let (library, _) = report.name.split_once('.')?;
             let path = library.strip_suffix(LAYERS)?.replace(JOINER, ".");
             let file = self.modules.get(&report.name).copied();
-            Some((path, errors_in(report, file, &self.names, handles)))
+            Some((path, errors_in(report, file, &self.names, handles, &BTreeMap::new())))
         });
 
         let found = Vec::from_iter(in_layers.filter(|(_, errors)| !errors.is_empty()));
@@ -647,8 +656,8 @@ fn layout(project: &Project) -> antt::Project {
     antt::Project {
         file: PathBuf::new(),
         libraries,
-        native_extensions: ["nat", "char", "string"].map(String::from).to_vec(),
-        axioms: project.axioms.keys().map(RestedOn::whole_name).collect(),
+        native_extensions: NATIVE_EXTENSIONS.map(String::from).to_vec(),
+        axioms: Vec::new(),
         mounts,
         unread: Vec::new(),
     }

@@ -17,7 +17,11 @@ classically = elim (lem (1 ≤ 9) le_prop) [ yes it ↦ it | no _ ↦ omega ]
 END
 { cat "$LOGIC_HASHES"; bash "$(dirname "$0")/../../../bazel/hash_library.sh" Added "$work/added" Lib.antt; } > "$work/hashes"
 logic+=(--logic "Added=$work/added")
-lem=(--axiom Prim.Axiom.lem) ac=(--axiom Prim.Axiom.ac) postulate=(--axiom Added.postulate)
+pin=Added.postulate=sha256:e65fe58aaacabe24e77837010b6d7cf4607550ebe40114776f665226cadde5ea
+# The contracts and theorem steps register different plugins.
+contract_pin=Added.postulate=sha256:3a3b09f9c54f5e60e9bd7844410d1525d6bb6f4cdb34041f113f5fa925e8a1ab
+theorem_pin=Added.postulate=sha256:bf7eb74f5e0a67d8396cfdcaf53cfb1b6dc4adbe1e9c635eaa41fd7dec3cbab5
+lem=(--axiom Prim.Axiom.lem) ac=(--axiom Prim.Axiom.ac) postulate=(--axiom "$pin")
 library=lib
 
 proving_step() {
@@ -63,15 +67,20 @@ impl Small for u8 {}' > "$work/lib.rt"
 echo 'fn main() -> u8 { 7 }' > "$work/app.rt"
 step interface lib "$work/lib.rt"
 
+# The statement is 1 ≤ 9 under Rattle's native extensions. A name alone
+# and a different digest both leave it unapproved.
+refused 'Added.postulate' step logic lib "${logic[@]}" "${lem[@]}" --axiom Added.postulate
+refused 'Added.postulate' step logic lib "${logic[@]}" "${lem[@]}" --axiom "${pin%?}1"
 refused 'rests on the axiom `Added.postulate`' step logic lib "${logic[@]}" "${lem[@]}"
 refused 'rests on the axiom `Prim.Axiom.lem`' step logic lib "${logic[@]}" "${postulate[@]}"
 step logic lib "${logic[@]}" "${lem[@]}" "${postulate[@]}"
 
-# check AXIOM PROOF STATEMENT. Each step keeps its cache, so the refusals also follow runs that had the axiom.
+# check CONTRACTS THEOREM PROOF STATEMENT. Repeat each check over the same cache.
 check() {
-  local used="rests on the axiom \`$1\`" below="was made with the axiom \`$1\`" proofs
+  local name=${1%%=*}
+  local used="rests on the axiom \`$name\`" below="was made with the axiom \`$1\`" proofs
 
-  for proofs in "$2 omega" "omega $2"; do
+  for proofs in "$3 omega" "omega $3"; do
     write $proofs omega
     contracts --axiom "$1"
     refused "$below" theorem
@@ -81,23 +90,29 @@ check() {
   done
 
   # Only the library's theorem has it, and the program needs nothing that uses it.
-  write omega omega "$2"
+  write omega omega "$3"
   contracts
   program
-  theorem --axiom "$1"
-  verdict --axiom "$1" 2> "$work/notes"
+  theorem --axiom "$2"
+  theorem --axiom "$2"
+  verdict --axiom "$2" 2> "$work/notes"
   for list in notes app.verdict.axioms; do
-    [ "$(sed -n "/^axiom $1, in /{n;p}" "$work/$list")" = "    $3" ]
+    [ "$(sed -n "/^axiom $name, in /{n;p}" "$work/$list")" = "    $4" ]
   done
 
+  below="was made with the axiom \`$2\`"
   refused "$below" verdict "${ac[@]}"
   [[ ! -e $work/app.verdict && ! -e $work/app.verdict.axioms ]]
   refused "$below" proving_step typing lib "$work/lib.theorem"
   refused "$used" theorem
 }
 
-check Prim.Axiom.lem Added.classically 'axiom "Prim.Axiom.lem" {ℓ} : "Prim.Axiom.Lem" {ℓ}'
-check Added.postulate Added.postulate 'axiom "Added.postulate" : "Prim.Native.Nat.◌≤◌" (\nat 1) (\nat 9)'
+check Prim.Axiom.lem Prim.Axiom.lem Added.classically 'axiom "Prim.Axiom.lem" {ℓ} : "Prim.Axiom.Lem" {ℓ}'
+check "$contract_pin" "$theorem_pin" Added.postulate 'axiom "Added.postulate" : "Prim.Native.Nat.◌≤◌" (\nat 1) (\nat 9)'
+
+# A pin for the wrong step grants nothing on a warm cache.
+refused 'No approved pin matches' theorem --axiom "$contract_pin"
+theorem --axiom "$theorem_pin"
 
 # A crate can't declare one, and a step can name only the logic's.
 write omega omega omega
@@ -115,12 +130,13 @@ verdict
 
 # A verdict lists nothing that it can't state.
 for name in Added.classically Prim.Axiom.other; do
-  refused "the logic declares no axiom" verdict --axiom $name
+  refused "the logic declares no axiom" verdict --axiom "$name=${pin#*=}"
   [ ! -e "$work/app.verdict" ]
 done
 
 # A step takes an axiom's module only as the logic step left it.
 write omega omega Added.postulate
+postulate=(--axiom "$theorem_pin")
 cp "$work/lib.logic/Added.oantt" "$work/kept"
 for spoil in rm 'truncate -s 9'; do
   theorem "${postulate[@]}"

@@ -5,6 +5,7 @@ load("//bazel:antt.bzl", "antt_library")
 
 antt_library(
     name = "postulates",
-    axioms = ["Postulates.digit"],
+    # Match the standalone project and its nat profile.
+    axioms = ["Postulates.digit=sha256:df3cc597d0aa2e342e98df763f59266ee36da959430abafe89d97b21111767ed"],
     deps = ["//antt:reals_classical"],
 )
