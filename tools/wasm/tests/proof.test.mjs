@@ -178,7 +178,15 @@ test('Reject a different MIR balance even when the module is unchanged', () => {
         }
         const stops = (account, balance) => `
 from RattleWasmOutput.Progress use begin, here, Stops, step
+from RattleWasmOutput.StructuredLink use Selected
+from RattleWasmOutput.Source use credit-source, limit-source
 ${term}
+pub selected-credit : Selected mir-bytes credit-source
+selected-credit = lowering.8
+
+pub selected-limit : Selected mir-bytes limit-source
+selected-limit = lowering.9
+
 pub stops : Stops (step (λ _. 100)) (begin (λ _. 100) 7 60 50) [ ${account} ] ${balance}
 unfolding policy dec_lt dec_le
 stops = ((translation.7 (λ _. 100) (λ _. 60) 7 50 omega omega omega omega).0 _ here).0

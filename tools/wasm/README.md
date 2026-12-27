@@ -552,7 +552,13 @@ In the [pointer test](tests/static-pointer.antt) the seven libraries occupy the 
 
 The [store test](tests/guarded-store.antt) writes 65534 at offset one. The signed 16-bit read returns −2. The next block keeps its original byte. This proof starts with the address on the stack. The path from the entry point to the store remains open
 
-[StructuredSource](proofs/output/src/StructuredSource.antt) checks that the parsed entry and credit operations lower to the functions in those records. The [host examples](../../spec/wasm.spec.md#host-calls-in-the-final-module) keep `proof: unchecked`. The [memory](proofs/output/src/MemorySimulation.antt), [worker](proofs/output/src/ConcurrencySimulation.antt), [WASI](proofs/output/src/WasiSimulation.antt) and [FFI](proofs/output/src/FfiSimulation.antt) models still need proofs that each generated step preserves the source behavior and that execution makes progress
+[StructuredSource](proofs/output/src/StructuredSource.antt) checks that the parsed entry and credit operations lower to the functions in those records
+
+[StructuredLink](proofs/output/src/StructuredLink.antt) takes a list of functions in link order. It checks each ID, name, body and entry mode against the MIR files. A resumed function reads the saved tag before it chooses a label. [Swap the operands](tests/structured-link.antt) in `19 + 23` and the result is still 42, but the body no longer matches
+
+Given a matching list and an accepted execution plan, [AnTT checks each prefix](proofs/output/src/FiniteTranslation.antt) up to the supplied step limit. The list starts at structured syntax. The general proof from source text to a running module remains open
+
+The [host examples](../../spec/wasm.spec.md#host-calls-in-the-final-module) keep `proof: unchecked`. The [memory](proofs/output/src/MemorySimulation.antt), [worker](proofs/output/src/ConcurrencySimulation.antt), [WASI](proofs/output/src/WasiSimulation.antt) and [FFI](proofs/output/src/FfiSimulation.antt) models still need proofs that each generated step preserves the source behavior and that execution makes progress
 
 For `entry` and `credit`, AnTT [finds the function by ID](proofs/output/src/MirTogether.antt) in the checked MIR file. It checks the table entries and reads the selected body back from its encoding. The [tests](tests/entry.test.mjs) change `20 + 22` to `21 + 21`. Both sums give 42. The original MIR no longer matches the source
 

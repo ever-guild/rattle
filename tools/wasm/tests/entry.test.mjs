@@ -9,6 +9,10 @@ import { list } from '../proofs/deposit.mjs'
 import { installedLibraries, unit } from '../proofs/libraries.mjs'
 import { bodies, checkEntry, obligation, verifyApplication, verifyTerm } from '../proofs/entry.mjs'
 
+test('Match every source function to its MIR record, including the resume entry', () => {
+    verifyTerm(readFileSync(new URL('./structured-link.antt', import.meta.url), 'utf8'))
+})
+
 function declarationIn(bytes, name) {
     let source
     const library = unit(bytes, (id, label) => {
@@ -409,6 +413,8 @@ from RattleWasmOutput.Layout use project
 from RattleWasmOutput.Must use initial
 from RattleWasmOutput.Trace use program, entry as main-call
 from RattleWasmOutput.StructuredSource use entry-sfunc, lower-func
+from RattleWasmOutput.StructuredLink use Selected
+from RattleWasmOutput.Source use main-source
 from RattleWasmOutput.Entry use mir as entry-mir
 from RattleWasmOutput.EntrySimulation use
     EntryRules, EntryMatch, entry-ending, entry-no-divergence, empty
@@ -416,6 +422,9 @@ from std.Path use ◌≡◌
 ${term}
 pub lowered-entry : lower-func (entry-sfunc (sum-rhs 20 22)) ≡ entry-mir (sum-rhs 20 22)
 lowered-entry = lowering.2.0
+
+pub selected-entry : Selected mir-bytes (main-source (sum-rhs 20 22))
+selected-entry = lowering.5
 
 pub sim-rules : (m : Module) (t : ℕ → Signature) (c : ℕ → Code) (st : Store)
     → EntryRules (program (sum-rhs 20 22)) (empty (sum-rhs 20 22)) ${result} (addition [ 20 ] [ 22 ]) m t c st (translation.3 m t c st).0

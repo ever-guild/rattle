@@ -280,9 +280,14 @@
       "RattleWasmOutput.WorkerProgress.settles": "fbd6225d1c828dff1b499f0417b124013f4dc29477d47ef531881422c3de8670",
       "RattleWasmOutput.WorkerJoin.join": "9b549c6af50bbd9165d5986078034b15a7449cc2b1df975646e420b8f7fd1785",
       "RattleWasmOutput.WorkerJoin.completes": "ff3fe22501b3921f11e34f61a97c25315dcd76af11460b2622eeee49d7b3dbeb",
-      "RattleWasmOutput.CounterRefinement.certify": "fc5f330fcbafb8d875968151ece5e17f200044dda9e172e3297c5406a8689f03"
+      "RattleWasmOutput.CounterRefinement.certify": "fc5f330fcbafb8d875968151ece5e17f200044dda9e172e3297c5406a8689f03",
+      "RattleWasmOutput.StructuredLink.lower-body": "d370814681997415e944c68400b083bd929f278a8b250e7d3780cfbb66b9d4e6",
+      "RattleWasmOutput.StructuredLink.select": "0bed2ffb784bbec5c6028ac1e08ec6a960d15ec2f69c182fd5cb7cfef54beb88",
+      "RattleWasmOutput.StructuredLink.lookup": "7c81a8e2c904251060b92515d7ec32b7f0f1a7cb9098112454f621e9e2a0df78",
+      "RattleWasmOutput.StructuredLink.validate": "5aee788e55ada88279033ed9b0ad4397e930b778d7cfb801a8bbd3edaa7de928",
+      "RattleWasmOutput.FiniteTranslation.validate-source": "1632ebc5ed300996133324bf27b84b188aa0c6c5dbcc557fe91da8db5473dc0d"
     },
-    "closure": "becc739b0e508eefc733655a5e559248d58d5ef82db52a3a41e36a514102ee11"
+    "closure": "e8c88e57f912e4b8e3fcc685ed8d89163b8d0dfbfa806b5d88741d3d1f525c8f"
   },
   "contracts": {
     "native": [

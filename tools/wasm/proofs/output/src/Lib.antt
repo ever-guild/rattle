@@ -105,6 +105,7 @@ pub mod LaunchMemory
 pub mod EntryLaunch
 pub mod CreditLaunch
 pub mod MirTogether
+pub mod StructuredLink
 pub mod Sections
 pub mod Source
 pub mod InstalledMemory

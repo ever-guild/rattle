@@ -21,9 +21,10 @@ from RattleWasmOutput.MirRead use decode-function
 from RattleWasmOutput.MirSource use Calls, from-file, lift
 from RattleWasmOutput.StructuredSource use lower-generic
 from RattleWasmOutput.WorkerObservation use Observations, observe
+from RattleWasmOutput.StructuredLink use Source, Rows, Agreement, lowered, validate as match-source
 from std.List use List, []
 from std.Option use some, none
-from std.Path use refl, ◌≡◌
+from std.Path use refl, ◌≡◌, subst, sym
 
 mod _ (mir : Bytes) (xs : List Library) (file : Image) (fuel : ℕ) where
   pub record Checked : Type 0 where
@@ -64,3 +65,33 @@ mod _ (mir : Bytes) (xs : List Library) (file : Image) (fuel : ℕ) where
       let (boot, proof) = load mir xs fuel plan file checked in
       let d = run boot.guest.program fuel boot.initial in
       refine installed joined ready boot (sound mir xs joined [] d plan proof)
+
+  -- The function list comes from the source side. Check it against every
+  -- linked record before replaying the guest against the lowered program.
+  pub record FromSource (ss : List Source) (joined : Link mir xs) : Type 0 where
+    pub installed : Certified mir xs none
+    pub agreement : Agreement environment (wire xs mir) (image xs joined.application) ss
+    pub start : Initialized mir xs joined
+    pub boot : Instance file
+    pub execution : (n : ℕ) (path : Path boot.guest.program boot.initial n) →
+        Prefix (lowered (program xs joined.application) ss) boot.guest.program boot.initial fuel n path
+    pub worker : Observations (lowered (program xs joined.application) ss) boot.guest.program boot.initial fuel
+
+  pub validate-source : (ss : List Source) → Certified mir xs none → (joined : Link mir xs) →
+      Rows ss (functions (image xs joined.application)) → Ready mir xs →
+      (plan : Plan) → Accept mir xs fuel plan file → FromSource ss joined
+  validate-source ss installed joined rows ready plan checked =
+      let agreement = match-source environment (wire xs mir) (image xs joined.application) ss joined.parsed rows in
+      let (boot, proof) = load mir xs fuel plan file checked in
+      let guest = boot.guest.program in
+      let d = run guest fuel boot.initial in
+      let runs = subst (λ q. Allowed q [] d) (sym agreement.exact) (sound mir xs joined [] d plan proof) in
+      let p = lowered (program xs joined.application) ss in
+      let execution = follow p (refl, refl) guest boot.initial fuel runs in
+      record {
+        installed = installed; agreement = agreement;
+        start = initialize mir xs joined ready;
+        boot = boot;
+        execution = execution;
+        worker = observe p guest boot.initial fuel runs execution
+      }

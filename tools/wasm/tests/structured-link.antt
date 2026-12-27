@@ -1,0 +1,61 @@
+-- Supply the two trees separately from the table. The callers can agree
+-- on a return value even when their bodies or entry modes differ.
+from RattleLanguage.Syntax use copy, deref, int, u8
+from RattleWasmOutput.Entry use literal-rhs, sum-rhs, mir
+from RattleWasmOutput.MirDecoder use Record
+from RattleWasmOutput.MirPayload use encode-function, payload, resume, start
+from RattleWasmOutput.StructuredLink use Source, Rows
+from RattleWasmOutput.StructuredSource use entry-sfunc
+from std.List use [], ◌∷◌
+from std.Path use refl
+
+abbrev ordinary : Source
+ordinary = record {
+    id = 7; name = [ 97 ]; arity = 0; entry = start;
+    tree = entry-sfunc (sum-rhs 19 23)
+}
+
+abbrev suspended : Source
+suspended = record {
+    id = 8; name = [ 98 ]; arity = 0; entry = resume (deref (copy 1) (int u8)) 0 2;
+    tree = entry-sfunc (literal-rhs 42)
+}
+
+abbrev first : Record
+first = record {
+    id = 7; name = [ 97 ];
+    body = encode-function (mir (sum-rhs 19 23))
+}
+
+abbrev second : Record
+second = record {
+    id = 8; name = [ 98 ];
+    body = payload (record { entry = resume (deref (copy 1) (int u8)) 0 2; written = mir (literal-rhs 42) })
+}
+
+pub checked-rows : Rows [ ordinary, suspended ] [ first, second ]
+checked-rows = ((refl, refl, refl), ((refl, refl, refl), tt))
+
+pub missing : Rows [ ordinary, suspended ] [ first ] → ⊥
+missing rows = rows.1
+
+pub extra : Rows [ ordinary ] [ first, second ] → ⊥
+extra rows = rows.1
+
+pub reordered : Rows [ ordinary, suspended ] [ second, first ] → ⊥
+reordered rows = cc rows.0.0
+
+pub renamed : Rows [ ordinary ] [ record first { name = [ 98 ] } ] → ⊥
+renamed rows = cc rows.0.1
+
+pub changed-arity : Rows [ record ordinary { arity = 1 } ] [ first ] → ⊥
+changed-arity rows = cc rows.0.2
+
+pub swapped : Rows [ ordinary ] [ record first { body = encode-function (mir (sum-rhs 23 19)) } ] → ⊥
+swapped rows = cc rows.0.2
+
+pub restarted : Rows [ record suspended { entry = start } ] [ second ] → ⊥
+restarted rows = cc rows.0.2
+
+pub changed-labels : Rows [ record suspended { entry = resume (deref (copy 1) (int u8)) 0 3 } ] [ second ] → ⊥
+changed-labels rows = cc rows.0.2

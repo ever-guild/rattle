@@ -27,6 +27,9 @@ from RattleWasmOutput.Entry use
 from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles, linked-entry, extend, simulate-progress
 from RattleWasmOutput.MirInitial use Preserves, literal as keep-literal, sum as keep-sum
 from RattleWasmOutput.MirTogether use Standard, WellFormed, Reads, selects
+from RattleWasmOutput.MirRead use decode-function
+from RattleWasmOutput.MirPayload use start
+from RattleWasmOutput.StructuredLink use Source as FunctionSource, written, Selected, select
 from RattleWasmOutput.Must use coverage, progress as force-path
 from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles, simulate-credit, linked-credit
 from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit, encode-function, main-name, credit-name, limit-name
@@ -178,13 +181,22 @@ expected (operand (constant (int u8) a)) = some a
 expected (binary (plus strict) (int u8) (constant (int u8) a) (constant (int u8) b)) = some (a + b)
 expected _ = none
 
+abbrev pub main-source : Rvalue → FunctionSource
+main-source rhs = record { id = main-id; name = main-name; arity = 0; entry = start; tree = entry-sfunc rhs }
+
+abbrev Decoded : Rvalue → Type 0
+Decoded rhs = decode-function (encode-function (entry-mir rhs)) ≡ some (written (main-source rhs))
+
+reads-main : (rhs : Rvalue) → Decoded rhs → Reads (entry-mir rhs)
+reads-main rhs decoded = rw decoded refl
+
 -- A byte occupies the low octet of a constant. The remaining seven are
 -- zero. The decoder reads the operands before the sum runs.
-literal-reads : (n : ℕ) → n < 256 → Reads (entry-mir (literal-rhs n))
+literal-reads : (n : ℕ) → n < 256 → Decoded (literal-rhs n)
 literal-reads n h = simp ((ltb-eq-true_iff n 18446744073709551616).1 omega,
     mod-eq_of_lt h, div-eq_of_lt h, add-zero, (ltb-eq-true_iff n 256).1 h, (eqb-eq-true_iff n n).1 refl)
 
-sum-reads : (a b : ℕ) → a + b < 256 → Reads (entry-mir (sum-rhs a b))
+sum-reads : (a b : ℕ) → a + b < 256 → Decoded (sum-rhs a b)
 sum-reads a b h =
     let left : a < 256 = omega in
     let right : b < 256 = omega in
@@ -198,7 +210,7 @@ Gives result =
     (eval-func context (entry-sfunc result.0) [] ≡ pure (Value.int u8 (pos result.1))) ×
     (expected result.0 ≡ some result.1) × (result.1 < 256)
     × (encode-function (entry-mir result.0) ≡ payload (entry-mir result.0))
-    × Reads (entry-mir result.0)
+    × Decoded result.0
 
 abbrev Valid : Option Expr → Type 0
 Valid value = Every Gives (value >>= evaluate)
@@ -472,15 +484,16 @@ credit-tree bs = parse-credit bs >>= λ r.
 abbrev pub EntryLowering : Bytes → Bytes → Rvalue → Type 0
 EntryLowering bs file rhs = EntryUnit file rhs × (entry-tree bs ≡ some (entry-sfunc rhs))
     × Lowering (entry-sfunc rhs) (entry-mir rhs)
-    × Resolves [ file ] main-id (entry-mir rhs) × Standard file
+    × Resolves [ file ] main-id (entry-mir rhs) × Standard file × Selected file (main-source rhs)
 
 pub lower-entry : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
     EntryRecords rhs file → WellFormed file → EntryLowering bs file rhs
 lower-entry bs file rhs n parsed packed formed =
-    let reads = (subst (Every Gives) parsed (parse-valid bs)).4 in
+    let decoded = (subst (Every Gives) parsed (parse-valid bs)).4 in
     let unit = entry-unit-from-source-records bs file rhs n parsed packed in
     (unit, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
-     selects file main-id main-name (entry-mir rhs) formed unit reads, entry-depth file rhs formed packed)
+     selects file main-id main-name (entry-mir rhs) formed unit (reads-main rhs decoded),
+     entry-depth file rhs formed packed, select file (main-source rhs) (entry-mir rhs) unit decoded)
 
 -- The typed encoding fixes the expression used when the entry is linked
 -- with other files. The host cannot substitute a different expression.
@@ -509,11 +522,18 @@ entry-translation bs file bytes rhs n budget imm runtime names parsed packed for
     let combined = extend rhs n imm (preserved encoding) result path in
     (parsed, packed, linked, isolated, linked-entry file rhs n imm lowering.3 lowering.4 combined)
 
+abbrev pub credit-source : FunctionSource
+credit-source = record { id = credit-id; name = credit-name; arity = 0; entry = start; tree = credit-sfunc }
+
+abbrev pub limit-source : FunctionSource
+limit-source = record { id = limit-id; name = limit-name; arity = 0; entry = start; tree = wrapper-sfunc }
+
 abbrev pub CreditLowering : Bytes → Bytes → Type 0
 CreditLowering bs file = CreditUnit file × (credit-tree bs ≡ some credit-sfunc)
     × Lowering credit-sfunc credit-mir × Lowering wrapper-sfunc limit-wrapper
     × Resolves [ file ] credit-id credit-mir × Resolves [ file ] limit-id limit-wrapper
     × (resolve [ file ] foreign-id ≡ none) × Standard file
+    × Selected file credit-source × Selected file limit-source
 
 pub lower-credit : (bs file : Bytes) → Credit bs → CreditRecords file →
     WellFormed file → CreditLowering bs file
@@ -524,7 +544,8 @@ lower-credit bs file parsed packed formed =
         (refl, lower-func-sound context wrapper-sfunc),
         selects file credit-id credit-name credit-mir formed unit.0 refl,
         selects file limit-id limit-name limit-wrapper formed unit.1 refl,
-        environment.0, environment.1)
+        environment.0, environment.1, select file credit-source credit-mir unit.0 refl,
+        select file limit-source limit-wrapper unit.1 refl)
 
 -- Check the runtime layout, both bodies selected by the export and the
 -- query import. Derive both simulations for every permitted reply.
