@@ -64,7 +64,7 @@ Record source and tool revisions, flags, input and output digests, applied limit
 
 The pilot used [unproved linking](https://github.com/ever-guild/rattle/blob/eddf482896cb6552ec5566c951a60f856d181f8c/scripts/build-with-rattle.sh) and checked no AnTT proofs
 
-Report `proof: unchecked` even when every execution agrees because the WASM translation has no correctness theorem
+Keep `proof: unchecked` on application reports. The [entry and credit proofs](../tools/wasm/proofs/output/src/Source.antt) cover specific source forms, MIR records and module layouts. They leave translation correctness for arbitrary programs open
 
 ## Required for alpha.3
 
