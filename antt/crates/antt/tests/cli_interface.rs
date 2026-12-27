@@ -1271,6 +1271,49 @@ mod linked_inputs {
     }
 
     #[test]
+    fn c93_trusted_interface_invalidates_a_cached_caller_when_generation_changes() {
+        let room = Room::new("c93-trusted-generation");
+        let run = ["check", "--interfaces", "top"];
+        room.step("m", "m", &[], UNIT);
+        room.library("top", "top", &["m"], "x : m.T\nx = m.mk\n");
+        room.is(&run, 0, "not rechecked");
+        room.is(&run, 0, "not rechecked");
+
+        let changed = "pub T : Type 0\nT = ⊥\n\npub mk : Unit {0}\nmk = tt\n";
+        room.step("m", "m", &[], changed);
+        room.is(&run, 1, "TypeMismatch");
+
+        room.step("m", "m", &[], UNIT);
+        room.is(&run, 0, "not rechecked");
+    }
+
+    #[test]
+    fn c93_link_refuses_a_truncated_or_missing_generation_and_recovers() {
+        let room = c93_foo_room("c93-interrupted-generation", false);
+        let path = room.0.join("m.iantt");
+        let complete = std::fs::read(&path).expect("a complete lower interface");
+        assert!(complete.len() > 32);
+        let positive = || {
+            let (ended, said) = c93_foo_link(&room);
+            assert_eq!(ended, Some(0), "complete generation: {said}");
+            assert!(said.contains("of one build"), "{said}");
+        };
+        positive();
+        for missing in [false, true] {
+            if missing {
+                std::fs::remove_file(&path).expect("removed the interface");
+            } else {
+                room.write("m.iantt", &complete[..complete.len() - 32]);
+            }
+            let (ended, said) = c93_foo_link(&room);
+            assert_eq!(ended, Some(2), "missing={missing}: {said}");
+            assert!(said.contains("m.iantt"), "{said}");
+            room.write("m.iantt", &complete);
+            positive();
+        }
+    }
+
+    #[test]
     fn c93_link_refuses_a_new_alternative_source_and_recovers_when_removed() {
         let room = c93_foo_room("c93-new-source-alternative", false);
         let (ended, said) = c93_foo_link(&room);

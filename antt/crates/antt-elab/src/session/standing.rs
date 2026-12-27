@@ -326,6 +326,7 @@ impl Now {
         };
         let lacks = below.is_some() && listed().is_some_and(|it| it.lacks(name));
         below::met_first((!lacks).then_some(cache), below, name)
+            .map(|(at, len)| (at.in_output(cache, &self.places.1), len))
     }
 
     /// For each module above `name` in the tree of modules, the [`crate::judged::shape`] that it would have with no child but the one on the way down to `name`.
