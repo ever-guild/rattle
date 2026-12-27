@@ -14,9 +14,12 @@ struct Work(PathBuf);
 
 impl Work {
     fn new() -> Work {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
         let dir = option_env!("CARGO_TARGET_TMPDIR")
             .map_or_else(std::env::temp_dir, PathBuf::from)
-            .join(format!("antt-hidden-operator-{}", std::process::id()));
+            .join(format!("antt-hidden-operator-{}-{id}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("project/src")).expect("test directory");
         Work(dir)
@@ -45,7 +48,7 @@ impl Work {
             .current_dir(project)
             .env("ANTT_CACHE_DIR", self.0.join("cache"))
             .env_remove("ANTT_CACHE_DEBUG")
-            .args(["check", "--no-cache", "src"])
+            .args(["check", "--no-cache", "src/Lib.antt"])
             .output()
             .expect("antt runs")
     }
@@ -83,6 +86,114 @@ impl Drop for Work {
 
 fn output(out: &Output) -> String {
     String::from_utf8_lossy(&[out.stdout.clone(), out.stderr.clone()].concat()).into_owned()
+}
+
+#[test]
+fn hidden_operator_refusal_is_preserved_at_project_entry() {
+    let work = Work::new();
+    let shorter = "infixl 20 ◌⊗◌\nabbrev ◌⊗◌ : Type 0 → Type 0 → Type 0\nA ⊗ B = ⊥\n\ninfixl 30 ◌!\nabbrev ◌! : Type 0 → Type 0\nA ! = A\n\n";
+    let hidden = format!(
+        "abbrev U : Type 0\nU = Unit {{0}}\n\n{shorter}infixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A ⊗ B !\n"
+    );
+    let source_out = work.check(&hidden);
+    let source_said = output(&source_out);
+    assert_eq!(source_out.status.code(), Some(1), "{source_said}");
+    assert!(
+        source_said.contains("is not in scope in its own"),
+        "{source_said}"
+    );
+
+    let project = work.0.join("project");
+    let folder_check = || {
+        Command::new(common::antt_program())
+            .current_dir(&project)
+            .env("ANTT_CACHE_DIR", work.0.join("cache"))
+            .env_remove("ANTT_CACHE_DEBUG")
+            .args(["check", "--no-cache", "."])
+            .output()
+            .expect("antt runs")
+    };
+    let folder_out = folder_check();
+    let folder_said = output(&folder_out);
+    assert_eq!(folder_out.status.code(), Some(1), "{folder_said}");
+    assert!(
+        folder_said.contains("is not in scope in its own"),
+        "{folder_said}"
+    );
+
+    let valid =
+        format!("abbrev U : Type 0\nU = Unit {{0}}\n\n{shorter}valid : Type 0\nvalid = U ⊗ U !\n");
+    let valid_source_out = work.check(&valid);
+    assert_eq!(
+        valid_source_out.status.code(),
+        Some(0),
+        "{}",
+        output(&valid_source_out)
+    );
+    let valid_folder_out = folder_check();
+    assert_eq!(
+        valid_folder_out.status.code(),
+        Some(0),
+        "{}",
+        output(&valid_folder_out)
+    );
+}
+
+#[test]
+fn hidden_long_operator_is_refused_with_short_operators_from_a_trusted_interface() {
+    let work = Work::new();
+    let producer = "pub mod Ops\n";
+    let producer_out = work.check(producer);
+    assert_eq!(
+        producer_out.status.code(),
+        Some(0),
+        "{}",
+        output(&producer_out)
+    );
+    let interface_out = work.interface(producer);
+    assert_eq!(
+        interface_out.status.code(),
+        Some(0),
+        "{}",
+        output(&interface_out)
+    );
+
+    let consumer = work.0.join("consumer");
+    std::fs::create_dir_all(consumer.join("src")).expect("consumer source directory");
+    std::fs::write(
+        consumer.join("antt-project.json"),
+        r#"{"name":"consumer","mounts":{"p":"../project.iantt"}}"#,
+    )
+    .expect("consumer project");
+    let check = |source: &str| {
+        std::fs::write(consumer.join("src/Lib.antt"), source).expect("consumer source");
+        Command::new(common::antt_program())
+            .current_dir(&work.0)
+            .env("ANTT_CACHE_DIR", work.0.join("cache"))
+            .env_remove("ANTT_CACHE_DEBUG")
+            .args(["check", "--interfaces", "consumer"])
+            .output()
+            .expect("antt runs")
+    };
+
+    let short_control = "from p.Ops use ◌⊗◌, ◌!\n\nabbrev U : Type 0\nU = Unit {0}\n\nvalid : Type 0\nvalid = U ⊗ U !\n";
+    let short_out = check(short_control);
+    assert_eq!(short_out.status.code(), Some(0), "{}", output(&short_out));
+
+    let qualified_control = "use p.Ops\n\nabbrev U : Type 0\nU = Unit {0}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A Ops.⊗ B Ops.!\n\nvalid : Type 0\nvalid = U Ops.⊗ U Ops.!\n";
+    let qualified_out = check(qualified_control);
+    assert_eq!(
+        qualified_out.status.code(),
+        Some(0),
+        "{}",
+        output(&qualified_out)
+    );
+
+    let hidden = "from p.Ops use ◌⊗◌, ◌!\n\nabbrev U : Type 0\nU = Unit {0}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A ⊗ B !\n";
+    let hidden_out = check(hidden);
+    let said = output(&hidden_out);
+    assert_eq!(hidden_out.status.code(), Some(1), "{said}");
+    assert!(said.contains("is not in scope in its own"), "{said}");
 }
 
 #[test]
