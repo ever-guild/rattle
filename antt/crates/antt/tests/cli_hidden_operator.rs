@@ -197,6 +197,102 @@ fn hidden_long_operator_is_refused_with_short_operators_from_a_trusted_interface
 }
 
 #[test]
+fn approved_axiom_identity_survives_formatting_and_detects_operator_dependency_changes() {
+    let work = Work::new();
+    let project = work.0.join("project");
+    std::fs::write(project.join("antt-project.json"), r#"{"name":"p"}"#).expect("project config");
+    let source = "pub mod Ops\nuse p.Ops\n\nabbrev U : Type 0\nU = Unit {0}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A Ops.⊗ B Ops.!\n\naxiom ax : U Ops.⊗ U Ops.!\n";
+    work.write_source(&project, source);
+
+    let report = |pin: Option<&str>| {
+        let mut command = Command::new(common::antt_program());
+        command
+            .current_dir(&project)
+            .env("ANTT_CACHE_DIR", work.0.join("cache"))
+            .env_remove("ANTT_CACHE_DEBUG")
+            .args(["report", "--no-cache"]);
+        if let Some(pin) = pin {
+            command.args(["--allow-axioms", pin]);
+        }
+        command.arg("src/Lib.antt").output().expect("antt runs")
+    };
+    let document = |out: &Output| {
+        serde_json::from_slice::<serde_json::Value>(&out.stdout)
+            .unwrap_or_else(|_| panic!("{}", output(out)))
+    };
+    const AXIOM: &str = "p.ax";
+
+    let candidate = report(None);
+    assert_eq!(candidate.status.code(), Some(1), "{}", output(&candidate));
+    let candidate_doc = document(&candidate);
+    let pin = format!(
+        "{AXIOM}={}",
+        candidate_doc["axiom_digests"][AXIOM]
+            .as_str()
+            .expect("candidate axiom digest")
+    );
+    let before = report(Some(&pin));
+    assert_eq!(before.status.code(), Some(0), "{}", output(&before));
+    let before = document(&before);
+    assert_eq!(before["axioms"], serde_json::json!([AXIOM]));
+    assert!(
+        before
+            .get("axioms_not_accepted")
+            .is_none_or(|names| names == &serde_json::json!([]))
+    );
+    assert_eq!(before["axiom_statements"][AXIOM]["complete"], true);
+
+    let formatted_out = work.fmt(source);
+    assert_eq!(
+        formatted_out.status.code(),
+        Some(0),
+        "{}",
+        output(&formatted_out)
+    );
+    let formatted = String::from_utf8_lossy(&formatted_out.stdout).into_owned();
+    work.write_source(&project, &formatted);
+    let after_fmt = report(Some(&pin));
+    assert_eq!(after_fmt.status.code(), Some(0), "{}", output(&after_fmt));
+    let after_fmt = document(&after_fmt);
+    assert_eq!(
+        before["axiom_statements"], after_fmt["axiom_statements"],
+        "formatting changed the approved statement identity"
+    );
+    assert_eq!(
+        before["axiom_digests"], after_fmt["axiom_digests"],
+        "formatting changed the approved digest"
+    );
+
+    let same_source =
+        std::fs::read_to_string(project.join("src/Lib.antt")).expect("formatted source");
+    let changed_ops = OPS.replace("A ⊗ B = ⊥", "A ⊗ B = A");
+    assert_ne!(
+        changed_ops, OPS,
+        "the dependency edit must change the operator body"
+    );
+    std::fs::write(project.join("src/Ops.antt"), changed_ops).expect("changed dependency");
+    assert_eq!(
+        std::fs::read_to_string(project.join("src/Lib.antt")).expect("source spelling"),
+        same_source,
+        "the axiom source spelling changed with its dependency"
+    );
+
+    let changed = report(Some(&pin));
+    assert_eq!(changed.status.code(), Some(1), "{}", output(&changed));
+    let changed = document(&changed);
+    assert_eq!(changed["axioms"], serde_json::json!([AXIOM]));
+    assert_eq!(changed["axioms_not_accepted"], serde_json::json!([AXIOM]));
+    assert_ne!(
+        changed["axiom_statements"][AXIOM],
+        before["axiom_statements"][AXIOM]
+    );
+    assert_ne!(
+        changed["axiom_digests"][AXIOM],
+        before["axiom_digests"][AXIOM]
+    );
+}
+
+#[test]
 fn hidden_long_operator_preempts_shorter_readings_and_keeps_valid_notation() {
     let work = Work::new();
     let shorter = "infixl 20 ◌⊗◌\nabbrev ◌⊗◌ : Type 0 → Type 0 → Type 0\nA ⊗ B = ⊥\n\ninfixl 30 ◌!\nabbrev ◌! : Type 0 → Type 0\nA ! = A\n\n";
