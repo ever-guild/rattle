@@ -106,6 +106,10 @@ function replaceByte(bytes, pattern, index, value) {
     return changed
 }
 
+test('Keep the other worker in place and rule out starvation', () => {
+    verifyTerm(read(new URL('./worker-routes.antt', import.meta.url), 'utf8'))
+})
+
 test('Follow an infinite loop through every finite prefix of the linked program', async (t) => {
     const app = build(t, 'fn main() -> u8 { loop {} }')
     const exits = build(t, 'fn main() -> u8 { loop { break; } 42 }')

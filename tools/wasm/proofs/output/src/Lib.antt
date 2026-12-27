@@ -13,6 +13,8 @@ pub mod Layout
 pub mod Trace
 pub mod Host
 pub mod Simulation
+pub mod Scheduler
+pub mod FairSuffix
 pub mod EntrySimulation
 pub mod CreditSimulation
 pub mod MemorySimulation
@@ -134,6 +136,8 @@ pub mod StaticDialogue
 pub mod StaticIndex
 pub mod StaticInstalled
 pub mod LoopProgress
+pub mod PoolProgress
+pub mod WorkerRoutes
 pub mod LoopTrace
 pub mod LoopSource
 pub mod LoopGuest

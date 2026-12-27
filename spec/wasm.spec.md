@@ -188,7 +188,11 @@ The [join proof](../tools/wasm/proofs/output/src/WorkerJoin.antt) starts with th
 
 The [target path](../tools/wasm/proofs/output/src/ConcurrencySimulation.antt) keeps the scan history, pending calls and queue between turns. B and C each emit a stdout request and a reply. The [witness](../tools/wasm/tests/worker-run.antt) rules out a single move for both writes. A child already in the pool can finish while A holds slot 14
 
-The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution for every supported program. The local scheduling proofs do not establish that match
+After a [finite prefix](../tools/wasm/proofs/output/src/FairSuffix.antt), each active worker can follow its own [instruction sequence](../tools/wasm/proofs/output/src/WorkerRoutes.antt). Each selected worker must be awake. Every slot in the pool must get another turn after a finite delay. Each silent turn spends part of that worker's [budget](../tools/wasm/proofs/output/src/Scheduler.antt). Only a MIR step by that worker can replenish it
+
+The [pool proof](../tools/wasm/proofs/output/src/PoolProgress.antt) constructs a fair MIR run for any such schedule while the workers leave shared memory unchanged and make no host calls. The [two-worker test](../tools/wasm/tests/worker-routes.antt) rejects a schedule that always picks the first worker
+
+The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution across shared writes and host calls for every supported program
 
 At [2f08d7d07](https://github.com/ever-guild/rattle/commit/2f08d7d073ff38d5a2cf9e0d6c4b5eb17649c81a) the local archive used Node.js 24.21.0 and the compiler, generator and libraries from [the untagged build](https://github.com/ever-guild/rattle/actions/runs/51529849966). All 41 case records matched without skips. AnTT checked all 1,543 declarations in the output library without a cache and replayed the worker from the unpacked archive. The [controls](../tools/wasm/tests/host-step.test.mjs) change the store address, slot, argument, output, notification recipient or memory. Each changed claim must fail
 

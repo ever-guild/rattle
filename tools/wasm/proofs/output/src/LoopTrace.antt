@@ -6,12 +6,15 @@ from RattleDenotation.Platform use Event
 from RattleDenotation.Program use Program
 from RattleMachine.Fairness use Run as Execution, IsFair, MayHang, NeverHalts, Terminates
 from RattleMachine.Machine use
-    State, Step, Steps, Starts, MayHaveTrace, Outcome, trace_of
+    State, Step, Steps, Starts, MayHaveTrace, Outcome, trace_of, no_steps
 from RattleMachine.Thread use Thread, new_thread
 from RattleMemory.Memory use Memory
 from RattleWasm.Machine use
     Config, Store, Frame, active, finished, faulted, Step as Instruction, Run, halt, next, Invocation, Exported, Callee
 from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem
+from RattleWasmOutput.Host use Import
+use RattleWasmOutput.WorkerRoutes
 from RattleWasmOutput.Entry use name, start, signature
 from RattleWasmOutput.LaunchMemory use During
 from RattleWasmOutput.LoopProgress use Turn, run, fair, alive
@@ -69,6 +72,39 @@ mod _ (p : Program) (l : Loaded p) (m : Module) (st : Store) (r : Route p m st) 
 
   pub diverges : (hang : MayHang) → Terminates p entry (IsFair hang) → ⊥
   diverges hang total = total source beginning (served hang) endless
+
+  -- The installed entry occupies slot zero. Reuse its exact instruction
+  -- and MIR steps in any interleaving that reaches this local state.
+  abbrev pub worker : WorkerRoutes.Route p m st.memory
+  worker = record {
+      at = λ n. record {
+        top = r.top n; stack = r.stack n; globals = st.globals;
+        thread = r.thread n; credit = r.credit n
+      };
+      exact = r.exact;
+      turns = r.turns
+    }
+
+  abbrev positions : List (WorkerRoutes.Cursor p m st.memory)
+  positions = [ record { route = worker; index = 0 } ]
+
+  mod _ (imports : List Import) (bg : WorkerSystem) where
+    abbrev order : ℕ → ℕ
+    order = WorkerRoutes.cycle p m st.memory (world l.memory) imports bg positions
+
+    abbrev schedule : WorkerRoutes.Schedule p m st.memory (world l.memory) imports bg positions order
+    schedule = WorkerRoutes.cyclic p m st.memory (world l.memory) imports bg positions
+        omega (λ _ _. refl)
+
+    abbrev pub Scheduled : MayHang → (Words → Memory → Type 0) → Type 0
+    Scheduled hang view = WorkerRoutes.Checked p m st.memory (world l.memory) imports bg
+        positions order schedule entry (source.state 0) hang view
+
+    pub interleave : (hang : MayHang) (view : Words → Memory → Type 0) →
+        view st.memory l.memory → Scheduled hang view
+    interleave hang view backing =
+        WorkerRoutes.validate p m st.memory (world l.memory) imports bg positions order schedule
+            entry (source.state 0) hang view backing beginning (no_steps _)
 
   pub path : (n k : ℕ) → Run m k (guest n) (guest (k + n))
   path n zero = let same : 0 + n ≡ n = omega in rw same halt
@@ -164,6 +200,8 @@ mod _ (p : Program) (l : Loaded p) (m : Module) (st : Store)
         × During relation (bytes (guest p l m st route n)) ((source p l m st route).state n)
     pub never : NeverHalts (source p l m st route)
     pub fair-run : (hang : MayHang) → IsFair hang (source p l m st route)
+    pub scheduled : (imports : List Import) (bg : WorkerSystem) (hang : MayHang) →
+        Scheduled p l m st route imports bg hang relation
     pub not-total : (hang : MayHang) → Terminates p entry (IsFair hang) → ⊥
 
   pub prove : {i : ℕ} → Exported m.exports name i → Callee m i signature start →
@@ -177,5 +215,6 @@ mod _ (p : Program) (l : Loaded p) (m : Module) (st : Store)
       cannot-trap = no-trap p l m st r;
       observations = λ n. (refl, backing);
       never = endless p l m st r; fair-run = served p l m st r;
+      scheduled = λ imports bg hang. interleave p l m st r imports bg hang relation backing;
       not-total = diverges p l m st r
     }

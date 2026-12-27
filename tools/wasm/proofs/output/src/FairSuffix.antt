@@ -1,0 +1,89 @@
+-- A worker pool can start after calls, allocations and spawns. Keep the
+-- actual finite prefix when using an infinite execution to refute termination.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌≤◌
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use all
+from RattleMachine.Fairness use
+    Run, IsFair, MayHang, HasTurn, NeverHalts, access_count, missed_writes
+from RattleMachine.History use Message
+from RattleMachine.Machine use State, Step, Steps, no_steps, first_step, running, halted, pauses
+from RattleMachine.Thread use Thread
+from RattleMachine.World use World
+from native.Bool use leb
+from std.List use List, []
+from std.Path use refl, ◌≡◌, ap, subst
+
+abbrev Active : State → Type 0
+Active s = (ts : List Thread) × (w : World) × (s ≡ running ts w)
+
+mod _ {p : Program} where
+  active : (a b : State) → Step p a b → Active b → Active a
+  active (running ts w) _ _ _ = (ts, w, refl)
+  active (halted _ _) _ (pauses _) live = live
+
+  mod _ (s : State) (tail : Run p) (take : Step p s (tail.state 0)) where
+    abbrev states : ℕ → State
+    states zero = s
+    states (suc n) = tail.state n
+
+    abbrev prepend : Run p
+    prepend = record {
+        state = states;
+        step = elim [ zero ↦ take | suc n ↦ tail.step n ]
+      }
+
+  mod _ (hang : MayHang) (tail : Run p) where
+    -- Every worker still gets a turn. A read in the prefix may have
+    -- missed a write. No read from the beginning of the tail does.
+    pub record Joined (s : State) : Type 0 where
+      pub run : Run p
+      pub start : s ≡ run.state 0
+      pub live : NeverHalts run
+      pub offset : ℕ
+      pub suffix : (n : ℕ) → run.state (offset + n) ≡ tail.state n
+      pub served : (id now : ℕ) → (later : ℕ) × now ≤ later × HasTurn hang run id later
+      pub current : (n : ℕ) → offset ≤ n → missed_writes (run.step n) ≡ []
+
+    pub join : {a b : State} → Steps p a b → Joined b → Joined a
+    join (no_steps _) later = later
+    join {a} (first_step head rest) later =
+        let q = join rest later in
+        let first = subst (Step p a) q.start head in
+        record {
+          run = prepend a q.run first;
+          start = refl;
+          live = elim [
+            | zero ↦ active a (q.run.state 0) first (q.live 0)
+            | suc n ↦ q.live n
+          ];
+          offset = suc q.offset;
+          suffix = λ n.
+            let equal : suc q.offset + n ≡ suc (q.offset + n) = omega in
+            rw equal (q.suffix n);
+          served = λ id now.
+            let (time, late, moved) = q.served id now in
+            (suc time, omega, moved);
+          current = elim [
+            | zero ↦ λ never. absurd (omega only never)
+            | suc n ↦ λ late. q.current n (omega only late)
+          ]
+        }
+
+    pub fair : {s : State} (q : Joined s) → IsFair hang q.run
+    fair q = record {
+        to_threads = q.served;
+        to_writes = λ now. (q.offset, λ n late.
+          ap (all (λ (w : Message). leb (access_count (q.run.state now)) w.access))
+            (q.current n late))
+      }
+
+    pub extend : NeverHalts tail → IsFair hang tail →
+        ((n : ℕ) → missed_writes (tail.step n) ≡ []) →
+        (s : State) → Steps p s (tail.state 0) → Joined s
+    extend live served fresh s prefix =
+        join prefix (record {
+          run = tail; start = refl; live = live; offset = 0;
+          suffix = λ n. let equal : 0 + n ≡ n = omega in ap tail.state equal;
+          served = served.to_threads;
+          current = λ n _. fresh n
+        })

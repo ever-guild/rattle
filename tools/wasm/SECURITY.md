@@ -92,6 +92,8 @@ The [load and store proofs](proofs/output/src/MemoryOps.antt) require a successf
 
 The [loop proof](proofs/output/src/LoopInstalled.antt) covers [two programs](tests/divergence.test.mjs). One has an empty loop. The other increments a word using [the installed method](proofs/output/src/WordMethod.antt). Both machines keep running with one thread and unchanged memory. The host can still cut execution short. The proof makes no timing claim
 
+The [worker proof](proofs/output/src/WorkerRoutes.antt) takes a reachable pool and one checked instruction sequence per worker. The scheduler must pick an awake worker on each turn and revisit every slot after a finite delay. Shared memory stays fixed throughout those sequences. The [test](tests/worker-routes.antt) checks two workers in the model. It does not show that either loop launches another worker
+
 For [four read-only programs](tests/statics.test.mjs), the [execution proof](proofs/output/src/StaticSimulation.antt) starts at the exported entry. It checks every read against the MIR in order and preserves the store at every prefix. The [pointer example](proofs/output/src/StaticInstalled.antt) also checks the seven installed libraries. The [lookup proof](proofs/output/src/StaticIndex.antt) skips a library block only when its ID cannot match the requested static. Other access paths, concurrent writes and arbitrary library data remain open
 
 The [Counter certificate](proofs/counter.mjs) checks the source, both application bodies, format strings and [linked functions](proofs/output/src/CounterLinks.antt). It compares the direct calls with the MIR. A matching name alone cannot establish what a library function does

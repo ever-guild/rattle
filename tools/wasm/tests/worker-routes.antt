@@ -1,0 +1,61 @@
+-- Pick two active workers with independent stacks and counters. Start
+-- anywhere on their checked routes, including a pause in a library call.
+from Prim.Native.Nat use ℕ, suc
+from RattleDenotation.Program use Program
+from RattleMemory.Memory use Memory
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.MirInitial use world
+from RattleWasmOutput.WorkerRoutes use Cursor, Core, Schedule, cycle, cyclic, positions, pool-at, only, runs
+from std.List use List, [], ◌∷◌
+from std.Option use some, some-injective
+from std.Path use refl, ◌≡◌, ap, sym
+from native.List use get_elem?
+
+mod _ (p : Program) (m : Module) (bytes : List ℕ) (ram : Memory)
+    (imports : List Import) (bg : WorkerSystem) (a b : Cursor p m bytes) where
+  abbrev start : List (Cursor p m bytes)
+  start = [ a, b ]
+
+  abbrev pick : ℕ → ℕ
+  pick = cycle p m bytes (world ram) imports bg start
+
+  abbrev Order : (ℕ → ℕ) → Type 0
+  Order = Schedule p m bytes (world ram) imports bg start
+
+  abbrev turns : Order pick
+  turns = cyclic p m bytes (world ram) imports bg start omega (λ _ _. refl)
+
+  abbrev at : ℕ → List (Cursor p m bytes)
+  at = positions p m bytes (world ram) imports bg start pick
+
+  abbrev pool : ℕ → WorkerSystem
+  pool = pool-at p m bytes (world ram) imports bg start pick
+
+  pub first-three : at 3 ≡
+      [ record a { index = suc (suc a.index) }, record b { index = suc b.index } ]
+  first-three = refl
+
+  pub execution : (n : ℕ) → Core p m bytes (pick n) (pool n) (pool (suc n))
+  execution = runs p m bytes (world ram) imports bg start pick turns
+
+  pub shared : (other : ℕ → WorkerSystem) → pool 0 ≡ other 0 →
+      ((n : ℕ) → Core p m bytes (pick n) (other n) (other (suc n))) →
+      (n : ℕ) → (other n).shared-memory ≡ bytes
+  shared other initial step n =
+      let equal = only p m bytes (world ram) imports bg start pick turns other initial step n in
+      ap WorkerSystem.shared-memory (sym equal)
+
+  pub no-stale-position : get_elem? (at 1) 0 ≡ some a → ⊥
+  no-stale-position old =
+      let wrong : suc a.index ≡ a.index = ap (λ c. c.index) (some-injective _ _ old) in
+      omega
+
+  pub no-starvation : Order (λ _. 0) → ⊥
+  no-starvation bad =
+      let wrong : 0 ≡ 1 = (bad.fair 1 0).1 omega in
+      omega
+
+  pub no-missing-slot : Order (λ _. 2) → ⊥
+  no-missing-slot bad = omega (bad.inside 0)

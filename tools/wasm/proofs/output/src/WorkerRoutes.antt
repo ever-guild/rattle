@@ -1,0 +1,203 @@
+-- Pick the worker first. Its local route fixes the only possible result
+-- of the next Core instruction. Other workers keep their positions.
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use MayHang
+from RattleMachine.Machine use State, Steps, Starts, is_asleep
+from RattleMachine.World use World
+from RattleMemory.Memory use Memory
+from RattleWasmOutput.LaunchMemory use During
+from RattleWasm.Machine use Config, Step
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, resume
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.LoopProgress use Turn
+from RattleWasmOutput.Must use store-of
+from RattleWasmOutput.PoolProgress use
+    Slot, config, read, Shift, choose, pool, state, Refinement, refine
+from RattleWasmOutput.Predict use Exact
+from RattleWasmOutput.Scheduler use Weak
+from native.List use get_elem?, length, set, length-map, map-set
+from native.Nat use mod-lt, mod-eq_of_lt, div-add-mod, mul-suc, add-mul-mod_self_left
+from std.Bool use false
+from std.List use List, [], ◌∷◌, map
+from std.Option use some, some-injective
+from std.Path use refl, ◌≡◌, ap, sym, subst, ◌∙◌
+
+abbrev Words : Type 0
+Words = List ℕ
+
+mod _ (p : Program) (m : Module) (bytes : Words) where
+  pub record Route : Type 0 where
+    pub at : ℕ → Slot
+    pub exact : (n : ℕ) → Exact m (config bytes (at n)) (config bytes (at (suc n)))
+    pub turns : (n : ℕ) → Turn p (at n).thread (at n).credit
+        (at (suc n)).thread (at (suc n)).credit
+
+  pub record Cursor : Type 0 where
+    pub route : Route
+    pub index : ℕ
+
+  abbrev pub here : Cursor → Slot
+  here c = c.route.at c.index
+
+  abbrev next : Cursor → Cursor
+  next c = record c { index = suc c.index }
+
+  abbrev advance : List Cursor → ℕ → List Cursor
+  advance [] _ = []
+  advance (c ∷ cs) zero = next c ∷ cs
+  advance (c ∷ cs) (suc i) = c ∷ advance cs i
+
+  size : (cs : List Cursor) (i : ℕ) → length (advance cs i) ≡ length cs
+  size [] _ = refl
+  size (_ ∷ _) zero = refl
+  size (_ ∷ cs) (suc i) = ap suc (size cs i)
+
+  locate : (cs : List Cursor) (i : ℕ) → i < length cs →
+      (c : Cursor) × (get_elem? (map here cs) i ≡ some (here c))
+      × (map here (advance cs i) ≡ set (map here cs) i (here (next c)))
+  locate [] _ hit = absurd omega
+  locate (c ∷ _) zero _ = (c, refl, refl)
+  locate (c ∷ cs) (suc i) hit =
+      let found = locate cs i omega in
+      (found.0, found.1, ap (λ rest. here c ∷ rest) found.2)
+
+  -- The instruction reads the current memory. Its store, including the
+  -- globals of the selected instance, determines the next pool state.
+  abbrev pub Core : ℕ → WorkerSystem → WorkerSystem → Type 0
+  Core i a b =
+      (x : Config) × (y : Config) × (get_elem? a.workers i ≡ some x)
+      × Step m (resume x a.shared-memory) y
+      × (b ≡ record a { workers = set a.workers i y; shared-memory = (store-of y).memory })
+
+  mod _ (w : World) (imports : List Import) (background : WorkerSystem) where
+    abbrev actual : List Cursor → WorkerSystem
+    actual cs = pool p w m bytes imports background (map here cs)
+
+    instruction : (cs : List Cursor) (i : ℕ) → i < length cs →
+        Core i (actual cs) (actual (advance cs i)) ×
+          ((other : WorkerSystem) → Core i (actual cs) other → actual (advance cs i) ≡ other)
+    instruction cs i hit =
+        let (c, at, update) = locate cs i hit in
+        let now = config bytes (here c) in
+        let later = config bytes (here (next c)) in
+        let selected = read (config bytes) (map here cs) i (here c) at in
+        let same = ap (map (config bytes)) update ∙ map-set (config bytes) (map here cs) i (here (next c)) in
+        let exact = c.route.exact c.index in
+        let last = ap (λ xs. record (actual cs) { workers = xs }) same in
+        ((now, later, selected, exact.0, last),
+         λ other proof.
+           let same-input = some-injective _ _ (sym selected ∙ proof.2) in
+           let output = exact.1 proof.1 (rw (← same-input) at proof.3) in
+           last ∙ ap (λ y. record (actual cs) {
+               workers = set (actual cs).workers i y;
+               shared-memory = (store-of y).memory
+             }) output ∙ sym proof.4)
+
+    mod _ (initial : List Cursor) (pick : ℕ → ℕ) where
+      abbrev pub positions : ℕ → List Cursor
+      positions zero = initial
+      positions (suc n) = advance (positions n) (pick n)
+
+      abbrev pub slots : ℕ → List Slot
+      slots n = map here (positions n)
+
+      abbrev pub pool-at : ℕ → WorkerSystem
+      pool-at n = actual (positions n)
+
+      count : (n : ℕ) → length (positions n) ≡ length initial
+      count zero = refl
+      count (suc n) = size (positions n) (pick n) ∙ count n
+
+      pub record Schedule : Type 0 where
+        pub inside : (n : ℕ) → pick n < length initial
+        pub awake : (n : ℕ) → is_asleep w (pick n) ≡ false
+        pub fair : Weak (λ id _. id < length initial) (λ id n. pick n ≡ id)
+
+      mod _ (schedule : Schedule) where
+        valid : (n : ℕ) → pick n < length (positions n)
+        valid n = rw (count n) (schedule.inside n)
+
+        pub step : (n : ℕ) → Shift p w m bytes (pick n) (slots n) (slots (suc n))
+        step n =
+            let (c, at, update) = locate (positions n) (pick n) (valid n) in
+            rw update (choose (pick n) (here c) (here (next c)) at (schedule.awake n)
+                (c.route.exact c.index).0 (c.route.turns c.index))
+
+        pub runs : (n : ℕ) → Core (pick n) (pool-at n) (pool-at (suc n))
+        runs n = (instruction (positions n) (pick n) (valid n)).0
+
+        pub only : (other : ℕ → WorkerSystem) → pool-at 0 ≡ other 0 →
+            ((n : ℕ) → Core (pick n) (other n) (other (suc n))) →
+            (n : ℕ) → pool-at n ≡ other n
+        only _ same _ zero = same
+        only other same moves (suc n) =
+            let previous = only other same moves n in
+            (instruction (positions n) (pick n) (valid n)).1 (other (suc n))
+                (subst (λ sys. Core (pick n) sys (other (suc n))) (sym previous) (moves n))
+
+        pub check : (main : Invocation) (s : State) (hang : MayHang) →
+            Starts p main s → Steps p s (state p w (slots 0)) →
+            Refinement p w m bytes slots pick step imports background main s hang
+        check main s hang start prefix =
+            refine p w m bytes slots pick step imports background main s hang served start prefix
+          where
+            served : Weak (λ id n. id < length (slots n)) (λ id n. pick n ≡ id)
+            served id now =
+                let (delay, grant) = schedule.fair id now in
+                let n = now + delay in
+                let size-at = length-map (positions n) here ∙ count n in
+                (delay, λ available. grant (rw size-at at available))
+
+        -- The hypothesis on foreign memory is needed once, at the
+        -- beginning of the interval. Every selected worker preserves it.
+        pub record Checked (main : Invocation) (s : State) (hang : MayHang)
+            (view : Words → Memory → Type 0) : Type 0 where
+          pub follows : (n : ℕ) → Core (pick n) (pool-at n) (pool-at (suc n))
+          pub unique : (other : ℕ → WorkerSystem) → pool-at 0 ≡ other 0 →
+              ((n : ℕ) → Core (pick n) (other n) (other (suc n))) →
+              (n : ℕ) → pool-at n ≡ other n
+          pub matches : Refinement p w m bytes slots pick step imports background main s hang
+          pub visible :
+              (other : ℕ → WorkerSystem) → pool-at 0 ≡ other 0 →
+              ((n : ℕ) → Core (pick n) (other n) (other (suc n))) →
+              (n : ℕ) → During view (other n).shared-memory
+                  (matches.execution.run.state (matches.execution.offset + n))
+
+        pub validate : (main : Invocation) (s : State) (hang : MayHang) →
+            (view : Words → Memory → Type 0) → view bytes w.memory →
+            Starts p main s → Steps p s (state p w (slots 0)) → Checked main s hang view
+        validate main s hang view seen start prefix =
+            let proof = check main s hang start prefix in
+            record {
+              follows = runs;
+              unique = only;
+              matches = proof;
+              visible = λ other same moves n.
+                let current = (proof.observations n).0 in
+                rw (current, ← only other same moves n) seen
+            }
+
+    -- A cyclic schedule exists for every nonempty pool of awake workers.
+    -- To reach a given slot, finish the current round and take its index.
+    abbrev pub cycle : List Cursor → ℕ → ℕ
+    cycle initial n = n % length initial
+
+    pub cyclic : (initial : List Cursor) → 0 < length initial →
+        ((id : ℕ) → id < length initial → is_asleep w id ≡ false) →
+        Schedule initial (cycle initial)
+    cyclic initial positive awake = record {
+        inside = λ n. mod-lt n positive;
+        awake = λ n. awake (cycle initial n) (mod-lt n positive);
+        fair = λ id now. (length initial - now % length initial + id,
+            λ present. arrives (length initial) positive id now present)
+      }
+      where
+        arrives : (count : ℕ) → 0 < count → (id now : ℕ) → id < count →
+            (now + (count - now % count + id)) % count ≡ id
+        arrives count nonempty id now inside =
+            let equal : now + (count - now % count + id) ≡ id + count * suc (now / count) =
+                  omega (div-add-mod now count, mod-lt now nonempty, mul-suc count (now / count)) in
+            rw equal (add-mul-mod_self_left id count (suc (now / count)) ∙ mod-eq_of_lt inside)
