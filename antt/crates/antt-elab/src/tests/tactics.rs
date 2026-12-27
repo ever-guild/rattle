@@ -3687,7 +3687,7 @@ pub(super) mod of_a_plugin {
 
     #[test]
     fn a_project_resolver_rechecks_a_changed_required_set_route_across_fresh_checks() {
-        use crate::project::{Library, Project, Source};
+        use crate::project::{Library, Mount, Project, Source};
         use crate::session::ProjectModules;
         use crate::session::entry::GuestUse;
         use crate::session::{Cache, Modules as _};
@@ -3715,6 +3715,16 @@ pub(super) mod of_a_plugin {
         std::fs::write(far.join("R.antt"), has_set).expect("wrote Far.R");
         std::fs::write(far.join("Q.antt"), no_set).expect("wrote Far.Q");
 
+        let oth = dir.join("Oth");
+        std::fs::create_dir_all(&oth).expect("made Oth");
+        std::fs::write(
+            oth.join("Lib.antt"),
+            "pub mod S\nabbrev pub V : Type 0\nV = ⊥\n",
+        )
+        .expect("wrote Oth");
+        let other_set = "abbrev pub U : Type 0\nU = ⊥\npub ruleset set = (U)\n";
+        std::fs::write(oth.join("S.antt"), other_set).expect("wrote Oth.S");
+
         let project = Project {
             file: dir.join(crate::project::PROJECT_FILE),
             libraries: vec![
@@ -3733,6 +3743,11 @@ pub(super) mod of_a_plugin {
                     source: Source::Plugin,
                     deps: vec![1],
                 },
+                Library {
+                    name: "Oth".into(),
+                    source: Source::Folder { src: oth },
+                    deps: Vec::new(),
+                },
             ],
             native_extensions: Vec::new(),
             axioms: Vec::new(),
@@ -3741,7 +3756,7 @@ pub(super) mod of_a_plugin {
         };
         antt_terms::with_large_stack(move |stack| {
             let trees = ["Fi.T.{first}", "Far.{V}", "Far.S.{set}"];
-            let uses = trees
+            let uses: Vec<_> = trees
                 .iter()
                 .flat_map(|tree| {
                     crate::plugin::use_tree_at(tree, crate::span::Span::new(0, tree.len()), stack)
@@ -3749,13 +3764,16 @@ pub(super) mod of_a_plugin {
                 })
                 .map(|leaf| GuestUse::new(leaf.path, leaf.rooted, leaf.brings))
                 .collect();
-            let plugins = Plugins::new(vec![Arc::new(Fi {
-                uses,
-                own_set: Some("Far.S.set"),
-            })])
-            .expect("one plug-in");
-            let mut resolve = WithPlugins::new(Box::new(ProjectModules::new(project, 0)), plugins)
-                .expect("Fi is a project library");
+            let open = |project| {
+                let plugins = Plugins::new(vec![Arc::new(Fi {
+                    uses: uses.clone(),
+                    own_set: Some("Far.S.set"),
+                })])
+                .expect("one plug-in");
+                WithPlugins::new(Box::new(ProjectModules::new(project, 0)), plugins)
+                    .expect("Fi is a project library")
+            };
+            let mut resolve = open(project.clone());
             let opts = CheckOptions {
                 cache: Some(Cache {
                     dir: dir.join("cache"),
@@ -3776,6 +3794,23 @@ pub(super) mod of_a_plugin {
                 assert!(report.module("top").expect("reported top").accepted());
             };
 
+            let refused = |resolve: &mut WithPlugins<'_>| {
+                let changed = check(resolve);
+                assert!(!changed.module("top").expect("reported top").accepted());
+                changed
+                    .modules
+                    .iter()
+                    .flat_map(|module| {
+                        module
+                            .stopped
+                            .iter()
+                            .chain(module.decls.iter().flat_map(|decl| &decl.errors))
+                    })
+                    .map(|error| error.words().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+
             accepted(&mut resolve);
             for (file, edit, restore, expected) in [
                 (
@@ -3793,24 +3828,48 @@ pub(super) mod of_a_plugin {
                     None => std::fs::remove_file(&path),
                 }
                 .expect("changed the route to the required set");
-                let changed = check(&mut resolve);
-                assert!(!changed.module("top").expect("reported top").accepted());
-                let errors = changed
-                    .modules
-                    .iter()
-                    .flat_map(|module| {
-                        module
-                            .stopped
-                            .iter()
-                            .chain(module.decls.iter().flat_map(|decl| &decl.errors))
-                    })
-                    .map(|error| error.words().into_owned())
-                    .collect::<Vec<_>>()
-                    .join("\n");
+                let errors = refused(&mut resolve);
                 assert!(errors.contains(expected), "{file}: {errors}");
                 std::fs::write(&path, restore).expect("restored the route");
                 accepted(&mut resolve);
             }
+
+            std::fs::write(far.join("Q.antt"), other_set).expect("gave Far.Q a set");
+            std::fs::write(
+                far.join("S.antt"),
+                "pub from Far.R use set, U\npub from Far.Q use set\n",
+            )
+            .expect("brought in both sets");
+            let errors = refused(&mut resolve);
+            assert!(
+                errors.contains("`set` is already brought in and names something else"),
+                "{errors}"
+            );
+            std::fs::write(far.join("S.antt"), facade).expect("restored the facade");
+            std::fs::write(far.join("Q.antt"), no_set).expect("restored Far.Q");
+            accepted(&mut resolve);
+
+            // A new project can read the same cache with different mounts.
+            let mut swapped = project;
+            swapped.libraries[0].deps = vec![1, 2, 3];
+            swapped.libraries[2].deps = vec![1, 3];
+            swapped.mounts = [0, 2]
+                .into_iter()
+                .flat_map(|by| {
+                    [(3, "Far"), (1, "Oth")].map(|(library, at)| Mount {
+                        by,
+                        library,
+                        at: at.into(),
+                    })
+                })
+                .collect();
+            let errors = refused(&mut open(swapped));
+            assert!(errors.contains("requires the set `Oth.S.set`"), "{errors}");
+            assert!(
+                errors.contains("could not be resolved through this module's imports"),
+                "{errors}"
+            );
+            accepted(&mut resolve);
             let _ = std::fs::remove_dir_all(&dir);
         });
     }
