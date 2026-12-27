@@ -131,6 +131,8 @@ memory m t c st k x run = (linked.5 m t c st k x run).1
     assert.throws(() => verifyTerm(claim(42, 43)), /TypeMismatch.*all-results/)
     assert.throws(() => verifyTerm(claim(42, 42, 'record st { memory = [] }')), /TypeMismatch.*memory/)
     // A thirteenth prediction would require a successor of a finished state.
+    assert.match(term, /covered = coverage entry\.3/)
+    assert.doesNotMatch(term, /decoded projection covered/)
     const extra = term.replace('covered : Coverage 12', 'covered : Coverage 13')
     assert.notEqual(extra, term)
     assert.throws(() => verifyTerm(extra), /TypeMismatch.*covered/)

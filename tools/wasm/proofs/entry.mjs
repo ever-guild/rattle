@@ -129,7 +129,7 @@ from std.Option use none, some
 from RattleWasmOutput.MirDecoder use EntryUnit, entry-unit
 from RattleWasmOutput.Source use EntryLowering, lower-entry, Entry as SourceEntry, Translation, EntryEvidence, checked-entry, entry-terms
 from RattleWasmOutput.Trace use Agreement, agree
-from RattleWasmOutput.Must use Coverage, progress
+from RattleWasmOutput.Must use Coverage, coverage, progress
 from native.Decide use dec_lt, dec_le
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use refl
@@ -171,12 +171,12 @@ abbrev names : List ℕ
 names = ${list(bytes.subarray(-197))}
 
 pub covered : Coverage ${budget} ${imm}
-covered = λ m t c st. ${'(refl, '.repeat(budget)}refl${')'.repeat(budget)}
+covered = coverage entry.3
 
 pub linked : Agreement (${rhs}) ${n} ${budget} ${imm} module-bytes runtime names
 unfolding dec_lt dec_le
 linked = agree {rhs = ${rhs}} {n = ${n}} {budget = ${budget}} {imm = ${imm}}
-    {bytes = module-bytes} {helpers = runtime} {names = names} entry (refl, refl, omega, refl) decoded projection covered
+    {bytes = module-bytes} {helpers = runtime} {names = names} entry (refl, refl, omega, refl) decoded projection
 
 pub simulated : EntrySimulated (${rhs}) ${n} ${imm}
 simulated = simulate-progress {rhs = ${rhs}} {n = ${n}} {imm = ${imm}} entry.0 (progress {imm = ${imm}} linked.2 covered)

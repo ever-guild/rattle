@@ -2,7 +2,7 @@
 -- A missing prediction says nothing about whether the engine can step.
 from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌%◌
 from native.Bool use eqb, ltb, ltb-eq-true_iff, ltb-eq-false_iff
-from native.List use take, drop, set, length, get_elem?, get_elem?-eq-none, take_left, drop_left
+from native.List use take, drop, set, length, length-append, get_elem?, get_elem?-eq-none, take_left, drop_left
 from std.Bool use cond
 from std.List use List, [], ◌∷◌, ◌++◌, reverse
 from std.Option use Option, some, none, some-injective, none-ne-some
@@ -23,6 +23,7 @@ from RattleWasm.Typing use Context, block-type, Labels, Step as Typed, Expressio
 
 from native.Nat use le_refl
 from RattleWasm.Module use Module
+from RattleWasmOutput.Entry use suffix as epilogue, addition
 from RattleWasm.Execution use Transition, State, running, returned, zeros,
     literal as push, plus, unary-step, binary-step, zero-divisor, discard as pop, get-local, set-local,
     tee-local, finish, early, unreachable
@@ -43,12 +44,12 @@ Fits (some x) a = x ≡ a
 
 -- Evaluate the immediate and locate the first byte after it. Core supplies
 -- the signed width and the validity of the encodings on actual steps.
-abbrev signed : Words → ℕ × Words
+abbrev pub signed : Words → ℕ × Words
 signed [] = (0, [])
 signed (b ∷ bs) = cond (ltb b 128) (cond (ltb b 64) b (4294967168 + b), bs)
     (let high = signed bs in ((high.0 * 128 + (b - 128)) % 4294967296, high.1))
 
-literal : {k v : ℕ} {bs rest : Words} → Signed32 k bs v rest → signed bs ≡ (v, rest)
+pub literal : {k v : ℕ} {bs rest : Words} → Signed32 k bs v rest → signed bs ≡ (v, rest)
 literal (positive {byte = b} _ small _) =
     rw ((ltb-eq-true_iff b 128).1 omega) (rw ((ltb-eq-true_iff b 64).1 small) refl)
 literal (negative {byte = b} _ large small _) =
@@ -137,10 +138,33 @@ skip f (unary-value _) bs = f bs
 skip f (binary-value _) bs = f bs
 skip f _ bs = none
 
-abbrev scan : ℕ → Words → Option Words
+abbrev pub scan : ℕ → Words → Option Words
 scan zero _ = none
 scan (suc n) [] = none
 scan (suc n) (op ∷ bs) = skip (scan n) (tag op) bs
+
+-- The epilogue needs five more instructions to reach the block delimiter.
+pub scan-literal : {imm : Words} {v : ℕ} → Signed32 5 (imm ++ epilogue) v epilogue →
+    scan (length (65 ∷ (imm ++ epilogue))) (65 ∷ (imm ++ epilogue)) ≡ some [ 11, 11 ]
+scan-literal {imm} encoded =
+    let fuel : length (imm ++ epilogue) ≡ suc (suc (suc (suc (suc (length imm + 4))))) =
+        omega (length-append imm epilogue) in
+    rw (fuel, literal encoded) refl
+
+-- The second operand and the mask add four instructions before the epilogue.
+pub scan-addition : {left right : Words} {a b : ℕ} →
+    Signed32 5 (addition left right ++ epilogue) a
+      (65 ∷ (right ++ [ 106, 65, 255, 1, 113 ] ++ epilogue)) →
+    Signed32 5 (right ++ [ 106, 65, 255, 1, 113 ] ++ epilogue) b
+      ([ 106, 65, 255, 1, 113 ] ++ epilogue) →
+    scan (length (65 ∷ (addition left right ++ epilogue)))
+      (65 ∷ (addition left right ++ epilogue)) ≡ some [ 11, 11 ]
+scan-addition {left} {right} first second =
+    let imm = addition left right in
+    let fuel : length (imm ++ epilogue) ≡
+        suc (suc (suc (suc (suc (suc (suc (suc (suc (length imm))))))))) =
+        omega (length-append imm epilogue) in
+    rw (fuel, literal first, literal second) refl
 
 unary : {op : ℕ} {a b : Scalar} {f : ℕ → ℕ} → UnaryOp op a b f → tag op ≡ unary-value f
 unary eqz32 = refl
