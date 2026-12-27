@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { parse } from '../tvm/lib/data.ts'
+import { programs } from '../tvm/lib/mixed.ts'
+import { decode } from '../tvm/lib/profile.ts'
+import { claimType } from '../tvm/lib/rules.ts'
 import { add42, cp0 } from './tvm.mjs'
 import { elaboration } from './read.mjs'
 
@@ -35,15 +39,18 @@ const fixture = name => readFileSync(new URL('../../tvm-model/fixtures/cp0-arith
 const vectors = fixture('vectors')
 const mixed = fixture('mixed')
 
-test('Require the complete CP0 listing and trace for each of the 280 programs', () => {
+test('Require the complete CP0 listing, trace and moves for each of the 280 programs', () => {
     const { files, sources, evidence, check } = cp0(raw, vectors, mixed)
     assert.equal(evidence.cases, 280)
-    assert.equal(new Set(sources).size, 848)
-    assert.equal(Object.keys(files).length, 843)
+    assert.equal(new Set(sources).size, 1133)
+    assert.equal(Object.keys(files).length, 1124)
+    assert.equal(evidence.fuel, 512)
+    assert.equal(evidence.gasLimit, '1000000')
+    assert.match(files.Execution, /^pub checked : /m)
     assert.match(files.Listing, /^pub checked : Claim L.input L.code 5 3 expected listing$/m)
     for (let i = 0; i < 280; ++i) {
-        assert.ok(files.Batch.includes('(R' + i + '.checked, T' + i + '.checked)'))
-        for (const prefix of ['Literal', 'Listing', 'Trial']) assert.ok(files[prefix + i])
+        assert.ok(files.Batch.includes('(R' + i + '.checked, T' + i + '.checked, E' + i + '.checked)'))
+        for (const prefix of ['Literal', 'Listing', 'Execution', 'Trial']) assert.ok(files[prefix + i])
     }
     assert.throws(() => check([]), /Missing the CP0 batch statement/)
     const name = 'TvmConsumer.Batch.checked'
@@ -58,4 +65,30 @@ test('Reject a substituted vector or a shorter instruction corpus before running
     const changed = JSON.parse(mixed)
     changed.programs.pop()
     assert.throws(() => cp0(raw, vectors, Buffer.from(JSON.stringify(changed))), /Mixed manifest differs/)
+})
+
+test('Reject a different budget or initial stack for the published example', () => {
+    for (const edit of [{ gasLimit: '999999' }, { fuel: 511 }, { stack: [{ int: '1' }] }]) {
+        const input = { ...JSON.parse(raw), ...edit }
+        const data = Buffer.from(JSON.stringify(input, null, 2) + '\n')
+        assert.throws(() => cp0(data, vectors, mixed), /Different add42 request/)
+    }
+})
+
+test('Reject a repeated move chain in an otherwise complete batch', () => {
+    const { check } = cp0(raw, vectors, mixed)
+    const inputs = [...parse(vectors).map(vector => vector.request), ...programs(mixed)]
+    const terms = inputs.map((input, i) => [
+        '"TvmConsumer.P02.Claim" "TvmConsumer.Literal' + i + '.input" "TvmConsumer.Literal' + i + '.code"',
+        '(\\nat ' + (input.codeBocHex.length / 2 - 13) + ') (\\nat ' + decode(input.codeBocHex).length + ')',
+        '"TvmConsumer.Listing' + i + '.expected" "TvmConsumer.Listing' + i + '.listing"',
+        '× "TvmConsumer.Trial' + i + '.Trace" ×', claimType(input, String(i))
+    ].join(' '))
+    const name = 'TvmConsumer.Batch.checked'
+    const text = JSON.stringify(name) + ' : ' + terms.join(' × ')
+    // Passing the batch check alone still leaves the quantified rules unproved.
+    assert.throws(() => check([{ name, text }]), /Wrong theorem type for TvmConsumer.P03.range/)
+    const other = text.replace('Execution279.moves', 'Execution278.moves')
+    assert.throws(() => check([{ name, text: other }]), /Wrong batch claim for /)
+    assert.throws(() => check([{ name, text }, { name, text }]), /Invalid TVM statement/)
 })
