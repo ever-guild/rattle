@@ -41,7 +41,7 @@ export const cases = [
         ]
     },
     {
-        issue: 97, record: 'C104', supporting: ['97-raw-reads'], requiredReferences: ['crates/antt-elab/src/tests/axioms.rs'],
+        issue: 97, record: 'C104', supporting: ['97-raw-reads', '97-public-child'], requiredReferences: ['crates/antt-elab/src/tests/axioms.rs'],
         modes: [
             { id: 'cli_project_or_folder', selections: ['97-cli-facade', '97-root-paths', '97-private', '97-private-used', '97-builtin', '97-membership'] },
             { id: 'host_entry', selections: ['97-host-alias', '97-entry'] },
@@ -157,6 +157,7 @@ export const selections = [
     integration('98-links', 98, 'cli_recheck_links', 'antt', 'cli_interface', 'pinned_axiom_digest_is_enforced_over_rechecked_links', 'crates/antt/tests/cli_interface.rs'),
     unit('98-entry', 98, 'host_entry', 'antt-elab', 'tests::axioms::host_approval::direct_entry_uses_the_same_dependency_sensitive_pin', 'crates/antt-elab/src/tests/axioms/host_approval.rs'),
     unit('98-plugin', 98, 'host_plugin', 'antt-elab', 'tests::axioms::host_approval::a_plugin_filled_axiom_pin_tracks_its_dependency_body', 'crates/antt-elab/src/tests/axioms/host_approval.rs'),
+    unit('97-public-child', 97, 'linked_steps', 'antt-elab', 'tests::carried::by_need::a_public_child_loads_its_binary_references_over_parts', 'crates/antt-elab/src/tests/carried/by_need.rs', { role: 'supporting' }),
     { ...integration('97-raw-reads', 97, 'linked_steps', 'antt-elab', 'the_lists_of_raw_looks_are_complete', 'every_reader_is_on_a_list_or_has_its_reason', 'crates/antt-elab/tests/the_lists_of_raw_looks_are_complete.rs'), role: 'supporting' },
     integration('98-structural', 98, 'cli_source_file', 'antt', 'cli_axiom_approval_export', 'the_pin_uses_checked_terms_across_changes_to_binders_and_local_ids', 'crates/antt/tests/cli_axiom_approval_export.rs'),
     integration('98-file-export', 98, 'cli_source_file', 'antt', 'cli_axiom_approval_export', 'report_exports_a_digest_and_a_stale_pin_fails_after_a_dependency_edit', 'crates/antt/tests/cli_axiom_approval_export.rs'),

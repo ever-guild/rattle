@@ -58,3 +58,5 @@ node tools/recheck/gate.mjs --out "$out/cases" --revision "$revision"
 ```
 
 The example above runs the two fares. The release checks all nine groups
+
+The first AnTT case builds the Rust test binary. Allow time for a cold build. CI gives the full step 330 minutes. For a local limit, run the last command under `timeout 330m` on Linux so the compiler and Cargo stop together

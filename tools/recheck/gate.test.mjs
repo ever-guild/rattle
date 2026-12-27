@@ -68,7 +68,7 @@ test('rejects missing, ignored, duplicate, failed, nonzero and inconclusive resu
 test('maps each declared exact selection to one issue and one required mode', () => {
     assert.equal(cases.length, 8)
     assert.equal(cases.reduce((count, item) => count + item.modes.length, 0), 31)
-    assert.equal(selections.length, 105)
+    assert.equal(selections.length, 106)
     assert.equal(new Set(selections.map(item => item.id)).size, selections.length)
     const expectedModes = {
         94: ['host_entry', 'host_plugin', 'linked_steps'],
@@ -127,6 +127,21 @@ test('a passing test never closes an open F record', () => {
         receipt('101-conflict-control', 'failed')
     ], rows)
     assert.equal(failedE280.cases.find(item => item.record === 'E280').status, 'blocked')
+})
+
+test('Require the re-exported child check even when every C104 mode passes', () => {
+    const rows = readSoundnessRows(cases.map(item =>
+        row(item.record, item.record === 'C104' ? 'Dec 27. [Facade](../crates/antt-elab/src/tests/axioms.rs).' : 'open')
+    ).join('\n'))
+    const records = selections.filter(item => item.issue === 97 && item.id !== '97-public-child')
+        .map(item => receipt(item.id))
+    const result = entries => summarize(entries, rows).cases.find(item => item.issue === 97)
+    const missing = result(records)
+    assert.deepEqual(missing.pendingModes, [])
+    assert.deepEqual(missing.pendingSupporting, ['97-public-child'])
+    assert.equal(missing.status, 'pending')
+    assert.equal(result([...records, receipt('97-public-child', 'failed')]).status, 'blocked')
+    assert.equal(result([...records, receipt('97-public-child')]).status, 'complete')
 })
 
 test('a closed record needs compatible linked soundness evidence and every case mode', () => {

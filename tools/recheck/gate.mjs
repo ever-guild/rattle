@@ -239,7 +239,10 @@ export function execute({ out, revision }) {
             continue
         }
         log('run', { selection: selection.id, command: ['cargo', ...selection.args], cwd: antt })
-        const result = run('cargo', selection.args, antt)
+        // The first selection can spend more than 30 minutes building Rust.
+        // Let the workflow time out the whole step. Killing Cargo alone
+        // leaves rustc running when the next selection starts.
+        const result = run('cargo', selection.args, antt, 0)
         const stdoutArtifact = writeArtifact(out, selection.id + '.out', result.stdout)
         const stderrArtifact = writeArtifact(out, selection.id + '.err', result.stderr)
         let testStatus = 'passed'
