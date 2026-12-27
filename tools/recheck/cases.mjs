@@ -43,8 +43,8 @@ export const cases = [
     {
         issue: 97, record: 'C104', supporting: ['97-raw-reads', '97-public-child'], requiredReferences: ['crates/antt-elab/src/tests/axioms.rs'],
         modes: [
-            { id: 'cli_project_or_folder', selections: ['97-cli-facade', '97-root-paths', '97-private', '97-private-used', '97-builtin', '97-membership'] },
-            { id: 'host_entry', selections: ['97-host-alias', '97-entry'] },
+            { id: 'cli_project_or_folder', selections: ['97-cli-facade', '97-root-paths', '97-private', '97-private-used', '97-builtin', '97-membership', '97-arguments', '97-forwarded-cache'] },
+            { id: 'host_entry', selections: ['97-host-alias', '97-entry', '97-host-names'] },
             { id: 'linked_steps', selections: ['97-forwarded-edit', '97-forward-host', '97-carried', '97-mount'] }
         ]
     },
@@ -136,6 +136,7 @@ export const selections = [
 
     integration('97-root-paths', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_selected_root_reports_only_public_child_axioms_through_aliases_and_a_diamond', 'crates/antt/tests/cli_axioms.rs'),
     unit('97-host-alias', 97, 'host_entry', 'antt-elab', 'tests::axioms::check_with_refuses_an_unopened_public_child_through_an_alias', 'crates/antt-elab/src/tests/axioms.rs'),
+    unit('97-host-names', 97, 'host_entry', 'antt-elab', 'tests::axioms::direct_hosts_and_progress_agree_on_public_children', 'crates/antt-elab/src/tests/axioms.rs'),
     unit('97-entry', 97, 'host_entry', 'antt-elab', 'tests::axioms::an_entry_reports_a_facades_public_axioms_apart_from_the_host', 'crates/antt-elab/src/tests/axioms.rs'),
     integration('97-carried', 97, 'linked_steps', 'antt', 'cli_axioms', 'a_facade_interface_requires_the_public_child_of_a_carried_module', 'crates/antt/tests/cli_axioms.rs'),
     unit('97-mount', 97, 'linked_steps', 'antt-elab', 'tests::carried::shown::a_mounted_namespace_reports_a_public_child_axiom_by_its_actual_name', 'crates/antt-elab/src/tests/carried/shown.rs'),
@@ -145,6 +146,8 @@ export const selections = [
     integration('97-private', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_public_child_excludes_private_axioms_that_no_export_uses', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-private-used', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_public_child_keeps_private_axioms_used_by_exported_declarations', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-builtin', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_child_counts_built_in_axioms_without_a_local_axiom', 'crates/antt/tests/cli_axioms.rs'),
+    integration('97-arguments', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_child_keeps_the_argument_of_an_applied_item_or_module', 'crates/antt/tests/cli_axioms.rs'),
+    integration('97-forwarded-cache', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_cached_child_keeps_the_axioms_of_a_module_it_forwards_by_name', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-membership', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_changed_forwarded_child_membership_invalidates_the_warm_host_check', 'crates/antt/tests/cli_axioms.rs'),
 
     integration('98-strict-source', 98, 'cli_project_or_folder', 'antt', 'cli_axiom_policy', 'name_only_cli_and_project_grants_need_development_mode_and_cannot_override_a_pin', 'crates/antt/tests/cli_axiom_policy.rs'),

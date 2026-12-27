@@ -68,7 +68,7 @@ test('rejects missing, ignored, duplicate, failed, nonzero and inconclusive resu
 test('maps each declared exact selection to one issue and one required mode', () => {
     assert.equal(cases.length, 8)
     assert.equal(cases.reduce((count, item) => count + item.modes.length, 0), 31)
-    assert.equal(selections.length, 106)
+    assert.equal(selections.length, 109)
     assert.equal(new Set(selections.map(item => item.id)).size, selections.length)
     const expectedModes = {
         94: ['host_entry', 'host_plugin', 'linked_steps'],
@@ -111,7 +111,7 @@ test('a passing test never closes an open F record', () => {
     assert.equal(sourceMode.status, 'passed')
     assert.equal(e280.cases.find(item => item.record === 'E280').status, 'pending')
     for (const id of ['96-live-lower-race', '96-native-extension', '96-copied-records', '97-membership',
-        '97-entry', '97-carried', '97-mount',
+        '97-entry', '97-carried', '97-mount', '97-host-names', '97-arguments', '97-forwarded-cache',
         '98-strict-source', '98-builtins', '98-entry-mode', '98-project-boundary', '98-host-mode', '98-unused-plugin',
         '98-host-stack', '98-native-profile', '98-core-pin', '101-hidden-operator', '101-hidden-axiom-identity',
         '101-e269-covered-module', '101-e269-identity', '101-e190-header-order', '101-e190-body-order']) {
