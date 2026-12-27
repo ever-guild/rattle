@@ -579,19 +579,24 @@ never a wrong admission. It can also be refused: an `unfolding` line or an insta
 
 ## `--allow-axioms` and the key `"axioms"` (as built)
 
-A check accepts only the axioms that are named, each by its whole name as the report's `axioms` has it: in the list `"axioms": ["lib.M.f"]` at the top of the checked project's `antt-project.json`, or by `--allow-axioms NAME,…` on `antt check` and `antt report`. A run has what either names; no dependency's project file is asked; for a core file the flag alone counts.
-Both lists accept `NAME`, `NAME=sha256:HEX` and `NAME=HEX`, where `HEX` is a 64-digit hexadecimal SHA-256 digest. A bare name permits changes to the proposition. A pin covers the elaborated proposition, referenced declarations, enabled native extensions and all plugin roots registered by the host, including those the file does not import. The standalone CLI registers no host plugins. If a name has pins, at least one must match even when the bare name is also listed.
+For a user axiom, put `NAME=sha256:HEX` in the checked project's `"axioms"` list or pass it to `--allow-axioms` on `antt check`, `antt report` or `antt interface`. Use the full name and all 64 hexadecimal digits. `NAME=HEX` is also accepted. A dependency cannot grant permission. A core text takes its permissions from the command line
+
+`Prim.Axiom.ac` and `Prim.Axiom.lem` can be allowed by name. A user axiom needs a pin by default. A caller's pins for a name take precedence over the project's list for that name. If several pins apply, at least one must match. A bare name cannot override a pin. No digest means no match
+
+For a local experiment, the caller can add `--dev-axioms` to allow a listed name without a pin. This prints a warning. The report marks the check with `release_eligible: false`. A project cannot enable this mode. A host must call `AcceptedAxioms::for_development` itself and check the returned `axiom_mode`. A proof that relies on an axiom remains conditional even with an approved pin
 
 Run `antt report DIR` or `antt report FILE` before you approve an axiom. Find its full name in `axiom_statements`. The report lists built-ins separately under `built_in_axiom_statements`
 
 - Read `canonical_type` and the checked definitions in `items`. A definition under a name can change while the printed type stays the same
-- Check `profile.native_extensions` and `profile.plugins`. They describe the session that checked the statement
+- Check `profile.native_extensions` and `profile.plugins`. A pin covers every registered plugin root, including unused roots. The standalone command registers none. Review the implementations separately
 - If `complete` is false, there is no digest to approve. Recheck with the definitions available and within the checker’s limits
-- To approve that exact statement, copy the value from `axiom_digests` next to its name, as in `lib.M.f=sha256:…`. A later change to a dependency can invalidate the approval
+- Compare the statement, dependencies and profile with what the user approved. After approval, record the digest from `axiom_digests` next to the name. A rejected report can also contain a digest. Never use a report to approve itself
 
-A file or a library that declares an axiom, or rests on one, that is not named is refused: the verdict is `rejected:user`, the exit status 1, and `antt check` ends with a line of the kind `AxiomNotAccepted` for each such axiom. The report has them under `axioms_not_accepted`, at its top and, for a DIR, in the entry of each module that was asked for. Every declaration keeps its status, and the cache is used and written as if all were accepted.
+An unapproved assumption gives `rejected:user` and exit status 1. `antt check` reports `AxiomNotAccepted`. Look for `axioms_not_accepted` at the top of a report and under the requested modules. A cached declaration still needs the current caller's approval
 
-A pin under `antt-axiom-v3` covers the checked terms. Compare `statement_hash` with `antt-core --kernel both --hashes --show NAME` on the same export. Use the same approved assumptions for the kernel check. A definition lists its interface and body in `content_hashes`, in that order. A data type or record has one hash. Changing a bound variable's spelling leaves the pin intact. Changing a dependency's body can invalidate the pin even when `statement_hash` stays the same
+A pin under `antt-axiom-v3` covers the checked terms. Each definition lists its interface and body in `content_hashes`, in that order. A data type or record has one hash. Renaming a bound variable preserves the pin. Changing a dependency's body can invalidate the pin even when `statement_hash` stays the same
+
+[The standalone kernel checker](core-checker.md) takes names in its own `--allow-axioms` list. To inspect a conditional result locally, pass `--dev-axioms` as well. A release check must use both kernels on the same export and show no assumptions for each selected proof
 
 Review an older pin again before replacing it. The checker refuses a digest from a different domain. Keep the approved value separately from the next run's report
 
@@ -601,22 +606,22 @@ Exporting a whole module also exposes its public children. This applies even whe
 
 A check of a whole project checks its library and all that it mounts. But a mounted library whose sources lie outside the project's folder, both as written and on disk, is an outside dependency: its axioms count only where one of the project's own libraries rests on them. A note names the others, and the report has them under `axioms_only_in_dependencies`. To hold such a library in full, check its own folder. The language server shows the refusal as an error in a surface file, by the project file's list.
 
-### Which projects approve axioms by name?
+### Which projects list axioms?
 
-At [071610d29](https://github.com/ever-guild/rattle/commit/071610d29a6e501b45d9f7dac6cc9ed5328ca40b), 11 of the 606 tracked project files listed axioms. All 48 entries used names alone. They named 31 distinct axioms. Fifteen entries named the built-ins `Prim.Axiom.ac` and `Prim.Axiom.lem`. A project can keep that policy or pin an individual statement after review
+Eleven of 607 tracked project files list 47 grants. Fifteen name the two built-ins. The other 32 pin 29 user axioms. The parent of the axiom fixture no longer lists `axioms.Given.within`. Its source project still pins that axiom
 
 | Project files | Entries | What to review |
 |---|---:|---|
 | [Accepted examples](../fixtures/surface/accept/antt-project.json) and [refusals](../fixtures/surface/reject/antt-project.json) | 28 | The declarations used by the surface tests |
-| [Axiom library](../fixtures/surface/libraries/axioms/antt-project.json) and [its source folder](../fixtures/surface/libraries/axioms/src/antt-project.json) | 5 | `axioms.Given.given`, `axioms.Given.within` and `onaxioms.App.own` |
+| [Axiom library](../fixtures/surface/libraries/axioms/antt-project.json) and [its source folder](../fixtures/surface/libraries/axioms/src/antt-project.json) | 4 | `axioms.Given.given`, `axioms.Given.within` and `onaxioms.App.own` |
 | [Prover tests](../../rattle/tests/prover/axioms/postulates/antt-project.json) | 2 | `Postulates.digit` and `Prim.Axiom.lem` |
 | [Classical reals](../lib/reals-classical/antt-project.json), [solver examples](../lib/solver/examples/antt-project.json) and [separation logic](../port/seplogic/antt-project.json) | 5 | Built-ins |
 | [Mathlib](../mathlib/antt-project.json), [coded types](../mathlib/coded/antt-project.json) and [examples](../mathlib/examples/antt-project.json) | 8 | `coded.Choice.eps` and built-ins |
 
-List each approval at that revision from the repository root
+List the grants at the current revision from the repository root
 
 ```sh
-git grep -l '"axioms"' 071610d29 -- ':(glob)**/antt-project.json' |
+git grep -l '"axioms"' HEAD -- ':(glob)**/antt-project.json' |
     while read -r file; do
         git show "$file" | jq -r --arg file "${file#*:}" '.axioms[] | [$file, .] | @tsv'
     done

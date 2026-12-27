@@ -95,11 +95,11 @@ What can differ, never a verdict of the theory: where an import cycle is reporte
 No hash-map iteration order reaches output (the elaborator's hash maps expose no iteration); goals and refusals show a metavariable by its number in the declaration, `?1`; generated definitions have the fixed names of Appendix B.
 Among the flags of `antt check` (`antt help` lists them all) these bear on what is accepted or on when a check is refused, each one explicit:
 - `--allow-holes` admits a definition with holes, or with a refused body, by its signature alone (s5 §5.7);
-- `--allow-axioms` accepts the axioms that it names;
+- `--allow-axioms` takes reviewed pins for user axioms and names for the two built-ins. Only the caller can enable name-only development checks with `--dev-axioms`
 - `--no-cache` turns the cache off, so that everything is elaborated and checked in this run; without it, what the cache holds of unchanged text is admitted on its recorded verdicts without a kernel check (docs/packaging.md §4.3a);
 - `--step-limit` sets the most steps one task may take before it is refused `ResourceLimit` (s7 §7.2 has the one case in which a fault that was already found is told instead), `--memory-limit` the most memory its values may take, and `--arena-nodes` the room a session has for term nodes;
 - `--allow-native-ext` enables the native extensions it names: what an enabled one computes is trusted, not checked.
   A file that names no extension's module and calls no `omega`, `grind` or `grind_qf` gets the verdicts of the theory and the step counts that it gets without the flag.
 
-The project file's lists `axioms` and `native-extensions` do what `--allow-axioms` and `--allow-native-ext` do, `--interfaces` and `--recheck-links` let an interface file stand for a module, and `--process-memory` stops a run with no verdict. With none of these given there is one behavior.
+The project's `axioms` list cannot add alternatives to a caller's pins. The `native-extensions` list enables extensions alongside `--allow-native-ext`. Use `--interfaces` and `--recheck-links` to reuse checked interfaces. A run that reaches `--process-memory` stops without a verdict.
 (The kernel's lowering contract, `docs/kernel/lowering-contract.md` ¶1, states the aim that these are the exceptions to: "the lesson being simply to have no modes".)
