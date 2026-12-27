@@ -50,7 +50,7 @@ from RattleWasmOutput.Deposit use commit
 from std.Path use ◌≡◌
 ${depositTerm(bytes, read(join(bundle, 'program.rtm')), source)}
 pub other-account : commit (λ _. 60) 7 100 8 ≡ ${balance}
-other-account = (result.2 (λ _. 100) (λ _. 60) 7 40 omega omega omega omega [ 7 ] 100 case2.1).3 8 (λ same. omega)
+other-account = (translation.5 (λ _. 100) (λ _. 60) 7 40 omega omega omega omega [ 7 ] 100 case2.1).3 8 (λ same. omega)
 `
     verifyTerm(settlement(60))
     assert.throws(() => verifyTerm(settlement(100)), /TypeMismatch.*other-account/)
@@ -147,9 +147,14 @@ test('Reject a different MIR balance even when the module is unchanged', () => {
         const missingLookup = term.replace('parsed packed refl', 'parsed parsed refl')
         assert.notEqual(missingLookup, term)
         assert.throws(() => verifyTerm(missingLookup), /TypeMismatch.*lowering/)
-        const isolated = term.replace('instructions, simulated, application', 'instructions, simulated')
-        assert.notEqual(isolated, term)
-        assert.throws(() => verifyTerm(isolated), /TypeMismatch.*translation/)
+        assert.match(term, /translation = credit-translation source-bytes mir-bytes module-bytes runtime names/)
+        assert.doesNotMatch(term, /simulate-credit|linked-credit|instructions = refl/)
+        const noHostCheck = term.replace('lowering refl refl layout decoded', 'lowering layout refl layout decoded')
+        assert.notEqual(noHostCheck, term)
+        assert.throws(() => verifyTerm(noHostCheck), /TypeMismatch.*translation/)
+        const noExport = term.replace('lowering refl refl layout decoded', 'lowering refl refl layout layout')
+        assert.notEqual(noExport, term)
+        assert.throws(() => verifyTerm(noExport), /TypeMismatch.*translation/)
         const otherSource = Buffer.concat([bytes, Buffer.from('\n')])
         const { credit } = JSON.parse(read(new URL('../proofs/contracts.json', import.meta.url)))
         const abi = JSON.parse(read(join(project, 'ffi.json')))
@@ -192,7 +197,7 @@ stops = ((translation.7 (λ _. 100) (λ _. 60) 7 50 omega omega omega omega).0 _
             assert.equal(edited[offset], before)
             edited[offset] = after
             assert.ok(WebAssembly.validate(edited))
-            assert.throws(() => verifyTerm(depositTerm(edited, mir, bytes)), /TypeMismatch.*instructions/)
+            assert.throws(() => verifyTerm(depositTerm(edited, mir, bytes)), /TypeMismatch.*decoded/)
         }
         const renamed = Buffer.from(module)
         const symbol = renamed.indexOf('app::limit')
@@ -362,7 +367,7 @@ ffi-null-ok {m} {ic} {tbl} {sig} h = null-callback-rejected {m = m} {ic = ic} {t
     const shadowed = claim(100).replace('foreign-id ≡ some limit-wrapper', 'foreign-id ≡ none')
     assert.notEqual(shadowed, claim(100))
     assert.throws(() => verifyTerm(shadowed), /TypeMismatch.*blocked/)
-    const noFrames = claim(100).replace('refl application)', 'application)')
+    const noFrames = claim(100).replace('refl translation.9)', 'translation.9)')
     assert.notEqual(noFrames, claim(100))
     assert.throws(() => verifyTerm(noFrames), /TypeMismatch.*certificate/)
     const wrongGuard = claim(100).replace('credit-body 0 1 4', 'credit-body 0 2 4')

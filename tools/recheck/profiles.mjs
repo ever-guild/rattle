@@ -7,11 +7,11 @@ import { requireCheck, sha256 } from './read.mjs'
 // A missing section must fail before the first check. Review the counts with any change to the proof list.
 export const counts = {
     tvm: 128,
-    'wasm-deposit': 2,
+    'wasm-deposit': 3,
     'wasm-core': 2,
     'wasm-shared': 2,
     'wasm-model': 2,
-    'wasm-output': 45,
+    'wasm-output': 47,
     contracts: 41,
     'x86-complete': 2,
     'x86-user': 1,

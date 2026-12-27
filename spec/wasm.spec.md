@@ -280,7 +280,7 @@ Check both directions of the ABI, reject a changed import or export signature an
 
 The [AnTT model](../tools/wasm/proofs/src/Credit.antt) relates the unsigned guard to a comparison of the unbounded sum with the limit
 
-The [credit theorem](../tools/wasm/proofs/src/Deposit.antt) checks a fixed module layout, encodes the two reachable bodies and proves existence and uniqueness of the account query and returned balance in a restricted instruction model
+Check the [credit module layout](../tools/wasm/proofs/src/Deposit.antt). Read the export and its limit wrapper from [the same module](../tools/wasm/proofs/output/src/Sections.antt). Derive [the isolated and linked executions](../tools/wasm/proofs/output/src/Source.antt) from these instructions and the checked MIR. Check that linking leaves the limit symbol free. The proof covers one credit rule for every limit the host can supply
 
 The [MIR refinement](../tools/wasm/proofs/output/src/Deposit.antt) uses Rattle’s `run_function` on `app::credit` and its `app::limit` wrapper. For every unsigned 64-bit account, balance, amount and limit, it constructs an execution and shows that every completed run in the instruction model matches the MIR query and return value. The [verifier](../tools/wasm/proofs/deposit.mjs) also compares seven calls with a live instance, including two at the u64 boundary
 

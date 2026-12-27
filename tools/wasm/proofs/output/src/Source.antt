@@ -28,7 +28,7 @@ from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles, linked-entry,
 from RattleWasmOutput.MirInitial use Preserves, literal as keep-literal, sum as keep-sum
 from RattleWasmOutput.MirTogether use Standard
 from RattleWasmOutput.Must use coverage, progress as force-path
-from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles
+from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles, simulate-credit, linked-credit
 from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit, encode-function
 from RattleWasmOutput.Packed use
     EntryRecords, CreditRecords, payload, entry-record, credit-records, matches-entry-literal, matches-entry-sum
@@ -38,13 +38,13 @@ from RattleWasmOutput.MirSource use Resolves, resolution
 from RattleWasmOutput.EntryLaunch use Launch
 from RattleWasmOutput.CreditLaunch use Launch as CreditLaunch
 from RattleWasmOutput.MirLink use resolve
-from RattleWasmOutput.Deposit use Bound, Agrees, Settlement, program, invoke, word as u64-value, settle
+from RattleWasmOutput.Deposit use Bound, Agrees, Settlement, program, invoke, word as u64-value, settle, agrees, foreign-id
 from RattleWasmOutput.History use Repeated
 from RattleWasmOutput.Progress use Loaded, loaded
 from RattleMachine.Machine use MayHaveTrace, MayEnd, halted, returned
-from RattleWasmOutput.Sections use Entry as DecodedEntry, Projection, Credit as DecodedCredit, Instructions
+from RattleWasmOutput.Sections use Entry as DecodedEntry, Projection, Credit as DecodedCredit, Instructions, credit-instructions
 from wasm.Credit use policy
-from wasm.Deposit use Run, body, args, refines, Checked, theorem
+from wasm.Deposit use Run, body, args, refines, Checked, theorem, Layout as CreditLayout, check-layout
 
 abbrev Bytes : Type 0
 Bytes = List ℕ
@@ -509,6 +509,21 @@ lower-credit bs file parsed packed credit limit =
     (credit-records file packed, rw parsed refl, (refl, lower-func-sound context credit-sfunc),
         (refl, lower-func-sound context wrapper-sfunc),
         resolution [ file ] credit-id credit-mir credit, resolution [ file ] limit-id limit-wrapper limit)
+
+-- Check the runtime layout, both bodies selected by the export and the
+-- query import. Derive both simulations for every permitted reply.
+pub credit-translation : (source file wasm : Bytes) (runtime : List Bytes) (names : Bytes)
+    → Credit source → CreditRecords file → CreditLowering source file
+    → resolve [ file ] foreign-id ≡ none → Standard file
+    → CreditLayout wasm runtime names → DecodedCredit wasm
+    → Deposit source file wasm runtime names
+credit-translation source file wasm runtime names parsed packed lowering absent standard layout decoded =
+    let checked = check-layout wasm runtime names layout in
+    let instructions = credit-instructions wasm decoded in
+    let isolated = simulate-credit wasm instructions in
+    let combined = linked-credit file wasm instructions lowering.4 lowering.5 absent standard in
+    (parsed, packed, checked, decoded, agrees, settle, corresponds source parsed,
+        progress source wasm parsed instructions, isolated, combined)
 
 -- Keep file indices on the evidence itself. The parsed operands can
 -- agree even when the source bytes differ by a single space.

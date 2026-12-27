@@ -7,7 +7,7 @@ from native.List use take, drop, length, get_elem?
 from std.Bool use Bool, cond, true, false, ◌&&◌
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Option use Option, some, none
-from std.Path use ◌≡◌
+from std.Path use ◌≡◌, refl
 use RattleWasmOutput.IndexBytes
 from RattleWasmOutput.Host use Import as HostImport
 from RattleWasmOutput.Entry use entry-bytes, name
@@ -154,11 +154,14 @@ Entry file imm =
     (decode file >>= local name 14) ≡
       some (13, (([], [ 127 ]), [ 0, 16, 14, 11 ]), (([], [ 127 ]), entry-bytes imm), [ (130, 4096) ])
 
+abbrev credit-pair : Bytes → Option (ℕ × (Sig × Bytes) × (Sig × Bytes) × List (ℕ × ℕ))
+credit-pair file = decode file >>= local [ 99, 114, 101, 100, 105, 116 ] 17
+
 abbrev pub Credit : Bytes → Type 0
 Credit file =
     let image = decode file in
     let word = [ 126 ] in
-    ((image >>= local [ 99, 114, 101, 100, 105, 116 ] 17) ≡
+    (credit-pair file ≡
       some (16, (([ 126, 126, 126 ], word), exported), ((word, word), wrapper), [ (130, 4096) ]))
     × ((image >>= λ m. get_elem? m.imports 3 >>= imported m) ≡
       some ([ 102, 102, 105 ], [ 97, 112, 112, 58, 58, 108, 105, 109, 105, 116 ], (word, word)))
@@ -295,10 +298,8 @@ function-body bs = vector (pair u32 byte) bs >>= λ parts.
     end (sequence (length parts.1) 11 parts.1) >>= λ code. some (parts.0, code)
 
 abbrev pub read-credit : Bytes → Option (Function × Function)
-read-credit file = decode file >>= λ m.
-    exported-index [ 99, 114, 101, 100, 105, 116 ] m.exports >>= λ i.
-    definition m i >>= λ f. definition m 17 >>= λ g.
-    function-body f.1 >>= λ entry. function-body g.1 >>= λ adapter.
+read-credit file = credit-pair file >>= λ pair.
+    function-body pair.1.1 >>= λ entry. function-body pair.2.1 >>= λ adapter.
     some (entry, adapter)
 
 -- Reconstruct the two credit frames from the Core index spaces. Check
@@ -323,6 +324,11 @@ credit-frames m = credit-slot m 16 [ i64, i64, i64 ] frame >>= λ entry.
 
 abbrev pub Instructions : Bytes → Type 0
 Instructions file = read-credit file ≡ some ((frame, body), (adapter, forward))
+
+-- Decode both bodies selected by the export and its wrapper. Neither
+-- instruction sequence comes from the caller.
+pub credit-instructions : (file : Bytes) → Credit file → Instructions file
+credit-instructions file decoded = rw decoded.0 refl
 
 abbrev scalars : Bytes → Option (List Scalar)
 scalars [] = some []

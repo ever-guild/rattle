@@ -139,6 +139,7 @@
       "nat"
     ],
     "roots": {
+      "wasm.Deposit.check-layout": "47c45d685909856c4d4fcffb20374a240b33a78fc64b5218611da613dce02b60",
       "wasm.Deposit.refines": "4dc15e4f451bf8e73cd6bfe40a0428884e5141d2d14f0d43210781b355c8ff51",
       "wasm.Credit.checked-credit": "d9db6e93de346e87993c3e10fe3f7d05fac434728381f3a2fe581e5c6099efd8"
     }
@@ -181,6 +182,8 @@
       "RattleWasmOutput.CounterTrace.all-replies": "12851976790feeaf38d867d134aa94eca980e231d95e5161eb5dd03b40a45983",
       "RattleWasmOutput.History.repeated": "c2bd5dd24ccc743ad631bdab93cc195396ea098fe88ff5e8b1f5642ffd9686fe",
       "RattleWasmOutput.MirSource.roundtrip": "93dfcc93f74b6661a97cc82ec6e5c7eddc0797fb19c286896a1f86417a564fd1",
+      "RattleWasmOutput.Source.credit-translation": "c658544f33485c1f4537a61ce6dcc24ad6022be4b0ec2bcb8a56ed785e70e50f",
+      "RattleWasmOutput.Sections.credit-instructions": "b12a2695f7fa7554f9c3b0b178da5fd2cb1b50dc3fce2c68d48f64e1c7e7269b",
       "RattleWasmOutput.Source.entry-unit-from-source-records": "fd88254408562b7a731bc3812b43a642dfa0867e66ff1ed351937f7f6f352137",
       "RattleWasmOutput.Packed.credit-records": "fd20734daeb221d08b7c1baaecfc7a16c96a48a09afed69acbf433837433763b",
       "RattleWasmOutput.Source.lower-entry": "7653adb66bfc26b22160a97b6b34cc08493bb371dc1e71d14aca496f3656b7f7",

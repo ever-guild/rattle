@@ -220,11 +220,20 @@ abbrev pub framed : List (List ℕ) → List ℕ
 framed [] = []
 framed (c ∷ cs) = size-tag (length c) (c ++ framed cs)
 
+abbrev runtime-sizes : List (List ℕ) → Type 0
+runtime-sizes runtime = sizes runtime ≡ [ 123, 84, 72, 70, 90, 25, 45, 45, 48, 190, 4, 25 ]
+
+abbrev bytes-of : List (List ℕ) → List ℕ → List ℕ
+bytes-of runtime names =
+    header ++ (framed runtime ++ (framed [ exported, wrapper ] ++ (0 ∷ 234 ∷ 1 ∷ names)))
+
+abbrev pub Layout : List ℕ → List (List ℕ) → List ℕ → Type 0
+Layout bytes runtime names =
+    runtime-sizes runtime × (length names ≡ 234) × (bytes ≡ bytes-of runtime names)
+
 abbrev pub Checked : List ℕ → List (List ℕ) → List ℕ → Type 0
 Checked bytes runtime names =
-    (sizes runtime ≡ [ 123, 84, 72, 70, 90, 25, 45, 45, 48, 190, 4, 25 ])
-    × (length names ≡ 234)
-    × (bytes ≡ header ++ (framed runtime ++ (framed [ exported, wrapper ] ++ (0 ∷ 234 ∷ 1 ∷ names))))
+    runtime-sizes runtime × (length names ≡ 234) × (bytes ≡ bytes-of runtime names)
     × ((limit : ℕ → ℕ) (a b x : ℕ) → limit a < 18446744073709551616
         → Run limit body [] (args limit a b x) [] [ a ]
             (policy b x (limit a) (dec_lt (limit a) (b + x))))
@@ -240,3 +249,7 @@ pub refines : (limit balances : ℕ → ℕ) (a x : ℕ) → limit a < 184467440
     → (trace ≡ [ a ]) × (value ≡ policy (balances a) x (limit a)
         (dec_lt (limit a) (balances a + x)))
 refines limit balances a x bound trace value run = unique limit run (theorem limit a (balances a) x bound)
+
+pub check-layout : (bytes : List ℕ) (runtime : List (List ℕ)) (names : List ℕ)
+    → Layout bytes runtime names → Checked bytes runtime names
+check-layout bytes runtime names layout = (layout.0, layout.1, layout.2, theorem, refines)
