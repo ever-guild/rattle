@@ -2,14 +2,16 @@
 -- definition cannot shadow a function already resolved in that file.
 from Prim.Native.Nat use ℕ
 from RattleLanguage.Syntax use Function
-from RattleWasmOutput.MirDecoder use Bytes, Record, has-id, lookup-id, unique-ids, bytes-eq
-from RattleWasmOutput.MirFile use File, decode-file
+from RattleWasmOutput.MirDecoder use Bytes, Record, has-id, lookup-id, unique-ids, bytes-eq, Unit as MirUnit, decode-unit, UnitHasFunction, encode-function, ◌>>=◌
+from RattleWasmOutput.MirFile use File, decode-file, unit-read
 from RattleWasmOutput.MirLink use
-    Environment, Image, Linked, collect, files-of, functions, link, linked, program, same-build, traverse
-from RattleWasmOutput.MirSource use Resolves
+    Environment, Image, Linked, collect, files-of, functions, link, linked, program, same-build, traverse, valid, resolve
+from RattleWasmOutput.MirPayload use meaning
+from RattleWasmOutput.MirRead use decode-function
+from RattleWasmOutput.MirSource use Resolves, resolution
 from native.Bool use eqb, eqb-eq-true_iff
 from std.Bool use Bool, true, false, ◌&&◌, and-eq-true_iff
-from std.List use List, [], ◌∷◌, ◌++◌, append-nil, append_assoc, reverse
+from std.List use List, [], ◌∷◌, ◌++◌, append-nil, append_assoc, reverse, reverse-cons, reverse-reverse
 from std.Option use Option, some, none
 from std.Path use refl, ◌≡◌, ap, sym, ◌∙◌
 
@@ -48,6 +50,41 @@ mod _ (id : ℕ) (r : Record) where
               let same = (eqb-eq-true_iff id x.id).0 e in
               let seen : has-id x.id (xs ++ ys) ≡ true = rw (← same) (present (xs ++ ys) tail) in
               absurd (cc (sym h ∙ seen))
+
+  -- The byte reader prepends each row. Reverse the rows without changing
+  -- the selected record, even when it is the first row the reader saw.
+  skip-reversed : (xs ys : List Record) → has-id id xs ≡ false →
+      lookup-id id ys ≡ some r → lookup-id id (reverse xs ++ ys) ≡ some r
+  skip-reversed [] ys _ found = found
+  skip-reversed (x ∷ xs) ys free found = go (skip-reversed xs (x ∷ ys)) (eqb id x.id) refl
+    where
+      go : (has-id id xs ≡ false → lookup-id id (x ∷ ys) ≡ some r →
+             lookup-id id (reverse xs ++ (x ∷ ys)) ≡ some r) →
+           (b : Bool) → eqb id x.id ≡ b → lookup-id id (reverse (x ∷ xs) ++ ys) ≡ some r
+      go _ true hit = absurd (cc (rw hit at free))
+      go ih false miss =
+          rw (reverse-cons x xs, append_assoc (reverse xs) [ x ] ys)
+              (ih (rw miss at free) (rw miss found))
+
+  pub reversed : (xs : List Record) → unique-ids xs ≡ true → lookup-id id xs ≡ some r →
+      lookup-id id (reverse xs) ≡ some r
+  reversed [] _ bad = absurd (cc bad)
+  reversed (x ∷ xs) unique found = go (reversed xs) (has-id x.id xs) refl
+    where
+      go : (unique-ids xs ≡ true → lookup-id id xs ≡ some r → lookup-id id (reverse xs) ≡ some r) →
+           (b : Bool) → has-id x.id xs ≡ b → lookup-id id (reverse (x ∷ xs)) ≡ some r
+      go _ true used = absurd (cc (rw used at unique))
+      go ih false free = choose (eqb id x.id) refl
+        where
+          choose : (b : Bool) → eqb id x.id ≡ b → lookup-id id (reverse (x ∷ xs)) ≡ some r
+          choose false miss =
+              rw (reverse-cons x xs)
+                (later (reverse xs) [ x ] (ih (rw free at unique) (rw miss at found)))
+          choose true hit =
+              let same = (eqb-eq-true_iff id x.id).0 hit in
+              let only : has-id id xs ≡ false = rw same free in
+              let picked : lookup-id id [ x ] ≡ some r = rw hit (rw hit at found) in
+              rw (reverse-cons x xs) (skip-reversed xs [ x ] only picked)
 
 abbrev table : List File → List Record
 table = collect (λ f. reverse f.unit.functions)
@@ -99,6 +136,79 @@ one b i parsed =
     let alone : i.rest ≡ [] = tail ∙ sym empty in
     (rw first row.2, rw alone (append-nil (reverse i.first.unit.functions)))
 
+-- The input determines the type depth. The first file in the link order
+-- cannot change it, even when it supplies all of the type declarations.
+abbrev pub depth : Bytes → Option ℕ
+depth b = elim (decode-file b) [ | some f ↦ some f.unit.max-type-depth | none ↦ none ]
+
+abbrev pub Standard : Bytes → Type 0
+Standard b = depth b ≡ some 128
+
+-- Check the complete file independently of the function to be called.
+-- A matching row alone says nothing about the framing or the other bodies.
+abbrev checked : Bytes → Bool
+checked b = elim (decode-file b) [
+    | none ↦ false
+    | some f ↦ valid (record { first = f; rest = [] }) ]
+
+abbrev pub WellFormed : Bytes → Type 0
+WellFormed b = checked b ≡ true
+
+ready : (b : Bytes) → WellFormed b → (i : Image) × (link [ b ] ≡ some i)
+ready b formed = go (decode-file b) refl
+  where
+    go : (parsed : Option File) → decode-file b ≡ parsed → (i : Image) × (link [ b ] ≡ some i)
+    go none h = absurd (cc (rw h at formed))
+    go (some f) h =
+        let i : Image = record { first = f; rest = [] } in
+        let ok : valid i ≡ true = rw h at formed in
+        (i, rw (h, ok) refl)
+
+-- Relate the reader's unit to the linker without selecting a symbol.
+pub indexed : (b : Bytes) (u : MirUnit) → WellFormed b → decode-unit b ≡ some u →
+    (i : Image) × (link [ b ] ≡ some i) × (functions i ≡ reverse u.functions) ×
+        (depth b ≡ some u.max-type-depth)
+indexed b u formed read =
+    let image = ready b formed in
+    let flat = one b image.0 (linked [ b ] image.0 image.1) in
+    let same : u ≡ image.0.first.unit = cc (sym read ∙ unit-read b image.0.first flat.0) in
+    (image.0, image.1, rw same flat.1, rw (same, flat.0) refl)
+
+-- An absent host ID must stay absent in a successfully linked file.
+-- A failed link also returns none, so show the table lookup first.
+pub absent : (b : Bytes) (u : MirUnit) (id : ℕ) → WellFormed b →
+    decode-unit b ≡ some u → lookup-id id u.functions ≡ none →
+    resolve [ b ] id ≡ none
+absent b u id formed read free =
+    let image = indexed b u formed read in
+    let unique = (linked [ b ] image.0 image.1).distinct-functions in
+    let ok : lookup-id id (functions image.0) ≡ none = missing (functions image.0) image.2 unique in
+    rw (image.1, ok) refl
+  where
+    missing : (rs : List Record) → rs ≡ reverse u.functions → unique-ids rs ≡ true → lookup-id id rs ≡ none
+    missing rs table unique = go (lookup-id id rs) refl
+      where
+        go : (row : Option Record) → lookup-id id rs ≡ row → lookup-id id rs ≡ none
+        go none h = h
+        go (some r) h =
+            let back = reversed id r rs unique h in
+            let hit : lookup-id id u.functions ≡ some r = rw (table, reverse-reverse u.functions) at back in
+            absurd (cc (sym free ∙ hit))
+
+-- Only the encoding of the selected function is specific to the source
+-- fragment. Reading it uses the same body decoder as the linker.
+abbrev pub Reads : Function → Type 0
+Reads f = (decode-function (encode-function f) >>= λ d. some (meaning d)) ≡ some f
+
+pub selects : (b : Bytes) (id : ℕ) (name : Bytes) (f : Function) →
+    WellFormed b → UnitHasFunction b id name f → Reads f → Resolves [ b ] id f
+selects b id name f formed decoded read =
+    let image = indexed b decoded.0 formed decoded.1 in
+    let r : Record = record { id = id; name = name; body = encode-function f } in
+    let found : lookup-id id (functions image.0) ≡ some r =
+        rw image.2 (reversed id r decoded.0.functions decoded.2 decoded.3) in
+    resolution [ b ] id f (rw (image.1, found) read)
+
 row : (b : Bytes) (i : Image) (left right : List Bytes) (j : Image) →
     Linked [ b ] i → Linked (left ++ (b ∷ right)) j →
     (id : ℕ) (r : Record) → lookup-id id (functions i) ≡ some r →
@@ -127,14 +237,6 @@ retains b id f resolved env left right j ok =
         let from-b = row b resolved.image left right j resolved.checked
               (linked (left ++ (b ∷ right)) j ok) id r h in
         rw from-b (rw h at (resolved.selects env))
-
--- The input determines the type depth. The first file in the link order
--- cannot change it, even when it supplies all of the type declarations.
-abbrev pub depth : Bytes → Option ℕ
-depth b = elim (decode-file b) [ | some f ↦ some f.unit.max-type-depth | none ↦ none ]
-
-abbrev pub Standard : Bytes → Type 0
-Standard b = depth b ≡ some 128
 
 compatible : (f g : File) (xs ys : List File) → same-build f (xs ++ (g ∷ ys)) ≡ true →
     f.unit.max-type-depth ≡ g.unit.max-type-depth

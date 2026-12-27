@@ -520,7 +520,9 @@ For `20 + 22`, the [MIR machine](proofs/output/src/Trace.antt) starts with empty
 
 The [layout check](proofs/output/src/Layout.antt) matches the full byte string against the fixed section layout. It counts three imports and ten helpers before `_start` and checks both calls against type 11. The Core proof works for arbitrary code in the unused slots
 
-AnTT [reads both MIR tables](proofs/output/src/MirDecoder.antt) in `program.rtm`. The [entry and credit proofs](proofs/output/src/Packed.antt) use the rows from that read. Each function ID must be unique. Changing 20 to 21 in MIR breaks the entry proof even if the WASM module still returns 42
+AnTT [reads both MIR tables](proofs/output/src/MirDecoder.antt) in `program.rtm`. Changing 20 to 21 in MIR breaks the entry proof even if the WASM module still returns 42
+
+The [entry and credit proofs](proofs/output/src/Packed.antt) check the file and its function IDs. [AnTT shows](proofs/output/src/MirTogether.antt) that linking selects the same functions, even when the linker reverses the order of the rows. For credit it also shows that the call to the host stays external
 
 The [section reader](proofs/output/src/Sections.antt) checks the callback table and the initial stack and heap addresses, follows `_start` from its export to its signature and body, and builds the Core projection
 

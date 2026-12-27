@@ -81,6 +81,7 @@ export function depositTerm(bytes, mir, source) {
 from wasm.Credit use policy
 from RattleWasmOutput.Sections use Credit as DecodedCredit, credit-instructions
 from RattleWasmOutput.History use Repeated, repeated
+from RattleWasmOutput.MirTogether use WellFormed
 from RattleWasmOutput.Packed use CreditRecords
 from RattleWasmOutput.MirStartup use startup
 from RattleWasmOutput.CreditLaunch use launch
@@ -107,8 +108,11 @@ parsed = refl
 pub packed : CreditRecords mir-bytes
 packed = (refl, refl, refl)
 
+pub formed : WellFormed mir-bytes
+formed = refl
+
 pub lowering : CreditLowering source-bytes mir-bytes
-lowering = lower-credit source-bytes mir-bytes parsed packed refl refl
+lowering = lower-credit source-bytes mir-bytes parsed packed formed
 
 abbrev module-bytes : List ℕ
 module-bytes = ${list(bytes)}
@@ -128,7 +132,7 @@ layout = (refl, refl, refl)
 
 pub translation : Deposit source-bytes mir-bytes module-bytes runtime names
 translation = credit-translation source-bytes mir-bytes module-bytes runtime names
-    parsed packed lowering refl refl layout decoded
+    parsed packed lowering layout decoded
 
 pub history-proof : Repeated module-bytes
 history-proof = repeated module-bytes (credit-instructions module-bytes decoded)

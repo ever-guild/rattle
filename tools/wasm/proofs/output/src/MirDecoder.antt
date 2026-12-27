@@ -282,10 +282,10 @@ found file id name f = prove (decode-unit file) refl
 abbrev pub main-name : Bytes
 main-name = [ 97, 112, 112, 58, 58, 109, 97, 105, 110 ]
 
-abbrev credit-name : Bytes
+abbrev pub credit-name : Bytes
 credit-name = [ 97, 112, 112, 58, 58, 99, 114, 101, 100, 105, 116 ]
 
-abbrev limit-name : Bytes
+abbrev pub limit-name : Bytes
 limit-name = [ 97, 112, 112, 58, 58, 108, 105, 109, 105, 116 ]
 
 abbrev pub EntryUnit : Bytes → Rvalue → Type 0

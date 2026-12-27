@@ -86,14 +86,17 @@ decode-file = canonical File parse pack-file
 pub file-exact : (bs : Bytes) (f : File) → decode-file bs ≡ some f → pack-file f ≡ some bs
 file-exact = exact File parse pack-file
 
-pub split : (bs : Bytes) (f : File) → decode-file bs ≡ some f → Tables bs f.unit
-split bs f ok = unit (decode-unit bs) refl
+pub unit-read : (bs : Bytes) (f : File) → decode-file bs ≡ some f → decode-unit bs ≡ some f.unit
+unit-read bs f ok = unit (decode-unit bs) refl
   where
-    unit : (r : Option Unit) → decode-unit bs ≡ r → Tables bs f.unit
+    unit : (r : Option Unit) → decode-unit bs ≡ r → decode-unit bs ≡ some f.unit
     unit none h = absurd (cc (rw h at (parsed File parse pack-file bs f ok)))
     unit (some u) h =
         let same : u ≡ f.unit = cc (rw h at (parsed File parse pack-file bs f ok)) in
-        rw (← same) (decoded-tables bs u h)
+        rw (← same) h
+
+pub split : (bs : Bytes) (f : File) → decode-file bs ≡ some f → Tables bs f.unit
+split bs f ok = decoded-tables bs f.unit (unit-read bs f ok)
 
 -- Byte bounds matter when a packed field is compared by its value.
 abbrev pub valid-rows : List Record → Bool

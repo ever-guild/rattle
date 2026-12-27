@@ -147,6 +147,20 @@ test('Reject a changed MIR summand with the original module', (t) => {
     assert.throws(() => verifyTerm(term), /TypeMismatch.*packed/)
 })
 
+test('Reject a malformed compiler ID after the MIR lookup succeeds', (t) => {
+    const { bundle, source } = project(t, '42')
+    const mir = readFileSync(join(bundle, 'program.rtm'))
+    assert.match(mir.subarray(7, 23).toString(), /^[0-9a-f]{16}$/)
+    mir[7] = 'g'.charCodeAt(0)
+    const term = obligation([42], readFileSync(join(bundle, 'program.wasm')), mir, source)
+    const before = term.indexOf('pub formed : WellFormed')
+    assert.ok(before > 0)
+    const lookup = term.slice(0, before)
+    assert.match(lookup, /packed = refl/)
+    verifyTerm(lookup)
+    assert.throws(() => verifyTerm(term), /TypeMismatch.*formed/)
+})
+
 test('Resolve main by ID across the entire MIR table', (t) => {
     const { bundle, source } = project(t, '20 + 22')
     const mir = readFileSync(join(bundle, 'program.rtm'))
@@ -158,7 +172,7 @@ test('Resolve main by ID across the entire MIR table', (t) => {
     assert.equal(allocator.readBigUInt64LE(), 753638104249797872n)
     // The lookup follows the ID when the table moves. The old checksum belongs to the old order.
     const moved = Buffer.concat([mir.subarray(0, 59), allocator, main, mir.subarray(308)])
-    assert.throws(() => check(moved), /TypeMismatch.*lowering/)
+    assert.throws(() => check(moved), /TypeMismatch.*formed/)
     const reordered = obligation([20, 22], wasm, moved, source).replace(
         list(moved),
         `(${list(moved.subarray(0, -8))} ++ checksum ${list(moved.subarray(58, -8))})`
@@ -234,18 +248,18 @@ test('Require the final theorem for the exact source, MIR, module and result', (
     const mir = readFileSync(join(bundle, 'program.rtm'))
     const term = obligation([42], wasm, mir, source)
     assert.ok(term.includes('entry-execution source-bytes (literal-rhs 42) 42 8'))
-    assert.match(term, /lowering = lower-entry .* parsed packed refl/)
+    assert.match(term, /lowering = lower-entry .* parsed packed formed refl/)
     assert.doesNotMatch(term, /decoded-unit|entry-unit mir-bytes/)
     const omitted = term.replace('translation lowering', 'translation packed')
     assert.notEqual(omitted, term)
     assert.throws(() => verifyTerm(omitted), /TypeMismatch.*certificate/)
-    const missingLookup = term.replace('parsed packed refl', 'parsed parsed refl')
+    const missingLookup = term.replace('parsed packed formed', 'parsed parsed formed')
     assert.notEqual(missingLookup, term)
     assert.throws(() => verifyTerm(missingLookup), /TypeMismatch.*lowering/)
     assert.match(term, /translation = entry-translation source-bytes mir-bytes module-bytes/)
     assert.match(term, /simulated = translation\.3/)
     assert.match(term, /application = translation\.4/)
-    const noBody = term.replace('parsed packed lowering refl entry.3', 'parsed packed lowering refl')
+    const noBody = term.replace('parsed packed lowering entry.3', 'parsed packed lowering')
     assert.notEqual(noBody, term)
     assert.throws(() => verifyTerm(noBody), /ExpectedRecord: in `translation`.*Encoding/)
     const noStart = term.replace('(startup mir-bytes none (tt, λ _. refl))', '')

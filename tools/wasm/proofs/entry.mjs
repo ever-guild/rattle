@@ -106,6 +106,7 @@ from RattleWasm.Binary use positive${n < 64 ? '' : ', more'}
 from RattleWasmOutput.Entry use Checked, ${b ? 'sum-body, sum-rhs, addition' : 'constant-body, literal-rhs'}
 from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles
 from RattleWasmOutput.Sections use Entry as DecodedEntry, Projection
+from RattleWasmOutput.MirTogether use WellFormed
 from RattleWasmOutput.Packed use EntryRecords
 from RattleWasmOutput.MirStartup use startup
 from RattleWasmOutput.GuestStartup use start as instantiate
@@ -131,8 +132,11 @@ parsed = refl
 pub packed : EntryRecords (${rhs}) mir-bytes
 packed = refl
 
+pub formed : WellFormed mir-bytes
+formed = refl
+
 pub lowering : EntryLowering source-bytes mir-bytes (${rhs})
-lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed packed refl
+lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed packed formed refl
 
 pub entry : Checked (${rhs}) ${n} ${budget} ${imm} [ ${start.join(', ')} ] [ ${main.join(', ')} ]
 entry = entry-execution source-bytes (${rhs}) ${n} ${budget} ${imm} parsed (
@@ -161,7 +165,7 @@ pub translation : Translation source-bytes mir-bytes module-bytes
 unfolding dec_lt dec_le
 translation = entry-translation source-bytes mir-bytes module-bytes
     (${rhs}) ${n} ${budget} ${imm} runtime names
-    parsed packed lowering refl entry.3 (refl, refl, omega, refl) decoded projection
+    parsed packed lowering entry.3 (refl, refl, omega, refl) decoded projection
 
 pub linked : Agreement (${rhs}) ${n} ${budget} ${imm} module-bytes runtime names
 linked = translation.2

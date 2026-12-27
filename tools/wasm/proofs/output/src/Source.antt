@@ -26,15 +26,16 @@ from RattleWasmOutput.Entry use
     entry-bytes, Checked as ByteChecked, checked as check-literal, added as check-sum
 from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles, linked-entry, extend, simulate-progress
 from RattleWasmOutput.MirInitial use Preserves, literal as keep-literal, sum as keep-sum
-from RattleWasmOutput.MirTogether use Standard
+from RattleWasmOutput.MirTogether use Standard, WellFormed, Reads, selects
 from RattleWasmOutput.Must use coverage, progress as force-path
 from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles, simulate-credit, linked-credit
-from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit, encode-function
+from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit, encode-function, main-name, credit-name, limit-name
 from RattleWasmOutput.Packed use
-    EntryRecords, CreditRecords, payload, entry-record, credit-records, matches-entry-literal, matches-entry-sum
+    EntryRecords, CreditRecords, payload, entry-record, credit-records, matches-entry-literal, matches-entry-sum,
+    entry-depth, credit-environment
 from RattleWasmOutput.Trace use Agreement, main-id, agree
 from RattleWasmOutput.Layout use Layout
-from RattleWasmOutput.MirSource use Resolves, resolution
+from RattleWasmOutput.MirSource use Resolves
 from RattleWasmOutput.EntryLaunch use Launch
 from RattleWasmOutput.CreditLaunch use Launch as CreditLaunch
 from RattleWasmOutput.MirLink use resolve
@@ -463,13 +464,14 @@ credit-tree bs = parse-credit bs >>= λ r.
 abbrev pub EntryLowering : Bytes → Bytes → Rvalue → Type 0
 EntryLowering bs file rhs = EntryUnit file rhs × (entry-tree bs ≡ some (entry-sfunc rhs))
     × Lowering (entry-sfunc rhs) (entry-mir rhs)
-    × Resolves [ file ] main-id (entry-mir rhs)
+    × Resolves [ file ] main-id (entry-mir rhs) × Standard file
 
 pub lower-entry : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
-    EntryRecords rhs file → resolve [ file ] main-id ≡ some (entry-mir rhs) → EntryLowering bs file rhs
-lower-entry bs file rhs n parsed packed main =
-    (entry-unit-from-source-records bs file rhs n parsed packed, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
-     resolution [ file ] main-id (entry-mir rhs) main)
+    EntryRecords rhs file → WellFormed file → Reads (entry-mir rhs) → EntryLowering bs file rhs
+lower-entry bs file rhs n parsed packed formed reads =
+    let unit = entry-unit-from-source-records bs file rhs n parsed packed in
+    (unit, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
+     selects file main-id main-name (entry-mir rhs) formed unit reads, entry-depth file rhs formed packed)
 
 -- The typed encoding fixes the expression used when the entry is linked
 -- with other files. The host cannot substitute a different expression.
@@ -483,11 +485,11 @@ preserved (sum-body {a} {b} _ _) = keep-sum a b
 pub entry-translation : (bs file bytes : Bytes) (rhs : Rvalue) (n budget : ℕ)
     (imm : Bytes) (runtime : List Bytes) (names : Bytes) →
     Entry bs rhs n → EntryRecords rhs file → EntryLowering bs file rhs →
-    Standard file → Encoding rhs budget imm →
+    Encoding rhs budget imm →
     Layout bytes runtime names (entry-bytes imm) →
     DecodedEntry bytes imm → Projection bytes imm →
     Translation bs file bytes rhs n budget imm runtime names
-entry-translation bs file bytes rhs n budget imm runtime names parsed packed lowering standard encoding layout decoded projection =
+entry-translation bs file bytes rhs n budget imm runtime names parsed packed lowering encoding layout decoded projection =
     let checked = entry-execution bs rhs n budget imm parsed encoding in
     let linked = agree {rhs = rhs} {n = n} {budget = budget} {imm = imm}
                      {bytes = bytes} {helpers = runtime} {names = names} checked layout decoded projection in
@@ -495,33 +497,36 @@ entry-translation bs file bytes rhs n budget imm runtime names parsed packed low
     let path = force-path {imm = imm} linked.2 (coverage encoding) in
     let isolated = simulate-progress {rhs = rhs} {n = n} {imm = imm} result path in
     let combined = extend rhs n imm (preserved encoding) result path in
-    (parsed, packed, linked, isolated, linked-entry file rhs n imm lowering.3 standard combined)
+    (parsed, packed, linked, isolated, linked-entry file rhs n imm lowering.3 lowering.4 combined)
 
 abbrev pub CreditLowering : Bytes → Bytes → Type 0
 CreditLowering bs file = CreditUnit file × (credit-tree bs ≡ some credit-sfunc)
     × Lowering credit-sfunc credit-mir × Lowering wrapper-sfunc limit-wrapper
     × Resolves [ file ] credit-id credit-mir × Resolves [ file ] limit-id limit-wrapper
+    × (resolve [ file ] foreign-id ≡ none) × Standard file
 
 pub lower-credit : (bs file : Bytes) → Credit bs → CreditRecords file →
-    resolve [ file ] credit-id ≡ some credit-mir → resolve [ file ] limit-id ≡ some limit-wrapper →
-    CreditLowering bs file
-lower-credit bs file parsed packed credit limit =
-    (credit-records file packed, rw parsed refl, (refl, lower-func-sound context credit-sfunc),
+    WellFormed file → CreditLowering bs file
+lower-credit bs file parsed packed formed =
+    let unit = credit-records file packed in
+    let environment = credit-environment file formed packed in
+    (unit, rw parsed refl, (refl, lower-func-sound context credit-sfunc),
         (refl, lower-func-sound context wrapper-sfunc),
-        resolution [ file ] credit-id credit-mir credit, resolution [ file ] limit-id limit-wrapper limit)
+        selects file credit-id credit-name credit-mir formed unit.0 refl,
+        selects file limit-id limit-name limit-wrapper formed unit.1 refl,
+        environment.0, environment.1)
 
 -- Check the runtime layout, both bodies selected by the export and the
 -- query import. Derive both simulations for every permitted reply.
 pub credit-translation : (source file wasm : Bytes) (runtime : List Bytes) (names : Bytes)
     → Credit source → CreditRecords file → CreditLowering source file
-    → resolve [ file ] foreign-id ≡ none → Standard file
     → CreditLayout wasm runtime names → DecodedCredit wasm
     → Deposit source file wasm runtime names
-credit-translation source file wasm runtime names parsed packed lowering absent standard layout decoded =
+credit-translation source file wasm runtime names parsed packed lowering layout decoded =
     let checked = check-layout wasm runtime names layout in
     let instructions = credit-instructions wasm decoded in
     let isolated = simulate-credit wasm instructions in
-    let combined = linked-credit file wasm instructions lowering.4 lowering.5 absent standard in
+    let combined = linked-credit file wasm instructions lowering.4 lowering.5 lowering.6 lowering.7 in
     (parsed, packed, checked, decoded, agrees, settle, corresponds source parsed,
         progress source wasm parsed instructions, isolated, combined)
 

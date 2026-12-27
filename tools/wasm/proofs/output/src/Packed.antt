@@ -10,12 +10,14 @@ from RattleWasmOutput.Deposit use credit-id, limit-id, foreign-id, wrapper, mir 
 from RattleWasmOutput.Entry use mir, literal-rhs, sum-rhs
 from RattleWasmOutput.MirDecoder use
     Record, Unit as MirUnit, decode-unit, lookup-id, decode-unit-unique, bytes-eq,
-    encode-function, main-name, UnitHasFunction, EntryUnit, CreditUnit
+    encode-function, main-name, credit-name, limit-name, UnitHasFunction, EntryUnit, CreditUnit
 from RattleWasmOutput.MirFile use payload as unit-payload
+from RattleWasmOutput.MirTogether use Standard, WellFormed, indexed, absent
+from RattleWasmOutput.MirLink use resolve
 from std.List use List, [], ◌∷◌, ◌++◌
 from native.List use length, take, drop
-from native.Bool use eqb, ltb
-from std.Bool use Bool, cond, true, false, ◌&&◌
+from native.Bool use eqb, ltb, eqb-eq-true_iff
+from std.Bool use Bool, cond, true, false, ◌&&◌, and-eq-true_iff
 from std.Option use Option, some, none, none-ne-some
 from std.Path use ◌≡◌, refl
 
@@ -116,12 +118,16 @@ same-names [] [] = true
 same-names (x ∷ xs) (y ∷ ys) = bytes-eq x y && same-names xs ys
 same-names _ _ = false
 
-abbrev profile : Bytes → ℕ → ℕ → List Bytes → MirUnit → Bool
-profile bs functions declarations imports u =
+abbrev shape : Bytes → ℕ → ℕ → List Bytes → MirUnit → Bool
+shape bs functions declarations imports u =
     bytes-eq (take 4 (drop 46 bs)) (little 4 128) &&
     eqb (length u.functions) functions && eqb (length u.declarations) declarations &&
     compact u.functions && compact u.declarations && same-names u.foreign imports &&
     bytes-eq (drop 58 bs) (unit-payload u ++ u.checksum)
+
+abbrev profile : Bytes → ℕ → ℕ → List Bytes → MirUnit → Bool
+profile bs functions declarations imports u =
+    shape bs functions declarations imports u && eqb u.max-type-depth 128
 
 abbrev select : ℕ → (MirUnit → Bool) → Option MirUnit → Option Record
 select _ _ none = none
@@ -130,22 +136,42 @@ select id ok (some u) = cond (ok u) (lookup-id id u.functions) none
 abbrev expected : ℕ → Bytes → Function → Record
 expected id name f = record { id = id; name = name; body = payload f }
 
--- The compact check and the machine see the same function in the same
--- decoded unit. Uniqueness follows from the reader for the whole table.
+-- A successful lookup establishes the profile as well as the row. A
+-- missing lookup alone would also be consistent with a rejected profile.
+selected-row : (file : Bytes) (ok : MirUnit → Bool) (id : ℕ) (r : Record) →
+    select id ok (decode-unit file) ≡ some r →
+    (u : MirUnit) × (decode-unit file ≡ some u) × (ok u ≡ true) ×
+        (lookup-id id u.functions ≡ some r)
+selected-row file ok id r hit = go (decode-unit file) refl hit
+  where
+    go : (parsed : Option MirUnit) → decode-unit file ≡ parsed →
+        select id ok parsed ≡ some r →
+        (u : MirUnit) × (decode-unit file ≡ some u) × (ok u ≡ true) ×
+            (lookup-id id u.functions ≡ some r)
+    go none _ bad = absurd (none-ne-some _ bad)
+    go (some u) read row = keep (ok u) refl row
+      where
+        keep : (b : Bool) → ok u ≡ b → cond b (lookup-id id u.functions) none ≡ some r →
+            (v : MirUnit) × (decode-unit file ≡ some v) × (ok v ≡ true) ×
+                (lookup-id id v.functions ≡ some r)
+        keep false _ bad = absurd (none-ne-some _ bad)
+        keep true accepted same = (u, read, accepted, same)
+
 located : (file : Bytes) (ok : MirUnit → Bool) (id : ℕ) (name : Bytes) (f : Function) →
     select id ok (decode-unit file) ≡ some (expected id name f) →
     encode-function f ≡ payload f → UnitHasFunction file id name f
-located file ok id name f hit encoding = go (decode-unit file) refl hit
-  where
-    go : (parsed : Option MirUnit) → decode-unit file ≡ parsed →
-        select id ok parsed ≡ some (expected id name f) → UnitHasFunction file id name f
-    go none _ bad = absurd (none-ne-some _ bad)
-    go (some u) read row = keep (ok u) row
-      where
-        keep : (b : Bool) → cond b (lookup-id id u.functions) none ≡ some (expected id name f) →
-            UnitHasFunction file id name f
-        keep false bad = absurd (none-ne-some _ bad)
-        keep true same = (u, read, (decode-unit-unique file u read).0, rw encoding same)
+located file ok id name f hit encoding =
+    let row = selected-row file ok id (expected id name f) hit in
+    (row.0, row.1, (decode-unit-unique file row.0 row.1).0, rw encoding row.3)
+
+standard-depth : (b : Bytes) (functions declarations : ℕ) (names : List Bytes)
+    (u : MirUnit) → WellFormed b → decode-unit b ≡ some u →
+    profile b functions declarations names u ≡ true → Standard b
+standard-depth b functions declarations names u formed read accepted =
+    let check = shape b functions declarations names u in
+    let eq = (and-eq-true_iff check (eqb u.max-type-depth 128)).0 accepted in
+    let limit = (eqb-eq-true_iff u.max-type-depth 128).0 eq.1 in
+    rw limit at (indexed b u formed read).3
 
 abbrev pub EntryRecords : Rvalue → Bytes → Type 0
 EntryRecords rhs bs = select main-id (profile bs 5 1 []) (decode-unit bs) ≡
@@ -155,16 +181,16 @@ pub entry-record : (file : Bytes) (rhs : Rvalue) → EntryRecords rhs file →
     encode-function (mir rhs) ≡ payload (mir rhs) → EntryUnit file rhs
 entry-record file rhs = located file (profile file 5 1 []) main-id main-name (mir rhs)
 
+pub entry-depth : (file : Bytes) (rhs : Rvalue) → WellFormed file →
+    EntryRecords rhs file → Standard file
+entry-depth file rhs formed rows =
+    let hit = selected-row file (profile file 5 1 []) main-id (expected main-id main-name (mir rhs)) rows in
+    standard-depth file 5 1 [] hit.0 formed hit.1 hit.2
+
 -- The foreign list contains limit and app::limit::adapter.
 abbrev imports : List Bytes
 imports = [ [ 108, 105, 109, 105, 116 ], [ 97, 112, 112, 58, 58, 108, 105, 109, 105, 116,
     58, 58, 97, 100, 97, 112, 116, 101, 114 ] ]
-
-abbrev credit-name : Bytes
-credit-name = [ 97, 112, 112, 58, 58, 99, 114, 101, 100, 105, 116 ]
-
-abbrev limit-name : Bytes
-limit-name = [ 97, 112, 112, 58, 58, 108, 105, 109, 105, 116 ]
 
 abbrev pub CreditRecords : Bytes → Type 0
 CreditRecords bs =
@@ -178,3 +204,12 @@ credit-records file rows =
     let ok = profile file 7 3 imports in
     (located file ok credit-id credit-name credit rows.1 matches-credit,
      located file ok limit-id limit-name wrapper rows.0 matches-wrapper)
+
+pub credit-environment : (file : Bytes) → WellFormed file → CreditRecords file →
+    (resolve [ file ] foreign-id ≡ none) × Standard file
+credit-environment file formed rows =
+    let hit = selected-row file (profile file 7 3 imports) credit-id
+                (expected credit-id credit-name credit) rows.1 in
+    let free : lookup-id foreign-id hit.0.functions ≡ none = rw (hit.1, hit.2) at rows.2 in
+    (absent file hit.0 foreign-id formed hit.1 free,
+        standard-depth file 7 3 imports hit.0 formed hit.1 hit.2)
