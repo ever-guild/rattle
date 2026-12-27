@@ -126,8 +126,12 @@ impl Said {
             Ok((module, rest.map(String::from).collect()))
         };
         let item = nearer.and_then(|it| it.item.as_ref());
-        let brings_it = (self.rows().filter(|_| item.is_some()))
-            .find(|(other, led)| other.local == first && brings_an_item(other, led));
+        // Most dotted names have no item at their head. Scanning every
+        // import for each such name makes a long line quadratic.
+        let brings_it = item.and_then(|_| {
+            self.rows()
+                .find(|(other, led)| other.local == first && brings_an_item(other, led))
+        });
         let own = way(nearer.map(|it| &it.path), found, found.names);
         let behind_the_item = brings_it.map(|(_, led)| way(item, led, 1));
         [own].into_iter().chain(behind_the_item).collect()
