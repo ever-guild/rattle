@@ -138,7 +138,7 @@
       "tvm.Envelope.round-trip": "c8232c03cb698e7a765ffbe5437d3ddd4532008a358f4c7afb36ca4474417a51",
       "tvm.Envelope.binding": "842c09fad390f6663fbf2651e71ed1c63b1c1775463a0ebfef9dd9198dfb599f"
     },
-    "closure": "9325a3b971bf7e2f1c468d9da3a0f138c05e60a30780597c97d97f56e9e58b7d"
+    "closure": "429c83c8a62cc3ccb0b92109408bc9983e5a98d78e886cf7dbb073bb5dd92999"
   },
   "tvm-cp0": {
     "native": [
