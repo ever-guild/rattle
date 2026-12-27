@@ -22,7 +22,10 @@ type ReadTables = std::collections::BTreeMap<String, [crate::scope::AskedOfView;
     clippy::disallowed_methods,
     reason = "the caller records each public table and its rows, or reads a finished session for a report"
 )]
-fn public_rows(own: &crate::scope::ModuleExports, reads: Option<&mut ReadTables>) -> Vec<GlobalId> {
+pub(super) fn public_rows(
+    own: &crate::scope::ModuleExports,
+    reads: Option<&mut ReadTables>,
+) -> Vec<GlobalId> {
     let tables = own.public_tables();
     // Reading every row makes even an empty view a dependency. A new
     // export can introduce an axiom without changing any existing row.

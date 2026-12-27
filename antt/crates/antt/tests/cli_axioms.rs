@@ -1334,6 +1334,71 @@ fn assert_forwarded_membership_check(work: &Work, no_cache: bool, axiom: Option<
 }
 
 #[test]
+fn a_forwarded_child_keeps_the_argument_of_an_applied_item_or_module() {
+    let work = Work::new("forwarded-child-arguments");
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        ("app/src/Lib.antt", "pub mod Fac\n"),
+        ("app/src/Fac.antt", "pub use dep\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "mod Ax\npub mod First\npub mod Child\n"),
+        ("dep/src/Ax.antt", "axiom pub ax : Type 1\n"),
+        (
+            "dep/src/First.antt",
+            "mod First (a : Type 1) where\n\nabbrev pub first : Type 1\nfirst = a\n",
+        ),
+    ]);
+    // Only the argument in Child reaches the private module Ax.
+    let ax = Some("dep.Ax.ax");
+    for (line, expected) in [
+        ("pub from dep.First dep.Ax.ax use first\n", ax),
+        ("pub from dep.First (Type 0) use first\n", None),
+        ("pub use dep.First dep.Ax.ax as F\n", ax),
+        ("pub use dep.First (Type 0) as F\n", None),
+    ] {
+        work.write(&[("dep/src/Child.antt", line)]);
+        for no_cache in [true, false, false] {
+            assert_forwarded_membership_check(&work, no_cache, expected);
+        }
+    }
+}
+
+#[test]
+fn a_cached_child_keeps_the_axioms_of_a_module_it_forwards_by_name() {
+    let work = Work::new("cached-child-public-row");
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        ("app/src/Lib.antt", "pub mod Fac\n"),
+        ("app/src/Fac.antt", "pub use dep\n"),
+        (
+            "dep/antt-project.json",
+            r#"{"name":"dep","mounts":{"other":"../sub"}}"#,
+        ),
+        ("dep/src/Lib.antt", "pub mod Child\n"),
+        ("dep/src/Child.antt", "pub use other.Values as V\n"),
+        ("sub/antt-project.json", r#"{"name":"sub"}"#),
+        ("sub/src/Lib.antt", "pub mod Values\n"),
+    ]);
+    // Child has no terms of its own to bring Values.shown into the kernel.
+    for (given, expected) in [
+        ("axiom given : Type 1", Some("sub.Values.given")),
+        ("given : Type 1\ngiven = Type 0", None),
+    ] {
+        let values = format!("{given}\n\npub shown : Type 1\nshown = given\n");
+        work.write(&[("sub/src/Values.antt", &values)]);
+        for no_cache in [true, false, false] {
+            assert_forwarded_membership_check(&work, no_cache, expected);
+        }
+    }
+}
+
+#[test]
 fn a_changed_forwarded_child_membership_invalidates_the_warm_host_check() {
     let work = Work::new("forwarded-child-membership");
     let clean_child = "pub value : Type 1\nvalue = Type 0\n";

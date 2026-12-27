@@ -911,6 +911,17 @@ impl<'a> Checking<'a, '_> {
             graph.mods[before].brought_items |=
                 DepGraph::has_brought((&self.table, self.runs_before), before, &self.globals)
                     || std::mem::take(&mut self.left_with_items);
+            // A cached child can re-export a row without using it in a term.
+            // Load its public rows before the report reads their assumptions.
+            if graph.public_files.contains(&graph.mods[before].text.name)
+                && (self.loader.is_some() || self.rack.is_some())
+            {
+                self.take_the_loader(graph);
+                if let Some(Ok(handed)) = &self.done[before] {
+                    let rows = super::admit::public_rows(handed, None);
+                    self.hands_on(graph, before, rows)?;
+                }
+            }
             // (a check that carries writes out what the tables denote that it hands on)
             if let Some(own) =
                 (self.opts.carry.as_ref()).filter(|_| self.loader.is_some() || self.rack.is_some())
