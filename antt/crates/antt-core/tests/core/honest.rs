@@ -78,7 +78,16 @@ fn a_library_is_checked_again_and_a_theorem_is_shown() {
         "axioms: none",
     ];
     for (jobs, input) in [("1", &files), ("3", &files), ("1", &text), ("3", &text)] {
-        let args = ["-j", jobs, "--allow-axioms", axioms, "--show", shown, input];
+        let args = [
+            "-j",
+            jobs,
+            "--dev-axioms",
+            "--allow-axioms",
+            axioms,
+            "--show",
+            shown,
+            input,
+        ];
         ends(&args, 0, &words);
         ends(&[&["--kernel", "new"], &args[..]].concat(), 0, &words);
         ends(&[input], 1, &["\"Q.Axiom.ac\", \"Q.Axiom.lem\""]);
@@ -89,7 +98,14 @@ fn a_library_is_checked_again_and_a_theorem_is_shown() {
             .1
             .contains("built in:")
     );
-    let args = ["--allow-axioms", axioms, "--show", "Q.no", &files];
+    let args = [
+        "--dev-axioms",
+        "--allow-axioms",
+        axioms,
+        "--show",
+        "Q.no",
+        &files,
+    ];
     ends(&args, 1, &["no definition named"]);
 }
 
@@ -121,16 +137,65 @@ fn native_code_answers_only_where_it_is_enabled() {
 }
 
 #[test]
-fn an_axiom_is_printed_and_must_be_allowed() {
+fn a_user_axiom_needs_explicit_development_mode() {
     let dir = Scratch::new("axiom");
     let own = format!(
         "{TWO}\naxiom \"l.A.any\" : \"l.A.Two\"\n\n\"l.A.t\" : \"l.A.Two\"\n\"l.A.t\" = \"l.A.any\"\n"
     );
     let into = dir.checked("own", &[["l.A", &own, ""]]);
     let printed = "axiom \"l.A.any\" : \"l.A.Two\"";
-    ends(&[&into], 1, &[printed, "does not name them: \"l.A.any\""]);
-    let args = ["--allow-axioms", "l.A.any", "--show", "l.A.t", &into];
-    ends(&args, 0, &[printed, "axioms: \"l.A.any\""]);
+    ends(
+        &[&into],
+        1,
+        &[printed, "--allow-axioms does not name", "l.A.any"],
+    );
+    ends(
+        &["--allow-axioms", "l.A.any", &into],
+        1,
+        &["user assumptions require --dev-axioms", "l.A.any"],
+    );
+    let raw = std::process::Command::new(env!("CARGO_BIN_EXE_antt-core"))
+        .args(["--dev-axioms", "--allow-axioms", "l.A.any", &into])
+        .output()
+        .expect("it runs");
+    assert_eq!(raw.status.code(), Some(0));
+    let stderr = String::from_utf8(raw.stderr).expect("text");
+    assert!(stderr.contains("warning: --dev-axioms"), "{stderr}");
+    assert!(
+        !String::from_utf8(raw.stdout)
+            .expect("text")
+            .contains("warning:")
+    );
+    ends(
+        &["--dev-axioms", "--allow-axioms", "l.A.any", &into],
+        0,
+        &[printed, "warning: --dev-axioms"],
+    );
+    let selected = ["--allow-axioms", "l.A.any", "--show", "l.A.t", &into];
+    ends(
+        &selected,
+        1,
+        &[
+            "strict --show requires proofs with no assumptions",
+            "l.A.any",
+        ],
+    );
+    let conditional = [
+        "--dev-axioms",
+        "--allow-axioms",
+        "l.A.any",
+        "--show",
+        "l.A.t",
+        &into,
+    ];
+    ends(
+        &conditional,
+        0,
+        &[
+            "warning: --dev-axioms permits conditional --show results",
+            "axioms: \"l.A.any\"",
+        ],
+    );
     // (a built-in axiom counts only where something rests on it)
     let plain = dir.checked("plain", &[["l.A", TWO, ""]]);
     assert!(!core(&[&plain]).1.contains("no proof"));
@@ -152,6 +217,56 @@ fn a_built_in_axiom_counts_at_any_depth() {
         ends(&[&into], 1, &["does not name them: \"Prim.Axiom.lem\"\n"]);
         ends(&["--allow-axioms", "Prim.Axiom.lem", &into], 0, &[]);
     }
+}
+
+#[test]
+fn explicit_builtin_names_load_but_selected_proofs_stay_strict() {
+    let dir = Scratch::new("builtin-axioms");
+    let text = dir.put(
+        "t.core.antt",
+        "\"l.A.ac\" : \"Prim.Axiom.Ac\" {0, 0}\n\"l.A.ac\" = \"Prim.Axiom.ac\" {0, 0}\n\n\"l.A.t\" : Type 1\n\"l.A.t\" = Type 0\n",
+    );
+    let allowed = ["--allow-axioms", "Prim.Axiom.ac,Prim.Axiom.lem", &text];
+    ends(&allowed, 0, &["passed"]);
+    let selected = [
+        "--allow-axioms",
+        "Prim.Axiom.ac,Prim.Axiom.lem",
+        "--show",
+        "l.A.t",
+        &text,
+    ];
+    ends(&selected, 0, &["axioms: none", "l.A.t"]);
+    let assumed = [
+        "--allow-axioms",
+        "Prim.Axiom.ac,Prim.Axiom.lem",
+        "--show",
+        "l.A.ac",
+        &text,
+    ];
+    ends(
+        &assumed,
+        1,
+        &[
+            "strict --show requires proofs with no assumptions",
+            "Prim.Axiom.ac",
+        ],
+    );
+    let conditional = [
+        "--dev-axioms",
+        "--allow-axioms",
+        "Prim.Axiom.ac,Prim.Axiom.lem",
+        "--show",
+        "l.A.ac",
+        &text,
+    ];
+    ends(
+        &conditional,
+        0,
+        &[
+            "warning: --dev-axioms permits conditional --show results",
+            "axioms: \"Prim.Axiom.ac\"",
+        ],
+    );
 }
 
 #[test]
@@ -287,7 +402,14 @@ fn a_composite_of_constructors_computes_at_a_field_that_is_a_function() {
     );
     let dir = Scratch::new("field");
     let text = dir.put("t.core.antt", text);
-    let args = ["--kernel", "both", "--allow-axioms", "A,G,f,g", &text];
+    let args = [
+        "--kernel",
+        "both",
+        "--dev-axioms",
+        "--allow-axioms",
+        "A,G,f,g",
+        &text,
+    ];
     ends(&args, 0, &[]);
 }
 

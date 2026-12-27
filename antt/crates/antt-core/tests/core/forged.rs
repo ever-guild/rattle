@@ -191,13 +191,13 @@ fn no_input_declares_a_name_under_prim() {
         "data \"Prim.Native.Char.Char\" : Type 0 where\n",
         "record \"Prim.R\" : Type 0 where\n",
     ] {
-        let args = ["--allow-axioms", "Prim.Axiom.more,Prim"];
+        let args = ["--dev-axioms", "--allow-axioms", "Prim.Axiom.more,Prim"];
         let text = dir.put("t.core.antt", text);
         ends(&[&args[..], &[&text]].concat(), 1, &["under Prim"]);
     }
     let again = "axiom \"Prim.Axiom.lem\" : (A : Type 0) → A\n";
     let again = dir.put("t.core.antt", again);
-    let args = ["--allow-axioms", "Prim.Axiom.lem", &again];
+    let args = ["--dev-axioms", "--allow-axioms", "Prim.Axiom.lem", &again];
     ends(&args, 1, &["Prim is built in"]);
     let plus = "\"Prim.Native.Nat.◌+◌\" : Type 1\n\"Prim.Native.Nat.◌+◌\" = Type 0\n";
     for lines in ["", "--@ part 0\n"] {
@@ -212,8 +212,13 @@ fn no_axiom_hides_behind_its_name() {
     let dir = Scratch::new("names");
     for (name, allowed) in [("", ""), ("", ","), ("a,b", "a,b"), (" a", "a")] {
         let text = format!("axiom \"{name}\" : (A : Type 0) → A\n");
-        let args = ["--allow-axioms", allowed, &dir.put("t.core.antt", text)];
-        ends(&args, 1, &["does not name them"]);
+        let args = [
+            "--dev-axioms",
+            "--allow-axioms",
+            allowed,
+            &dir.put("t.core.antt", text),
+        ];
+        ends(&args, 1, &["--allow-axioms does not name them"]);
     }
     let twice = forged(
         "M",
@@ -348,7 +353,7 @@ fn a_large_body_is_left_out_only_if_no_other_check_used_it() {
             _ => "u : Type 1\nu = Type 0\n",
         };
         let inputs = [dir.at("m"), dir.at("n"), dir.put("u.core.antt", text)];
-        let args = ["--allow-axioms", "N.t", "--show", "N.t"];
+        let args = ["--dev-axioms", "--allow-axioms", "N.t", "--show", "N.t"];
         let args = Vec::from_iter(args.into_iter().chain(inputs.iter().map(|it| &**it)));
         ends(&args, status, &["its body is not printed", "it rests on"]);
     }
@@ -371,6 +376,6 @@ fn an_axiom_that_is_too_large_to_print_is_a_limit() {
     });
     let dir = Scratch::new("large");
     dir.put("M.oantt", sealed("M", 1, &body, ""));
-    let args = ["--allow-axioms", "M.x", &dir.at("")];
+    let args = ["--dev-axioms", "--allow-axioms", "M.x", &dir.at("")];
     ends(&args, 3, &["was not printed", "content hash"]);
 }

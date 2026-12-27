@@ -4,7 +4,7 @@
 //! A checker with no elaborator (docs/core-checker.md). The proved kernel, the new one or each in turn checks, from nothing, the items of core texts (`.core.antt`) and of the whole checked files in folders
 //! and `ar` archives (`.a`). An input must follow those that it uses.
 //!
-//! Exit status 0 says: every item of those texts and files was checked, and there was one; no axiom is used that `--allow-axioms` does not name; no file that was read says that
+//! Exit status 0 says: every item of those texts and files was checked, and there was one; no axiom is used that `--allow-axioms` does not name; `--dev-axioms` permits named assumptions in selected results and warns that they are conditional; no file that was read says that
 //! something is missing; each name after `--show` is defined; all that was printed is whole, but for large bodies that no other check used and no axiom's statement reaches (under `--hashes` no text is printed). It does not say that a project is accepted: a module that antt refused may have no file, or an old one.
 #![forbid(unsafe_code)]
 
@@ -35,7 +35,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::Arc;
 
-const USAGE: &str = "usage: antt-core [--kernel proved|new|both] [-j N] [--step-limit N] [--memory-limit SIZE] [--stack-size SIZE] [--arena-nodes N] [--process-memory SIZE] [--allow-native-ext EXT,…] [--allow-axioms NAME,…] [--show NAME]… [--hashes] INPUT…; \
+const USAGE: &str = "usage: antt-core [--kernel proved|new|both] [-j N] [--step-limit N] [--memory-limit SIZE] [--stack-size SIZE] [--arena-nodes N] [--process-memory SIZE] [--allow-native-ext EXT,…] [--allow-axioms NAME,…] [--dev-axioms] [--show NAME]… [--hashes [--root-hashes-v1]] INPUT…; \
     an INPUT is a file X.core.antt, a folder of .oantt files or an archive X.a; exit status 0 checked, 1 refused, 2 called wrongly or a file could not be read, 3 a limit was met";
 
 /// The exit status ([`USAGE`]) and the message.
@@ -88,8 +88,10 @@ struct Asked {
     memory: Option<u64>,
     natives: Option<String>,
     allowed: String,
+    dev_axioms: bool,
     shown: Vec<String>,
     hashes: bool,
+    root_hashes_v1: bool,
     files: Vec<String>,
     busy: Arc<Busy>,
 }
@@ -134,12 +136,29 @@ fn asked(more: More) -> Result<Asked, Failed> {
             "--process-memory" => it.memory = Some(size(value()?)?),
             "--allow-native-ext" => it.natives = Some(value()?),
             "--allow-axioms" => it.allowed = value()?,
+            "--dev-axioms" => it.dev_axioms = true,
             "--show" => it.shown.push(value()?),
             "--hashes" => it.hashes = true,
+            "--root-hashes-v1" => it.root_hashes_v1 = true,
             "--help" => return Err((2, USAGE.into())),
             _ if a.starts_with('-') => return Err((2, format!("{a} is no option; {USAGE}"))),
             _ => it.files.push(a),
         }
+    }
+    if it.root_hashes_v1 && !it.hashes {
+        return Err((2, "--root-hashes-v1 requires --hashes".into()));
+    }
+    if it.root_hashes_v1 && it.shown.is_empty() {
+        return Err((
+            2,
+            "--root-hashes-v1 requires at least one --show root".into(),
+        ));
+    }
+    if it.root_hashes_v1 && it.shown.iter().collect::<BTreeSet<_>>().len() != it.shown.len() {
+        return Err((
+            2,
+            "--root-hashes-v1 does not accept a repeated --show root".into(),
+        ));
     }
     (!it.files.is_empty())
         .then_some(it)
@@ -354,7 +373,8 @@ fn check(
         let shown = Vec::from_iter(asked.shown.iter().filter_map(|it| all.definition(&g, it)));
         let axioms = all.axioms(&shown);
         if tells && *left + met.len() == 0 {
-            (all.for_print(&mut g, &mut here, &axioms, &shown)).ok_or_else(Fell::unread)?;
+            (all.for_print(&mut g, &mut here, &axioms, &shown, asked.root_hashes_v1))
+                .ok_or_else(Fell::unread)?;
         }
         Ok((met, last, [axioms, shown]))
     });
@@ -385,6 +405,13 @@ fn check(
 }
 
 fn check_and_tell(asked: Asked, more: More, stack: StackBudget) -> Result<(), Failed> {
+    if asked.dev_axioms {
+        writeln!(
+            std::io::stderr(),
+            "warning: --dev-axioms permits conditional --show results. This check is ineligible for release."
+        )
+        .map_err(|e| (2, format!("standard error: {e}")))?;
+    }
     let kernels = match asked.kernel.as_deref() {
         Some("both") => &["new", "proved"][..],
         kernel => &[kernel.unwrap_or("proved")],
@@ -433,16 +460,17 @@ fn tell(
     say(format!("checked: {}", counted(items, "item")))?;
     let absent = (asked.shown.iter()).filter(|it| held.definition(g, it).is_none());
     let absent = Vec::from_iter(absent.map(|it| &**it));
-    let here = |&it: &ItemRef| held.here(here, it).expect("it came for the print");
+    let current = |&it: &ItemRef| held.here(here, it).expect("it came for the print");
     let (mut cut, none, hashes) = (BTreeSet::new(), BTreeSet::new(), asked.hashes);
     let how = |unused| How {
         hashes,
+        root_hashes_v1: asked.root_hashes_v1,
         unused,
         stack,
     };
     if !axioms.is_empty() {
         // (an axiom may be true of one body and false of another)
-        let here = Vec::from_iter(axioms.iter().map(here));
+        let here = Vec::from_iter(axioms.iter().map(current));
         let text = listing(g, &here, &how(&none), &mut cut);
         say(format!(
             "\n-- what has no proof, with all that it mentions\n{text}"
@@ -454,21 +482,47 @@ fn tell(
         listed(g.natives().names()),
         answered.count()
     ))?;
+    let mut why = Vec::new();
     for &it in &shown {
         let there = census(&proved, [it].into_iter()).without_a_body;
-        let text = show((g, held), [it, here(&it)], &there, &how(&unused), &mut cut);
+        let (text, unconditional) = show(
+            (g, held),
+            here,
+            [it, current(&it)],
+            &there,
+            &how(&unused),
+            &mut cut,
+        )
+        .ok_or_else(|| {
+            (
+                1,
+                format!(
+                    "could not hash the complete dependency graph for {}",
+                    held.name(it)
+                ),
+            )
+        })?;
         say(format!("\n{text}"))?;
+        if !asked.dev_axioms && !unconditional {
+            why.push(format!(
+                "strict --show requires proofs with no assumptions. {} uses axioms",
+                held.name(it)
+            ));
+        }
     }
     let census = census(&proved, held.declared().chain(shown));
     let missing = missing.told();
     (missing.iter()).try_for_each(|it| say(format!("missing: {it}")))?;
-    let is_allowed =
+    let named_by_allow =
         |name: &&str| !name.is_empty() && asked.allowed.split(',').any(|it| it == *name);
+    let is_allowed = |name: &&str| {
+        named_by_allow(name)
+            && (asked.dev_axioms || ["Prim.Axiom.ac", "Prim.Axiom.lem"].contains(name))
+    };
     let there = (census.without_a_body.iter()).map(|&d| ItemRef::Def(DefId(d)));
     let names = axioms.iter().copied().chain(there);
     let names = BTreeSet::from_iter(names.map(|it| held.name(it)));
     let not_allowed = Vec::from_iter(names.into_iter().filter(|it| !is_allowed(it)));
-    let mut why = Vec::new();
     if !absent.is_empty() {
         why.push(format!(
             "the inputs have no definition named {} (--show takes no data type or record)",
@@ -476,10 +530,20 @@ fn tell(
         ));
     }
     if !not_allowed.is_empty() {
-        let names = listed(not_allowed);
-        why.push(format!(
-            "these have no proof, and --allow-axioms (names with no quotes, a comma between two) does not name them: {names}"
-        ));
+        let (needs_dev, unnamed): (Vec<_>, Vec<_>) =
+            not_allowed.into_iter().partition(named_by_allow);
+        if !unnamed.is_empty() {
+            why.push(format!(
+                "these have no proof, and --allow-axioms does not name them: {}",
+                listed(unnamed)
+            ));
+        }
+        if !needs_dev.is_empty() {
+            why.push(format!(
+                "user assumptions require --dev-axioms even when named by --allow-axioms: {}",
+                listed(needs_dev)
+            ));
+        }
     }
     if census.on_trust > 0 {
         why.push(format!(
