@@ -200,7 +200,9 @@ Whole-program lowering across arbitrary Rattle crates, linked standard libraries
 
 Read the exact bytes of `main.rt`, `program.rtm` and `program.wasm` into one [AnTT statement](../tools/wasm/proofs/output/src/Source.antt). For a decimal `u8` literal or a strict sum of two literals, check the operands as well as the result. Replacing `20 + 22` with `21 + 21` must break the proof for the original MIR
 
-For every input the parser accepts, prove that the decimal literals fit in a byte and that a strict sum fits before it runs. Derive the MIR result from source evaluation with the [lowering theorem](../tools/wasm/proofs/output/src/StructuredSource.antt). Use that result for both the Core simulation and the linked program
+For every input the parser accepts, prove that the decimal literals fit in a byte and that a strict sum fits before it runs. Derive the MIR result from source evaluation with the [lowering theorem](../tools/wasm/proofs/output/src/StructuredSource.antt). Derive the Core execution from the source and the [encoded instructions](../tools/wasm/proofs/output/src/Entry.antt). For a sum, prove that addition modulo `2^32` followed by a mask of 255 returns the source byte
+
+Use [entry-translation](../tools/wasm/proofs/output/src/Source.antt) to derive both simulations from the same inputs. Check the source, the MIR records, the module layout and both function bodies. The statement must hold for the entry on its own and after linking. Reject changed operands even when their sum stays the same
 
 For a small entry, use the [Core step relation](../tools/wasm/proofs/core/src/Machine.antt) for all paths from the exported function. Each [predicted step](../tools/wasm/proofs/output/src/Predict.antt) must exist in the relation. Every legal transition from that state must reach the same successor. Leave instructions without a prediction outside this proof. For example, the engine can refuse a memory growth request
 

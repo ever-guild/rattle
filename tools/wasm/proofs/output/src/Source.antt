@@ -3,15 +3,16 @@
 -- comments, type inference, macro expansion and implicit conversions.
 from Prim.Native.Char use code
 from Prim.Native.String use String, [] as empty, ◌∷◌ as cons
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
-from native.Nat use add-zero
+from Prim.Native.Nat use ℕ, bit_and, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌%◌, ◌^◌
+from native.Nat use add-zero, mod-eq_of_lt
+from native.Bits use bit_and-two-pow-sub-one
 from native.Bool use eqb, leb, ltb, leb-eq-true_iff, ltb-eq-true_iff, ltb-eq-false_iff
 from native.Decide use dec_lt
 from std.Bool use Bool, cond, true, false, and-eq-true_iff, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, some, none
 from std.Path use ◌≡◌, refl, subst, sym, ◌∙◌
-from RattleLanguage.Syntax use Rvalue, Function, u8
+from RattleLanguage.Syntax use Rvalue, Function, u8, constant, int, operand, binary, add as plus, strict
 from RattleIntegers.Integer use pos
 from RattleTrees.Tree use pure
 from RattleTrees.Proofs.Tree use pure-bind
@@ -20,12 +21,18 @@ from RattleDenotation.Denotation use run_function
 from RattleWasmOutput.StructuredSource use
     SFunc, lower-func, eval-func, lower-func-sound, entry-sfunc, entry-corresponds, credit-body, credit-sfunc, wrapper-sfunc
 from RattleWasmOutput.Deposit use mir as credit-mir, wrapper as limit-wrapper, credit-id, limit-id
-from RattleWasmOutput.Entry use literal-rhs, sum-rhs, mir as entry-mir, source as context
-from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles
+from RattleWasmOutput.Entry use
+    literal-rhs, sum-rhs, mir as entry-mir, source as context, Encoding, constant-body, sum-body,
+    entry-bytes, Checked as ByteChecked, checked as check-literal, added as check-sum
+from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles, linked-entry, extend, simulate-progress
+from RattleWasmOutput.MirInitial use Preserves, literal as keep-literal, sum as keep-sum
+from RattleWasmOutput.MirTogether use Standard
+from RattleWasmOutput.Must use coverage, progress as force-path
 from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles
 from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit
 from RattleWasmOutput.Packed use EntryRecords, CreditRecords
-from RattleWasmOutput.Trace use Agreement, main-id
+from RattleWasmOutput.Trace use Agreement, main-id, agree
+from RattleWasmOutput.Layout use Layout
 from RattleWasmOutput.MirSource use Resolves, resolution
 from RattleWasmOutput.EntryLaunch use Launch
 from RattleWasmOutput.CreditLaunch use Launch as CreditLaunch
@@ -34,7 +41,7 @@ from RattleWasmOutput.Deposit use Bound, Agrees, Settlement, program, invoke, wo
 from RattleWasmOutput.History use Repeated
 from RattleWasmOutput.Progress use Loaded, loaded
 from RattleMachine.Machine use MayHaveTrace, MayEnd, halted, returned
-from RattleWasmOutput.Sections use Credit as DecodedCredit, Instructions
+from RattleWasmOutput.Sections use Entry as DecodedEntry, Projection, Credit as DecodedCredit, Instructions
 from wasm.Credit use policy
 from wasm.Deposit use Run, body, args, refines, Checked, theorem
 
@@ -164,8 +171,15 @@ addition-result a b bound = simp (add-zero, pure-bind, (ltb-eq-true_iff a 256).1
     (leb-eq-true_iff 0 b).1 omega, (leb-eq-true_iff b 255).1 omega,
     (leb-eq-true_iff 0 (a + b)).1 omega, (leb-eq-true_iff (a + b) 255).1 omega)
 
+abbrev expected : Rvalue → Option ℕ
+expected (operand (constant (int u8) a)) = some a
+expected (binary (plus strict) (int u8) (constant (int u8) a) (constant (int u8) b)) = some (a + b)
+expected _ = none
+
 abbrev Gives : Rvalue × ℕ → Type 0
-Gives result = eval-func context (entry-sfunc result.0) [] ≡ pure (Value.int u8 (pos result.1))
+Gives result =
+    (eval-func context (entry-sfunc result.0) [] ≡ pure (Value.int u8 (pos result.1))) ×
+    (expected result.0 ≡ some result.1) × (result.1 < 256)
 
 abbrev Valid : Option Expr → Type 0
 Valid value = Every Gives (value >>= evaluate)
@@ -181,11 +195,12 @@ closed e bs ok = go (token "}" bs)
 sum-valid : (a b : ℕ) → Every Gives (evaluate (add a b))
 sum-valid a b =
     choose-valid Gives (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
-        (λ t. addition-result a b ((ltb-eq-true_iff (a + b) 256).0 t)) tt
+        (λ t. let bound = (ltb-eq-true_iff (a + b) 256).0 t in
+            (addition-result a b bound, refl, bound)) tt
 
 after-first : (a : ℕ) (bs : Bytes) (more : Option Bytes) → a < 256 →
     Valid (after-plus a bs more)
-after-first a bs none h = closed (literal a) bs (literal-result a h)
+after-first a bs none h = closed (literal a) bs (literal-result a h, refl, h)
 after-first a bs (some rest) h = go (decimal rest)
   where
     go : (v : Option (ℕ × Bytes)) → Valid (v >>= λ b. close (add a b.0) b.1)
@@ -208,7 +223,36 @@ parse-valid bs = go (header bs)
 pub entry-source-result : (bs : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
     run_function context (entry-mir rhs) [] ≡ pure (Value.int u8 (pos n))
 entry-source-result bs rhs n parsed =
-    sym (entry-corresponds rhs).1 ∙ subst (Every Gives) parsed (parse-valid bs)
+    sym (entry-corresponds rhs).1 ∙ (subst (Every Gives) parsed (parse-valid bs)).0
+
+-- Strict byte addition stays below both moduli. Neither the i32
+-- addition nor the final mask can change a result the parser admits.
+unmasked : (n : ℕ) → n < 256 → bit_and (n % 2 ^ 32) 255 ≡ n
+unmasked n small =
+    let fits : n < 2 ^ 32 = omega in
+    rw (mod-eq_of_lt fits) (bit_and-two-pow-sub-one 8 n ∙ mod-eq_of_lt small)
+
+abbrev InvocationProof : Rvalue → ℕ → Bytes → ℕ → Type 0
+InvocationProof rhs budget imm n =
+    run_function context (entry-mir rhs) [] ≡ pure (Value.int u8 (pos n)) →
+    ByteChecked rhs n budget imm [ 0, 16, 14, 11 ] (entry-bytes imm)
+
+from-encoding : {rhs : Rvalue} {budget : ℕ} {imm : Bytes} →
+    Encoding rhs budget imm → (n : ℕ) → expected rhs ≡ some n → n < 256 →
+    InvocationProof rhs budget imm n
+from-encoding (constant-body {n} {imm} enc) out eq _ =
+    let same : n ≡ out = cc eq in
+    rw (← same) (λ result. check-literal n imm result enc)
+from-encoding (sum-body {a} {b} {left} {right} first second) n eq small =
+    let same : a + b ≡ n = cc eq in
+    check-sum a b n left right first second (rw same (unmasked n small))
+
+pub entry-execution : (bs : Bytes) (rhs : Rvalue) (n budget : ℕ) (imm : Bytes) →
+    Entry bs rhs n → Encoding rhs budget imm →
+    ByteChecked rhs n budget imm [ 0, 16, 14, 11 ] (entry-bytes imm)
+entry-execution bs rhs n budget imm parsed encoding =
+    let facts = subst (Every Gives) parsed (parse-valid bs) in
+    from-encoding encoding n facts.1 facts.2 (entry-source-result bs rhs n parsed)
 
 abbrev pub Translation : Bytes → Bytes → Bytes → Rvalue → ℕ → ℕ → Bytes → List Bytes → Bytes → Type 0
 Translation source mir wasm rhs n budget imm runtime names =
@@ -408,6 +452,32 @@ pub lower-entry : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n 
 lower-entry bs file rhs n parsed unit main =
     (unit, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
      resolution [ file ] main-id (entry-mir rhs) main)
+
+-- The typed encoding fixes the expression used when the entry is linked
+-- with other files. The host cannot substitute a different expression.
+preserved : {rhs : Rvalue} {budget : ℕ} {imm : Bytes} →
+    Encoding rhs budget imm → Preserves rhs
+preserved (constant-body {n} _) = keep-literal n
+preserved (sum-body {a} {b} _ _) = keep-sum a b
+
+-- For every parsed literal or sum, derive both simulations from the
+-- checked inputs. A compatible library can precede or follow this file.
+pub entry-translation : (bs file bytes : Bytes) (rhs : Rvalue) (n budget : ℕ)
+    (imm : Bytes) (runtime : List Bytes) (names : Bytes) →
+    Entry bs rhs n → EntryRecords rhs file → EntryLowering bs file rhs →
+    Standard file → Encoding rhs budget imm →
+    Layout bytes runtime names (entry-bytes imm) →
+    DecodedEntry bytes imm → Projection bytes imm →
+    Translation bs file bytes rhs n budget imm runtime names
+entry-translation bs file bytes rhs n budget imm runtime names parsed packed lowering standard encoding layout decoded projection =
+    let checked = entry-execution bs rhs n budget imm parsed encoding in
+    let linked = agree {rhs = rhs} {n = n} {budget = budget} {imm = imm}
+                     {bytes = bytes} {helpers = runtime} {names = names} checked layout decoded projection in
+    let result = checked.0 in
+    let path = force-path {imm = imm} linked.2 (coverage encoding) in
+    let isolated = simulate-progress {rhs = rhs} {n = n} {imm = imm} result path in
+    let combined = extend rhs n imm (preserved encoding) result path in
+    (parsed, packed, linked, isolated, linked-entry file rhs n imm lowering.3 standard combined)
 
 abbrev pub CreditLowering : Bytes → Bytes → Type 0
 CreditLowering bs file = CreditUnit file × (credit-tree bs ≡ some credit-sfunc)

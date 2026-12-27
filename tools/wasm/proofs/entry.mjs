@@ -97,29 +97,14 @@ export function obligation(values, bytes, mir, source) {
     const rhs = b ? 'sum-rhs ' + values.join(' ') : 'literal-rhs ' + n
     const budget = b ? 12 : 8
     const imm = b ? '(addition ' + a.imm + ' ' + b.imm + ')' : a.imm
-    const result = '(entry-source-result source-bytes (' + rhs + ') ' + n + ' parsed)'
-    const term = b
-        ? 'added ' +
-          values.join(' ') +
-          ' ' +
-          n +
-          ' ' +
-          a.imm +
-          ' ' +
-          b.imm +
-          ' ' +
-          a.enc +
-          ' ' +
-          b.enc +
-          ' refl ' +
-          result
-        : 'checked ' + n + ' ' + a.imm + ' ' + result + ' ' + a.enc
+    const encoding = b
+        ? `sum-body {a = ${values[0]}} {b = ${values[1]}} {left = ${a.imm}} {right = ${b.imm}} ${a.enc} ${b.enc}`
+        : `constant-body {n = ${n}} {imm = ${imm}} ${a.enc}`
     return `
 from Prim.Native.Nat use ℕ
 from RattleWasm.Binary use positive${n < 64 ? '' : ', more'}
-from RattleWasmOutput.Entry use Checked, ${b ? 'added, sum-rhs, addition' : 'checked, literal-rhs'}
-from RattleWasmOutput.EntrySimulation use EntrySimulated, simulate-progress, InFiles, linked-entry, extend
-from RattleWasmOutput.MirInitial use ${b ? 'sum' : 'literal'}
+from RattleWasmOutput.Entry use Checked, ${b ? 'sum-body, sum-rhs, addition' : 'constant-body, literal-rhs'}
+from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles
 from RattleWasmOutput.Sections use Entry as DecodedEntry, Projection
 from RattleWasmOutput.Packed use EntryRecords
 from RattleWasmOutput.MirStartup use startup
@@ -128,9 +113,9 @@ from RattleWasmOutput.EntryLaunch use launch
 from std.Bool use false
 from std.Option use none, some
 from RattleWasmOutput.MirDecoder use EntryUnit, entry-unit
-from RattleWasmOutput.Source use EntryLowering, lower-entry, entry-source-result, Entry as SourceEntry, Translation, EntryEvidence, checked-entry, entry-terms
-from RattleWasmOutput.Trace use Agreement, agree
-from RattleWasmOutput.Must use Coverage, coverage, progress
+from RattleWasmOutput.Source use EntryLowering, lower-entry, entry-execution, entry-translation, Entry as SourceEntry, Translation, EntryEvidence, checked-entry, entry-terms
+from RattleWasmOutput.Trace use Agreement
+from RattleWasmOutput.Must use Coverage, coverage
 from native.Decide use dec_lt, dec_le
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use refl
@@ -154,7 +139,8 @@ pub lowering : EntryLowering source-bytes mir-bytes (${rhs})
 lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed decoded-unit refl
 
 pub entry : Checked (${rhs}) ${n} ${budget} ${imm} [ ${start.join(', ')} ] [ ${main.join(', ')} ]
-entry = ${term}
+entry = entry-execution source-bytes (${rhs}) ${n} ${budget} ${imm} parsed (
+    ${encoding})
 
 abbrev module-bytes : List ℕ
 module-bytes = ${list(bytes)}
@@ -174,22 +160,21 @@ names = ${list(bytes.subarray(-197))}
 pub covered : Coverage ${budget} ${imm}
 covered = coverage entry.3
 
-pub linked : Agreement (${rhs}) ${n} ${budget} ${imm} module-bytes runtime names
-unfolding dec_lt dec_le
-linked = agree {rhs = ${rhs}} {n = ${n}} {budget = ${budget}} {imm = ${imm}}
-    {bytes = module-bytes} {helpers = runtime} {names = names} entry (refl, refl, omega, refl) decoded projection
-
-pub simulated : EntrySimulated (${rhs}) ${n} ${imm}
-simulated = simulate-progress {rhs = ${rhs}} {n = ${n}} {imm = ${imm}} entry.0 (progress {imm = ${imm}} linked.2 covered)
-
-pub application : InFiles mir-bytes ${n} ${imm}
-application = linked-entry mir-bytes (${rhs}) ${n} ${imm} lowering.3 refl
-    (extend (${rhs}) ${n} ${imm} (${b ? 'sum ' + values.join(' ') : 'literal ' + n})
-        entry.0 (progress {imm = ${imm}} linked.2 covered))
-
 pub translation : Translation source-bytes mir-bytes module-bytes
     (${rhs}) ${n} ${budget} ${imm} runtime names
-translation = (parsed, packed, linked, simulated, application)
+unfolding dec_lt dec_le
+translation = entry-translation source-bytes mir-bytes module-bytes
+    (${rhs}) ${n} ${budget} ${imm} runtime names
+    parsed packed lowering refl entry.3 (refl, refl, omega, refl) decoded projection
+
+pub linked : Agreement (${rhs}) ${n} ${budget} ${imm} module-bytes runtime names
+linked = translation.2
+
+pub simulated : EntrySimulated (${rhs}) ${n} ${imm}
+simulated = translation.3
+
+pub application : InFiles mir-bytes ${n} ${imm}
+application = translation.4
 
 pub certificate : EntryEvidence entry-terms source-bytes mir-bytes module-bytes ${n}
 certificate = checked-entry (${rhs}) ${budget} ${imm} runtime names translation lowering

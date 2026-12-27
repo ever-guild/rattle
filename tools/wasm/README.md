@@ -512,7 +512,9 @@ The [entry check](proofs/entry.mjs) reads the actual `_start` and `main` bodies 
 
 For a `u8` literal or a sum up to 255, [AnTT](proofs/output/src/Source.antt) derives the result from the source bytes. The [lowering proof](proofs/output/src/StructuredSource.antt) carries that result to MIR. The [progress proof](proofs/output/src/Must.antt) derives eight steps for a literal and twelve for a sum from the encoded operands. Every run returns the same byte and leaves the store unchanged. No execution can trap or run forever in the model
 
-Changing `20 + 22` to `21 + 21` preserves 42 but breaks the proof for the original MIR. AnTT checks both operands from the source bytes
+For `20 + 22`, the module adds two 32-bit integers and keeps the low byte. [AnTT](proofs/output/src/Source.antt) proves that neither step changes the source result. The same proof covers the entry on its own and after linking
+
+Changing `20 + 22` to `21 + 21` preserves 42 but breaks the proof for the original MIR. The [test](tests/entry.test.mjs) also changes the encoded operands and drops the evidence for the body. AnTT rejects each change
 
 For `20 + 22`, the [MIR machine](proofs/output/src/Trace.antt) starts with empty memory and returns 42 without a system call. The [test](tests/entry.test.mjs) asks AnTT to use the same execution as evidence for 43 and checks that it refuses
 
