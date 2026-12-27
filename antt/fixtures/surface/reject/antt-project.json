@@ -4,13 +4,13 @@
   "axioms": [
     "Prim.Axiom.ac",
     "Prim.Axiom.lem",
-    "reject.axioms.ABlankUnderAnAxiomIsNotDetermined.f",
-    "reject.axioms.AHoleBesideAnAxiomIsStillRefused.a",
-    "reject.axioms.AnAxiomDoesNotCompute.f",
-    "reject.axioms.AnAxiomInARwListOpensNothing.f",
-    "reject.axioms.AnAxiomInARwListOpensNothing.f-zero",
-    "reject.axioms.TwoAxiomsOfOneTypeAreApart.a",
-    "reject.axioms.TwoAxiomsOfOneTypeAreApart.b",
-    "reject.axioms.TwoCallsOfAnAxiomAtOtherArguments.f"
+    "reject.axioms.ABlankUnderAnAxiomIsNotDetermined.f=sha256:01e627d8a7e59ff58958b64c5281d0d5c61073c946b13be7f05d93c995080ec4",
+    "reject.axioms.AHoleBesideAnAxiomIsStillRefused.a=sha256:ceb1ccddf31de3a4a4dddc2eba5648e6293cfeb6ed6c9928eff4884bd2039543",
+    "reject.axioms.AnAxiomDoesNotCompute.f=sha256:6d3bd3c56e170997e9b0b08545b8dfd3de4cd203ef1a965e1f74db36b07532fa",
+    "reject.axioms.AnAxiomInARwListOpensNothing.f=sha256:f61d3d796003365b524c90b35be7e4913fe50f8eb3a6740c983c4eb02b4905cf",
+    "reject.axioms.AnAxiomInARwListOpensNothing.f-zero=sha256:5600c6a98a30d7bf2f5290a56b07b20463e1c07cb0761194e4ddcc95321cecab",
+    "reject.axioms.TwoAxiomsOfOneTypeAreApart.a=sha256:8091a5b512005bf55cb9a4d02b87c4f962b2ab7bd0bf6a86a24448cfcca197b0",
+    "reject.axioms.TwoAxiomsOfOneTypeAreApart.b=sha256:c3b084158d5e86b8025750a73b1c7567ea148970962762721d225121ceee490a",
+    "reject.axioms.TwoCallsOfAnAxiomAtOtherArguments.f=sha256:7c9ee90060884f2062f0b2bb020b6ca1d9d9be718d618392d52035de5d229414"
   ]
 }

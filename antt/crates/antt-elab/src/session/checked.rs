@@ -8,6 +8,9 @@ use crate::values::proofs::Proofs;
 
 /// A file checked through the kernel. Where its imports were opened by need, `own_from` is past all items, and without `record_info` `headers`, `signatures` and `comments` are empty.
 pub struct Checked {
+    /// The caller's axiom authorization policy for this check, including when
+    /// imported modules came from a cache.
+    pub axiom_mode: super::AxiomMode,
     /// the type at each resolved use of a name, by position (for hover)
     pub info: Vec<Info>,
     /// the written `_` and omitted implicit arguments of the FILE, as each declaration's elaboration
@@ -1537,8 +1540,11 @@ mod all_caught_tests {
             caught,
             ..ModuleReport::new(name.to_string())
         };
-        let mut checked = LibraryChecked::of_nothing(antt_terms::StackBudget::UNLIMITED)
-            .unwrap_or_else(|_| panic!("a session for nothing"));
+        let mut checked = LibraryChecked::of_nothing(
+            antt_terms::StackBudget::UNLIMITED,
+            crate::session::AxiomMode::Strict,
+        )
+        .unwrap_or_else(|_| panic!("a session for nothing"));
         checked.modules = vec![module("L.A", Vec::new()), module("L.B", vec![caught("g")])];
         let all = |c: &LibraryChecked| -> Vec<(String, String)> {
             (c.all_caught().into_iter())

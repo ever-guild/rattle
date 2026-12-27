@@ -115,9 +115,112 @@ fn check_user(
     crate::session::check_with(USER, "User", &mut resolve, proof_options(pin, stack))
 }
 
+fn check_user_with_axioms(
+    low: &str,
+    axioms: crate::session::AcceptedAxioms,
+    stack: antt_terms::StackBudget,
+) -> crate::session::Checked {
+    let mut resolve = proof_resolver(low);
+    crate::session::check_with(
+        USER,
+        "User",
+        &mut resolve,
+        crate::session::CheckOptions {
+            axioms,
+            ..crate::session::CheckOptions::on(stack)
+        },
+    )
+}
+
+#[test]
+fn a_host_must_opt_into_names_and_a_pin_still_has_to_match() {
+    antt_terms::with_large_stack(move |stack| {
+        let named = check_user_with_axioms(
+            LOW_A,
+            crate::session::AcceptedAxioms::Only(vec![AXIOM.to_string()]),
+            stack,
+        );
+        assert_eq!(named.verdict(), crate::session::Verdict::RejectedUser);
+        assert_eq!(named.axiom_mode, crate::session::AxiomMode::Strict);
+        assert_eq!(
+            named
+                .not_accepted
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            vec![AXIOM.to_string()],
+        );
+
+        let named_development = check_user_with_axioms(
+            LOW_A,
+            crate::session::AcceptedAxioms::Only(vec![AXIOM.to_string()]).for_development(),
+            stack,
+        );
+        assert_eq!(
+            named_development.axiom_mode,
+            crate::session::AxiomMode::Development
+        );
+        assert_eq!(
+            named_development.verdict(),
+            crate::session::Verdict::AcceptedWithAxioms
+        );
+        assert!(named_development.not_accepted.is_empty());
+
+        let pin = approval_pin(stack);
+        let stale = format!("{AXIOM}=sha256:{}", approval_pin_for(LOW_B, stack));
+        for axioms in [
+            crate::session::AcceptedAxioms::Only(vec![stale.clone()]),
+            crate::session::AcceptedAxioms::Only(vec![stale.clone()]).for_development(),
+            crate::session::AcceptedAxioms::Only(vec![AXIOM.to_string(), stale.clone()])
+                .for_development(),
+        ] {
+            let checked = check_user_with_axioms(LOW_A, axioms, stack);
+            assert_eq!(checked.verdict(), crate::session::Verdict::RejectedUser);
+            assert_eq!(
+                checked
+                    .not_accepted
+                    .iter()
+                    .map(|a| a.whole_name())
+                    .collect::<Vec<_>>(),
+                vec![AXIOM.to_string()],
+            );
+        }
+        let pinned = check_user_with_axioms(
+            LOW_A,
+            crate::session::AcceptedAxioms::Only(vec![format!("{AXIOM}=sha256:{pin}")]),
+            stack,
+        );
+        assert_eq!(pinned.axiom_mode, crate::session::AxiomMode::Strict);
+        assert_eq!(
+            pinned.verdict(),
+            crate::session::Verdict::AcceptedWithAxioms
+        );
+
+        let changed = check_user_with_axioms(
+            LOW_B,
+            crate::session::AcceptedAxioms::Only(vec![format!("{AXIOM}=sha256:{pin}")])
+                .for_development(),
+            stack,
+        );
+        assert_eq!(changed.verdict(), crate::session::Verdict::RejectedUser);
+        assert_eq!(
+            changed
+                .not_accepted
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            vec![AXIOM.to_string()],
+        );
+    });
+}
+
 fn approval_pin(stack: antt_terms::StackBudget) -> String {
+    approval_pin_for(LOW_A, stack)
+}
+
+fn approval_pin_for(low: &str, stack: antt_terms::StackBudget) -> String {
     // Export the reviewed statement in a separate uncached session.
-    let report = check_user(LOW_A, None, stack);
+    let report = check_user(low, None, stack);
     assert!(report.stopped.is_none(), "{:?}", report.stopped);
     assert!(
         report.decls.iter().all(|d| d.errors.is_empty()),
@@ -185,11 +288,26 @@ fn direct_entry(
     pin: &str,
     stack: antt_terms::StackBudget,
 ) -> crate::session::entry::Finished {
+    direct_entry_with_axioms(
+        low,
+        crate::session::AcceptedAxioms::Only(vec![format!("{AXIOM}=sha256:{pin}")]),
+        stack,
+    )
+}
+
+fn direct_entry_with_axioms(
+    low: &str,
+    axioms: crate::session::AcceptedAxioms,
+    stack: antt_terms::StackBudget,
+) -> crate::session::entry::Finished {
     use crate::session::entry::{Entry, ImportLine};
 
     const HOST: &str = "proof";
     let mut resolve = proof_resolver(low);
-    let opts = proof_options(Some(pin), stack);
+    let opts = crate::session::CheckOptions {
+        axioms,
+        ..crate::session::CheckOptions::on(stack)
+    };
     let imports = [
         ImportLine::new("Low.Base", crate::span::Span::default()),
         ImportLine::new("Proof.Given", crate::span::Span::default()),
@@ -238,6 +356,7 @@ fn direct_entry_uses_the_same_dependency_sensitive_pin() {
         let pin = approval_pin(stack);
         for _ in 0..2 {
             let same = direct_entry(LOW_A, &pin, stack);
+            assert_eq!(same.axiom_mode, crate::session::AxiomMode::Strict);
             assert!(
                 same.report.not_accepted.is_empty(),
                 "{:?}",
@@ -271,6 +390,19 @@ fn direct_entry_uses_the_same_dependency_sensitive_pin() {
             "{:?}",
             changed.report.decls
         );
+    });
+}
+
+#[test]
+fn entry_result_reports_development_authorization_for_plugin_axioms() {
+    antt_terms::with_large_stack(move |stack| {
+        let finished = direct_entry_with_axioms(
+            LOW_A,
+            crate::session::AcceptedAxioms::Only(vec![AXIOM.to_string()]).for_development(),
+            stack,
+        );
+        assert_eq!(finished.axiom_mode, crate::session::AxiomMode::Development);
+        assert!(finished.report.not_accepted.is_empty());
     });
 }
 

@@ -115,7 +115,7 @@ pub struct Project {
     /// no extension. The files that govern the project's dependencies are not asked: what is not named here or
     /// by the host is not enabled.
     pub native_extensions: Vec<String>,
-    /// The axioms that the file accepts in every check of this project, by their whole names (`"axioms": ["lib.M.f"]`).
+    /// The project's axiom grants. A user axiom needs a reviewed `NAME=sha256:HEX` pin by default.
     /// The files that govern the project's dependencies are not asked.
     pub axioms: Vec<String>,
     /// where libraries are mounted for the texts of others, or for their own

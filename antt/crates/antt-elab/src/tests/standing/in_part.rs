@@ -200,7 +200,7 @@ fn the_axioms_that_a_module_in_part_lacks_go_by_the_run() {
     fn accepting(names: &[&str], opts: CheckOptions) -> CheckOptions {
         let names = names.iter().map(|name| name.to_string()).collect();
         CheckOptions {
-            axioms: crate::session::AcceptedAxioms::Only(names),
+            axioms: crate::session::AcceptedAxioms::Only(names).for_development(),
             ..opts
         }
     }

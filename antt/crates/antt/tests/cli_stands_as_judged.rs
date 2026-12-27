@@ -41,7 +41,7 @@ impl Project {
     /// `antt <sub> . -j 1` over the project's cache: the exit status, stdout, stderr.
     fn antt(&self, sub: &str) -> (Option<i32>, String, String) {
         let out = Command::new(common::antt_program())
-            .args([sub, ".", "-j", "1"])
+            .args([sub, ".", "-j", "1", "--dev-axioms"])
             .current_dir(&self.0)
             .env("ANTT_CACHE_DIR", self.0.join("cache"))
             .output()

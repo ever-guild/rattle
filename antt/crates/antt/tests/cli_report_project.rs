@@ -195,7 +195,7 @@ fn cases() -> Vec<Case<'static>> {
             tag: "an-axiom",
             project: r#"{"name": "l", "axioms": ["l.B.a"]}"#,
             files: &[("src/A.antt", NAT), ("src/B.antt", AN_AXIOM)],
-            args: PLAIN,
+            args: &["--no-cache", "-j", "1", "--dev-axioms", "."],
             status: 0,
             verdict: "accepted:with-axioms",
             sums: [1, 3, 1, 0, 0, 0, 0, 0, 0],
@@ -645,7 +645,7 @@ fn each_module_is_told_as_its_own_report_and_its_importers_tell_it() {
             "from l.G use p\nfrom l.H use 𝔹\nfrom l.A use ℕ, zero\n\nabbrev pub r : ℕ\nr = p zero\n\nabbrev pub b : Type 0\nb = 𝔹\n",
         ),
     ]);
-    let flags = ["--no-cache", "--allow-holes"];
+    let flags = ["--no-cache", "--allow-holes", "--dev-axioms"];
     let doc = p
         .antt(&["report", flags[0], flags[1], "-j", "1", "."])
         .doc();
@@ -1524,7 +1524,13 @@ fn a_module_with_an_axiom_or_a_hole_is_told_by_its_verdict() {
         ),
     ]);
     for path in ["src/Top.antt", "."] {
-        let said = p.antt(&["report", "--no-cache", "--allow-holes", path]);
+        let said = p.antt(&[
+            "report",
+            "--no-cache",
+            "--allow-holes",
+            "--dev-axioms",
+            path,
+        ]);
         assert_eq!(said.code, Some(0), "{path}: {}", said.stderr);
         let doc = said.doc();
         assert_eq!(doc["verdict"], "accepted:with-holes", "{path}");

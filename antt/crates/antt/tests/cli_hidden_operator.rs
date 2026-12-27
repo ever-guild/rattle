@@ -48,7 +48,7 @@ impl Work {
             .current_dir(project)
             .env("ANTT_CACHE_DIR", self.0.join("cache"))
             .env_remove("ANTT_CACHE_DEBUG")
-            .args(["check", "--no-cache", "src/Lib.antt"])
+            .args(["check", "--no-cache", "--dev-axioms", "src/Lib.antt"])
             .output()
             .expect("antt runs")
     }
@@ -109,7 +109,7 @@ fn hidden_operator_refusal_is_preserved_at_project_entry() {
             .current_dir(&project)
             .env("ANTT_CACHE_DIR", work.0.join("cache"))
             .env_remove("ANTT_CACHE_DEBUG")
-            .args(["check", "--no-cache", "."])
+            .args(["check", "--no-cache", "--dev-axioms", "."])
             .output()
             .expect("antt runs")
     };

@@ -6268,7 +6268,8 @@ fn a_plugin_fill_refuses_the_hidden_operator_and_keeps_an_allowed_axiom_control(
             axioms: crate::session::AcceptedAxioms::Only(vec![
                 "Sample.Checked.short".into(),
                 "Sample.Checked.qualified".into(),
-            ]),
+            ])
+            .for_development(),
             ..CheckOptions::on(stack)
         };
         let c = check_modules(&["Lib".to_string()], &mut resolve, opts).expect("the session opens");

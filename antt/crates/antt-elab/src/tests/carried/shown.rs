@@ -1798,7 +1798,7 @@ fn a_mounted_namespace_reports_a_public_child_axiom_by_its_actual_name() {
         ("Bb.Unstated.Kid", A_CHILD_ALONE.into()),
     ];
     let room = Room::new("mounted-child-axiom");
-    let allow = || AcceptedAxioms::Only(vec![GIVEN.into()]);
+    let allow = || AcceptedAxioms::Only(vec![GIVEN.into()]).for_development();
     let verdict = |result: &LibraryChecked| {
         assert!(result.unusable.is_empty(), "{}", brief(result));
         Verdict::of_file(&[], None, &result.modules)

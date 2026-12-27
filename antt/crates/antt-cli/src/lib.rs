@@ -64,10 +64,10 @@
 //! antt check --no-advice FILE
 //!                            … with no further runs for advice on FILE, and nothing of FILE
 //!                            read from the cache or written to it; report takes it too
-//! antt check --allow-axioms NAME,… FILE|DIR
-//!                            … with the named axioms accepted, beside those that the project
-//!                            file lists under "axioms"; what declares or rests on another is
-//!                            refused; report takes it too
+//! antt check --allow-axioms NAME=sha256:HEX,… FILE|DIR
+//!                            check a user axiom against its approved statement and dependencies.
+//!                            Prim.Axiom.ac and Prim.Axiom.lem also accept a bare name. Use
+//!                            --dev-axioms for a conditional check by name during development.
 //! antt check --allow-native-ext EXT,… FILE|DIR
 //!                            … with the named native extensions enabled (Rust implementations of
 //!                            chosen types, compiled in: `--help` lists them; each one's
@@ -141,10 +141,10 @@ use antt_terms::native::{NativeRegistry, NativeSet};
 /// The usage text, with the native extensions this build offers listed under their flag.
 fn usage_text(registry: NativeRegistry) -> String {
     let mut s = String::from(
-        "usage: antt check [--timings] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--allow-holes] [--goals] [--no-advice] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE|DIR | antt print [--standalone] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE [NAME] | antt print FILE.oantt | antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR… | antt print FILE.decls.oantt\n       \
+        "usage: antt check [--timings] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--allow-holes] [--goals] [--no-advice] [--allow-axioms NAME=sha256:HEX,…] [--dev-axioms] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE|DIR | antt print [--standalone] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE [NAME] | antt print FILE.oantt | antt print --json [-j N] FILE.oantt…|FILE.iantt…|DIR… | antt print FILE.decls.oantt\n       \
          antt nf [--shared] [--whole] [--proofs] [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE NAME | antt type [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE NAME\n       \
-         antt fmt [--check | --stdout] [--turn-imports] FILE… | antt lsp [--stdio] | antt info [--json] [--no-cache] [--step-limit N] [--allow-native-ext EXT,…] FILE[:LINE:COL[-LINE:COL]] | antt tokens [--no-cache] [--step-limit N] [--type-limit BYTES] [--allow-native-ext EXT,…] FILE | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [--allow-holes] [--no-advice] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE.antt | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--declared] [--allow-holes] [--allow-axioms NAME,…] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] DIR\n       \
-         antt interface [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--allow-axioms NAME,…] [--allow-native-ext EXT,…] DIR FILE\n       \
+         antt fmt [--check | --stdout] [--turn-imports] FILE… | antt lsp [--stdio] | antt info [--json] [--no-cache] [--step-limit N] [--allow-native-ext EXT,…] FILE[:LINE:COL[-LINE:COL]] | antt tokens [--no-cache] [--step-limit N] [--type-limit BYTES] [--allow-native-ext EXT,…] FILE | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [--allow-holes] [--no-advice] [--allow-axioms NAME=sha256:HEX,…] [--dev-axioms] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] FILE.antt | antt report [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--declared] [--allow-holes] [--allow-axioms NAME,…] [--dev-axioms] [--interfaces] [--recheck-links DIR] [--no-cache] [--allow-native-ext EXT,…] DIR\n       \
+         antt interface [--step-limit N] [--memory-limit SIZE] [--arena-nodes N] [-j N] [--allow-axioms NAME=sha256:HEX,…] [--dev-axioms] [--allow-native-ext EXT,…] DIR FILE\n       \
          antt help [COMMAND] | antt COMMAND --help | antt --version\n\
          Except for lsp, a command's flags may stand anywhere among its arguments, each at most once.\n\
          progress: while check, print, nf, type, info, report or interface runs, a terminal on standard error shows one line with the step's seconds, what antt is doing and any count of modules done. antt erases it before the results. TERM=dumb turns it off.\n\
@@ -156,7 +156,7 @@ fn usage_text(registry: NativeRegistry) -> String {
          whole under a temporary name and then renamed into place, and carries checksums, against which whatever a process uses of the file is checked first, so a process never uses a half-written or damaged file (it redoes the work that file would have saved). So parallel checks, agents working side by side, and several containers that mount the one directory can all use it, and nothing needs setting to allow it. They save each other work only if they run the same antt executable or copies of it (antt goes by the build id the linker wrote into the file). Different executables sharing a directory get right results but save nothing: each ignores what the other wrote and replaces it with its own, so each redoes its work after the other has run; give each its own directory with $ANTT_CACHE_DIR. Do not copy the directory to give each process of one executable its own: a copy gains nothing and takes that much more disk. A file in the directory is named after its\n\
          module, <library>.<module>.oantt (a module whose name has over 128 bytes: long/<sha256 of its name>.oantt), wherever the module's source lies, so a copy of a project at another path finds what was cached for the first. The directory holds one file a module (and a second, in the folder without-holes, if runs with and without --allow-holes make different files): two trees whose texts of a module differ each redo that module, and what rests on it, after the other has run; give each its own directory. Whoever can write to the directory is taken at their word about what each\n\
          source file elaborates to (the kernel items antt builds from its text) and about whether that is well typed (with --no-cache nothing is taken from the directory). So share a directory only among users (or agents) whose results you would accept without checking them yourself.\n\
-         verdicts: `antt report`'s \"verdict\" is accepted | accepted:with-axioms | accepted:with-holes | rejected:user | rejected:elaborator-bug | out-of-memory | out-of-stack | memory-limit | step-limit | body-not-handed | no-module. accepted:with-axioms means that nothing is refused or has a hole, and that what was checked declares an axiom (`axiom f : T`, a name with a type and no definition, which nothing proves) or rests on one: `antt check` ends with a line for each such axiom, and the report lists them under \"axioms\". Each must be named in the project file's list \"axioms\" or by --allow-axioms, or the verdict is rejected:user. Use NAME for acceptance by name or NAME=sha256:HEX to require a matching digest (64 hexadecimal digits). An imported module's axiom that nothing checked rests on does not count; the report has it under \"axioms_reached\". In a check of a whole project, the axioms of a dependency outside the project's folder count only where the project's own libraries rest on them. rejected:elaborator-bug means that, apart from refusals at a limit (below), the only errors were internal errors in antt (error kind Internal) and no other declaration has an error, hole or undetermined implicit of its own: that is a bug in antt, not a mistake in the file, so nothing in the file needs correcting because of it (an edit may still work around the bug until it is fixed); report it to REPORT_BUGS_TO. `antt check` prints a line saying the same. out-of-memory, out-of-stack, memory-limit and step-limit mean that nothing was found wrong, and that some declaration could not be checked within a limit, or needs a module that has no checked file because its check nearly met one: this run's memory (the term arena's or the machine's), the checking thread's stack, what one task may hold (--memory-limit), the steps that one task may take (--step-limit); where several were met, the first of these. They say nothing about the text but that checking it takes more. body-not-handed means that nothing was found wrong, and that a declaration has to unfold a definition whose body an interface file leaves out (--interfaces, --recheck-links). To check that declaration, give antt the library's sources in place of that file. no-module means that the file is no module of a library, so nothing of it was checked; of a project, that a library (exit status 2) or a file (1) was not checked and nothing else is refused. exit status: 0 accepted (also with axioms; with holes, under --allow-holes); 1 refused: rejected:user; 2 called incorrectly: usage, a file that cannot be read, no-module; 3 could not tell: the four limits' verdicts, body-not-handed and rejected:elaborator-bug. About no-module: antt checks a file only under an antt-project.json, in its folder or above, that reaches a library whose src holds it. For a scratch file, put one beside it that holds {\"name\": \"scratch\", \"src\": \".\"}\n\
+         verdicts: `antt report`'s \"verdict\" is accepted | accepted:with-axioms | accepted:with-holes | rejected:user | rejected:elaborator-bug | out-of-memory | out-of-stack | memory-limit | step-limit | body-not-handed | no-module. accepted:with-axioms means that nothing is refused or has a hole, and that what was checked declares an axiom (`axiom f : T`, a name with a type and no definition, which nothing proves) or rests on one: `antt check` ends with a line for each such axiom, and the report lists them under \"axioms\". Each must have a matching digest in the project file's list \"axioms\" or by --allow-axioms, or the verdict is rejected:user. Bare NAME requires --dev-axioms; use NAME=sha256:HEX to require a matching digest (64 hexadecimal digits). An imported module's axiom that nothing checked rests on does not count; the report has it under \"axioms_reached\". In a check of a whole project, the axioms of a dependency outside the project's folder count only where the project's own libraries rest on them. rejected:elaborator-bug means that, apart from refusals at a limit (below), the only errors were internal errors in antt (error kind Internal) and no other declaration has an error, hole or undetermined implicit of its own: that is a bug in antt, not a mistake in the file, so nothing in the file needs correcting because of it (an edit may still work around the bug until it is fixed); report it to REPORT_BUGS_TO. `antt check` prints a line saying the same. out-of-memory, out-of-stack, memory-limit and step-limit mean that nothing was found wrong, and that some declaration could not be checked within a limit, or needs a module that has no checked file because its check nearly met one: this run's memory (the term arena's or the machine's), the checking thread's stack, what one task may hold (--memory-limit), the steps that one task may take (--step-limit); where several were met, the first of these. They say nothing about the text but that checking it takes more. body-not-handed means that nothing was found wrong, and that a declaration has to unfold a definition whose body an interface file leaves out (--interfaces, --recheck-links). To check that declaration, give antt the library's sources in place of that file. no-module means that the file is no module of a library, so nothing of it was checked; of a project, that a library (exit status 2) or a file (1) was not checked and nothing else is refused. exit status: 0 accepted (also with axioms; with holes, under --allow-holes); 1 refused: rejected:user; 2 called incorrectly: usage, a file that cannot be read, no-module; 3 could not tell: the four limits' verdicts, body-not-handed and rejected:elaborator-bug. About no-module: antt checks a file only under an antt-project.json, in its folder or above, that reaches a library whose src holds it. For a scratch file, put one beside it that holds {\"name\": \"scratch\", \"src\": \".\"}\n\
          --type-limit BYTES: the most bytes of one hover type that antt tokens gives (4096 or more; without it a type is given whole, up to 16 MiB); it shapes the size of the answer and nothing else.\n\
          --step-limit N, --memory-limit SIZE: the most kernel steps one task may take (default 50000000; a number over 10^16 counts as 10^16) and the most memory its values may take (default 8GiB); a task is one item's check, one declaration's elaboration, the check of its written clauses, one call of a tactic, or one normal form (a call runs while the elaboration's values are still held),\n\
          a step is a term node evaluated, a definition unfolded, a rule applied, a comparison taken up, a value node read back, or a node or binder that the elaborator takes up or its substitution visits,\n\
@@ -238,7 +238,7 @@ const COMMANDS: [(&str, &str); 10] = [
 ];
 
 /// What each flag does, in a line, for a command's own help ([`help_for`]). The usage text has the defaults, and more on some of them.
-const FLAGS: [(&str, &str); 25] = [
+const FLAGS: [(&str, &str); 26] = [
     (
         "--interfaces",
         "takes the project's interfaces on trust: interfaces that are not of one build can prove ⊥ together",
@@ -281,7 +281,11 @@ const FLAGS: [(&str, &str); 25] = [
     ),
     (
         "--allow-axioms",
-        "accepts the named axioms, each by its whole name, beside those that the project file lists under \"axioms\"; what declares or rests on another axiom is refused",
+        "accepts reviewed assumptions as NAME=sha256:HEX. User axioms need a pin unless the caller selects --dev-axioms",
+    ),
+    (
+        "--dev-axioms",
+        "accepts unpinned names during development. A listed pin still has to match. The result cannot authorize a release",
     ),
     (
         "--no-cache",
@@ -1942,6 +1946,7 @@ fn interface(dir: &str, to: &str, opts: CheckOptions, jobs: &Jobs) -> ExitCode {
         hands_back: true,
         ..Default::default()
     });
+    let digest_opts = opts.clone();
     let (opts, only) = (CheckOptions { carry, ..opts }, Some((library, folder)));
     let run = match run_project(&pf, &only, opts, jobs, &Here::now()) {
         Ok(run) => run,
@@ -1963,6 +1968,20 @@ fn interface(dir: &str, to: &str, opts: CheckOptions, jobs: &Jobs) -> ExitCode {
                     axiom.whole_name()
                 ));
             }
+        }
+        if let Some(module) = refused.filter(|module| !module.not_accepted.is_empty()) {
+            show_refused_digests(
+                project_digests(
+                    &pf,
+                    &only,
+                    &run.checked.session,
+                    &module.not_accepted,
+                    &digest_opts,
+                    jobs,
+                ),
+                &digest_opts.axioms,
+                &run.project.axioms,
+            );
         }
         let of = refused.map_or(format!("on {dir}"), |it| {
             format!("on the file of module {}", it.name)
@@ -3664,7 +3683,7 @@ fn front_ends<'a>(
 /// were installed without a check and how many elsewhere, and the native extensions enabled
 /// (`antt_elab::session::trust_over`); which modules' elaboration was taken from the cache; and
 /// the step and memory limits, when they are not the defaults.
-fn report(file: &str, opts: CheckOptions) -> ExitCode {
+fn report(file: &str, opts: CheckOptions, dev_axioms: bool) -> ExitCode {
     use antt_elab::report::{goal_json, span_json};
     use serde_json::json;
     let src = match std::fs::read_to_string(file) {
@@ -3924,6 +3943,9 @@ fn report(file: &str, opts: CheckOptions) -> ExitCode {
             .map(|(m, verdict)| module_json(m, verdict, &holes, Kinds::Named))
             .collect::<Vec<_>>(),
     });
+    if dev_axioms {
+        doc["release_eligible"] = false.into();
+    }
     // (`clean` is false where either says something)
     doc["trust"]["on_trust"] = on_trust_own.into();
     doc["trust"]["on_trust_elsewhere"] = on_trust_elsewhere.into();
@@ -4093,16 +4115,35 @@ fn axiom_digests(
 }
 
 fn show_refused_digests(digests: AxiomPins, accepted: &AcceptedAxioms, project: &[String]) {
-    let entries = match accepted {
-        AcceptedAxioms::Only(entries) => entries.iter().chain([].iter()),
-        AcceptedAxioms::TheProjectsAnd(entries) => entries.iter().chain(project),
+    let project = if accepted.includes_project() {
+        project
+    } else {
+        &[]
     };
     for (name, (digest, _)) in digests {
-        let pinned = entries.clone().any(|entry| {
+        let pinned = accepted.entries().iter().chain(project).any(|entry| {
             matches!(antt_elab::session::parse_axiom_spec(entry), Ok((n, Some(_))) if n == name)
         });
+        let name_only = accepted
+            .entries()
+            .iter()
+            .chain(project)
+            .any(|entry| is_name_only_grant(entry, &name));
         show_pin(&name, &digest, pinned);
+        if name_only && !pinned {
+            say_axiom_review_hint(&name, &digest);
+        }
     }
+}
+
+fn is_name_only_grant(entry: &str, name: &str) -> bool {
+    matches!(antt_elab::session::parse_axiom_spec(entry), Ok((n, None)) if n == name)
+}
+
+fn say_axiom_review_hint(name: &str, digest: &str) {
+    say(format_args!(
+        "Review `{name}` and its dependencies before using `--allow-axioms {name}={digest}`."
+    ));
 }
 
 fn show_pin(name: &str, digest: &str, pinned: bool) {
@@ -4521,6 +4562,7 @@ fn report_project(
     pf: &std::path::Path,
     only: Option<Only>,
     opts: CheckOptions,
+    dev_axioms: bool,
     (jobs, declared): (&Jobs, bool),
 ) -> ExitCode {
     use serde_json::{Value, json};
@@ -4731,6 +4773,9 @@ fn report_project(
         "cache_write_failure": session.cache_write_failure(),
         "trust": on_what,
     });
+    if dev_axioms {
+        doc["release_eligible"] = false.into();
+    }
     then_the_axioms(&mut doc, &rested_on, &session.axioms());
     let digests = project_digests(pf, &selected, session, &rested_on, &digest_opts, jobs);
     report_axiom_statements(&mut doc, &rested_on, digests);
@@ -5792,7 +5837,7 @@ fn take_natives(args: &mut Vec<String>, registry: NativeRegistry) -> Result<Nati
     })
 }
 
-/// `--allow-axioms NAME,…` anywhere in `args`, removed with its list if present: the names. Without the flag, none.
+/// Remove the option and return the names and pins in the order the caller supplied them.
 fn take_axioms(args: &mut Vec<String>) -> Result<Vec<String>, ExitCode> {
     const FLAG: &str = "--allow-axioms";
     let Some(k) = args.iter().position(|a| a == FLAG) else {
@@ -5977,6 +6022,7 @@ const CHECKING: [&str; 8] = [
 struct Flags {
     natives: NativeSet,
     axioms: Vec<String>,
+    dev_axioms: bool,
     memory_limit: Option<u64>,
     step_limit: Option<u64>,
     type_limit: Option<usize>,
@@ -6013,6 +6059,7 @@ fn take_flags(
         true => take_axioms(args)?,
         false => Vec::new(),
     };
+    let dev_axioms = is(&["check", "report", "interface"]) && take_flag(args, "--dev-axioms");
     let memory_limit = match is(&["info", "tokens"]) {
         true => None,
         false => take_memory_limit(args)?,
@@ -6044,6 +6091,7 @@ fn take_flags(
         natives,
         interfaces,
         axioms,
+        dev_axioms,
         memory_limit,
         step_limit,
         type_limit,
@@ -6215,6 +6263,7 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
     let Flags {
         natives,
         axioms: axioms_named,
+        dev_axioms,
         memory_limit,
         step_limit,
         type_limit,
@@ -6236,6 +6285,11 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
         Ok(flags) => flags,
         Err(code) => return code,
     };
+    if dev_axioms {
+        say(format_args!(
+            "antt: warning: --dev-axioms accepts user axioms by name. This check is ineligible for release."
+        ));
+    }
     if rest.iter().any(|a| a.starts_with("--")) {
         return miscalled(&cmd, &rest);
     }
@@ -6246,7 +6300,12 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
         ));
         return ExitCode::from(2);
     }
-    let axioms = AcceptedAxioms::TheProjectsAnd(axioms_named.clone());
+    let named_axioms = AcceptedAxioms::TheProjectsAnd(axioms_named.clone());
+    let axioms = if dev_axioms {
+        named_axioms.for_development()
+    } else {
+        named_axioms
+    };
     if cmd == "info" {
         return match rest.as_slice() {
             [spec] => info(spec, json, no_cache, step_limit, (natives, kernel), out),
@@ -6312,6 +6371,7 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
                                     cache,
                                     ..options_under(limits(stack, step_limit, memory_limit, asked))
                                 },
+                                dev_axioms,
                                 (&Jobs(jobs_or_default(jobs)), declared),
                             )
                         });
@@ -6349,6 +6409,7 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
                             cache,
                             ..options_under(limits(stack, step_limit, memory_limit, asked))
                         },
+                        dev_axioms,
                     )
                 })
             }
@@ -7077,6 +7138,7 @@ struct CoreRefusal {
     name: String,
     pin: Option<String>,
     pinned: bool,
+    name_only: bool,
 }
 
 /// A core file belongs to no project. Its kernel names can differ from their
@@ -7100,7 +7162,16 @@ fn core_refusals(
             current.get_or_init(digest).clone()
         }) {
             let pin = current.get_or_init(digest).clone();
-            refused.push(CoreRefusal { name, pin, pinned });
+            let name_only = accepted
+                .entries()
+                .iter()
+                .any(|entry| is_name_only_grant(entry, &name));
+            refused.push(CoreRefusal {
+                name,
+                pin,
+                pinned,
+                name_only,
+            });
         }
     }
     refused
@@ -7128,12 +7199,22 @@ fn a_core_files_axioms(
             antt_text::names::stated(axiom)
         ));
     }
-    for CoreRefusal { name, pin, pinned } in refused {
+    for CoreRefusal {
+        name,
+        pin,
+        pinned,
+        name_only,
+    } in refused
+    {
         say(format_args!(
             "{file}: {AXIOM_NOT_ACCEPTED}: this check does not accept the axiom `{name}`"
         ));
         if let Some(hex) = pin {
-            show_pin(name, &format!("sha256:{hex}"), *pinned);
+            let digest = format!("sha256:{hex}");
+            show_pin(name, &digest, *pinned);
+            if *name_only && !pinned {
+                say_axiom_review_hint(name, &digest);
+            }
         }
     }
     ExitCode::from(u8::from(!refused.is_empty()))
@@ -7271,6 +7352,31 @@ mod help_tests {
                 assert_eq!(taken, is_named, "antt {cmd} {flag}");
             }
         }
+    }
+
+    #[test]
+    fn development_axiom_flag_is_only_taken_by_front_end_checks() {
+        let registry = NativeRegistry::new(antt_native::ALL);
+        for cmd in ["check", "report", "interface"] {
+            let mut args = vec!["--dev-axioms".to_string()];
+            let flags = take_flags(cmd, &mut args, registry).expect("supported flag");
+            assert!(flags.dev_axioms, "antt {cmd}");
+            assert!(args.is_empty(), "antt {cmd}: {args:?}");
+        }
+        let mut args = vec!["--dev-axioms".to_string()];
+        let flags = take_flags("print", &mut args, registry).expect("unknown flags are left");
+        assert!(!flags.dev_axioms);
+        assert_eq!(args, vec!["--dev-axioms".to_string()]);
+    }
+
+    #[test]
+    fn migration_hint_requires_a_matching_bare_name() {
+        assert!(is_name_only_grant("l.M.a", "l.M.a"));
+        assert!(!is_name_only_grant("l.M.a", "l.M.b"));
+        assert!(!is_name_only_grant(
+            "l.M.a=sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+            "l.M.a"
+        ));
     }
 
     /// How a synopsis is read: a flag with its argument, a flag alone, and the two of `fmt`, which a bar parts.

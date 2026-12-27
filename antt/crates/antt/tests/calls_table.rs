@@ -49,7 +49,7 @@ fn run(dir: &Path, text: &str) -> (Option<i32>, String, bool) {
         .collect();
     let (code, said) = match axioms.is_empty() {
         true => first.clone(),
-        false => antt(&["--allow-axioms", &axioms.join(",")]),
+        false => antt(&["--dev-axioms", "--allow-axioms", &axioms.join(",")]),
     };
     let _ = std::fs::remove_dir_all(dir);
     (code, said, holes)

@@ -3344,7 +3344,7 @@ fn after_next_module_an_axiom_is_accepted_and_listed_under_the_module_that_decla
     for (accepted, lacks) in [("lib.First.b", true), ("lib.Second.b", false)] {
         let axioms = ["lib.First.a", accepted].map(str::to_string).to_vec();
         let opts = CheckOptions {
-            axioms: crate::session::AcceptedAxioms::Only(axioms),
+            axioms: crate::session::AcceptedAxioms::Only(axioms).for_development(),
             ..CheckOptions::on(antt_terms::StackBudget::UNLIMITED)
         };
         let (none, nothing) = (&mut NoModules, Some(&[][..]));

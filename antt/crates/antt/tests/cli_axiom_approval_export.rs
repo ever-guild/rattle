@@ -76,7 +76,7 @@ fn report_exports_a_digest_and_a_stale_pin_fails_after_a_dependency_edit() {
     let file = "top/src/Use.antt";
 
     // Read the statement directly from the project sources.
-    let project_only = work.antt(&["report", "--no-cache", file]);
+    let project_only = work.antt(&["report", "--no-cache", "--dev-axioms", file]);
     assert_eq!(project_only.status.code(), Some(0));
     let first = document(&project_only);
     let old = digest(&first, "top.Use.given").to_owned();
@@ -136,6 +136,7 @@ fn report_exports_a_digest_and_a_stale_pin_fails_after_a_dependency_edit() {
     let named = work.antt(&[
         "report",
         "--no-cache",
+        "--dev-axioms",
         "--allow-axioms",
         "top.Use.given",
         file,
@@ -192,6 +193,7 @@ fn report_exports_a_digest_and_a_stale_pin_fails_after_a_dependency_edit() {
     let reviewed = work.antt(&[
         "report",
         "--no-cache",
+        "--dev-axioms",
         "--allow-axioms",
         "top.Use.given",
         file,
@@ -212,12 +214,14 @@ fn the_pin_uses_checked_terms_across_changes_to_binders_and_local_ids() {
     let axiom = "top.Use.given";
     work.write(file, "axiom pub given : (X : Type 0) → X → X\n");
     let first = work.antt(&["report", "--no-cache", file]);
-    assert!(
-        first.status.success(),
+    assert_eq!(
+        first.status.code(),
+        Some(1),
         "{}",
         String::from_utf8_lossy(&first.stderr)
     );
     let before = document(&first);
+    assert_eq!(before["axioms_not_accepted"], serde_json::json!([axiom]));
     let pin = format!("{axiom}={}", digest(&before, axiom));
     let check = |text| {
         work.write(file, text);
@@ -264,11 +268,16 @@ fn a_pin_survives_cache_reuse_and_an_importer_edit_but_not_a_dependency_change()
     ]);
     assert_eq!(
         review.status.code(),
-        Some(0),
+        Some(1),
         "{}",
         String::from_utf8_lossy(&review.stderr)
     );
-    let pin = format!("top.Low.a={}", digest(&document(&review), "top.Low.a"));
+    let unapproved = document(&review);
+    assert_eq!(
+        unapproved["axioms_not_accepted"],
+        serde_json::json!(["top.Low.a"])
+    );
+    let pin = format!("top.Low.a={}", digest(&unapproved, "top.Low.a"));
     let check = |args: &[&str], code| {
         let out = work.antt(args);
         assert_eq!(out.status.code(), Some(code), "{args:?}: {out:?}");
@@ -320,7 +329,11 @@ fn a_pin_survives_cache_reuse_and_an_importer_edit_but_not_a_dependency_change()
         "top.Low.a",
         "top/src/Low.antt",
     ]);
-    assert_eq!(changed.status.code(), Some(0), "{changed:?}");
+    assert_eq!(changed.status.code(), Some(1), "{changed:?}");
+    assert_eq!(
+        document(&changed)["axioms_not_accepted"],
+        serde_json::json!(["top.Low.a"])
+    );
     assert_eq!(
         digest(&document(&stale), "top.Low.a"),
         digest(&document(&changed), "top.Low.a")
@@ -339,6 +352,9 @@ fn changed_statement(case: &str, first: &str, second: &str, names: &[&str], chan
     work.write(path, first);
     let run = |approval: &str, want, cold| {
         let mut args = vec!["report", "--allow-axioms", approval, path];
+        if !approval.contains('=') {
+            args.insert(1, "--dev-axioms");
+        }
         if cold {
             args.insert(1, "--no-cache");
         }
@@ -451,7 +467,11 @@ fn import_order(case: &str, with_instance: bool) {
         format!("{header}\naxiom pub given : Id N (tag N) z\n")
     };
     let report = |jobs: &str, name: &str, status| {
-        let out = work.antt(&["report", "-j", jobs, "--allow-axioms", name, "top"]);
+        let mut args = vec!["report", "-j", jobs, "--allow-axioms", name, "top"];
+        if !name.contains('=') {
+            args.insert(1, "--dev-axioms");
+        }
+        let out = work.antt(&args);
         assert_eq!(out.status.code(), Some(status), "{out:?}");
         document(&out)
     };
@@ -571,6 +591,9 @@ fn a_native_profile_pin_tracks_the_type_body_across_projects_limits_and_jobs() {
             "--allow-axioms",
             allowed,
         ];
+        if !allowed.contains('=') {
+            args.insert(1, "--dev-axioms");
+        }
         let config = if project {
             r#"{"name":"top","native-extensions":["nat"]}"#
         } else {

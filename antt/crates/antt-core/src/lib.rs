@@ -4,8 +4,13 @@
 //! A checker with no elaborator (docs/core-checker.md). The proved kernel, the new one or each in turn checks, from nothing, the items of core texts (`.core.antt`) and of the whole checked files in folders
 //! and `ar` archives (`.a`). An input must follow those that it uses.
 //!
-//! Exit status 0 says: every item of those texts and files was checked, and there was one; no axiom is used that `--allow-axioms` does not name; `--dev-axioms` permits named assumptions in selected results and warns that they are conditional; no file that was read says that
-//! something is missing; each name after `--show` is defined; all that was printed is whole, but for large bodies that no other check used and no axiom's statement reaches (under `--hashes` no text is printed). It does not say that a project is accepted: a module that antt refused may have no file, or an old one.
+//! A successful check reads at least one item and requires every requested root.
+//! Only the two named built-in axioms can occur in a strict run. Each selected
+//! result must be free of assumptions. With `--dev-axioms` the caller can name
+//! other assumptions and inspect a conditional result.
+//!
+//! The checker sees the files it receives. A module that failed to elaborate
+//! can leave an older file or no file at all. Check the project before export.
 #![forbid(unsafe_code)]
 
 mod built_in;

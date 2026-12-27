@@ -8,6 +8,6 @@
   ],
   "axioms": [
     "Prim.Axiom.lem",
-    "coded.Choice.eps"
+    "coded.Choice.eps=sha256:45de87ea033a6d95d14d8926e68dc61aa77385bf97cfac38d73333008b437584"
   ]
 }

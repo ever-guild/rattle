@@ -4743,7 +4743,7 @@ impl<'a> Checking<'a, '_> {
             opened_for_nothing,
             prim: Some(self.prim),
             packs_unwritten: self.packs_unwritten.take(),
-            ..LibraryChecked::over(globals, table)
+            ..LibraryChecked::over(globals, table, self.opts.axioms.mode())
         };
         // ---- what a later text could go by goes
         self.in_hand = None;
