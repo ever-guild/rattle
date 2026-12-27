@@ -618,6 +618,7 @@ jobs:
       - name: Build both checkers from this revision
         working-directory: antt
         run: cargo build --locked -p antt --bin antt -p antt-core --bin antt-core
+      # The application rechecks below consume the same-revision core built here.
       - name: Check standalone and generated theorems
         run: |
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -637,12 +638,221 @@ jobs:
             ${{ runner.temp }}/proofs/*/*.err
           if-no-files-found: error
 
-  attest:
-    name: Attest three archives, three checksum files and both verification reports
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: proof-review-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/proofs/*/report.json
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: release-kernels
+          path: antt/target/debug/antt-core
+          if-no-files-found: error
+
+  p1-cases:
+    name: Recheck the named P1 AnTT cases
+    needs: prepare
+    if: needs.prepare.result == 'success' && !cancelled()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - name: Run the exact P1 F-record selections
+        timeout-minutes: 330
+        run: node tools/recheck/gate.mjs --out "$RUNNER_TEMP/antt-p1-gate-$GITHUB_RUN_ID" --revision "$GITHUB_SHA"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: antt-p1-gate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/antt-p1-gate-${{ github.run_id }}/*.out
+            ${{ runner.temp }}/antt-p1-gate-${{ github.run_id }}/*.err
+            ${{ runner.temp }}/antt-p1-gate-${{ github.run_id }}/progress.jsonl
+            ${{ runner.temp }}/antt-p1-gate-${{ github.run_id }}/report.json
+          if-no-files-found: warn
+
+  applications:
+    name: Recheck WASM applications · ${{ matrix.group }} · ${{ matrix.pass }}
     needs: [prepare, verified, promote, proofs]
     if: >-
       !cancelled() && needs.prepare.result == 'success' &&
       needs.proofs.result == 'success' &&
+      ((inputs.candidate_run == '' && needs.verified.result == 'success') ||
+       (inputs.candidate_run != '' && needs.promote.result == 'success'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [entry, fare, credit, seconds, sequence, echo]
+        pass: [0]
+        include:
+          - { group: order, pass: 1 }
+          - { group: order, pass: 2 }
+          - { group: declined, pass: 1 }
+          - { group: declined, pass: 2 }
+          - { group: counter, pass: 1 }
+          - { group: counter, pass: 2 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tolk
+          path: candidate
+      - name: Read the exact Node.js version from the verified WASM archive
+        id: archive
+        shell: bash
+        run: |
+          source docs/install
+          verify_archive candidate "$GITHUB_SHA" "$wasm" "$wasm_sums" REVISION
+          version=$(tar -xOzf "candidate/$wasm" NODE_VERSION)
+          [[ $version =~ ^v24\.[0-9]+\.[0-9]+$ ]]
+          echo "node-version=${version#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ steps.archive.outputs.node-version }}
+      - name: Verify the candidate archive, checksum and report
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source docs/install
+          verify_wasm candidate "$GITHUB_SHA" "$PWD"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-kernels
+          path: ${{ runner.temp }}/kernel
+      - name: Prepare the same-revision AnTT core
+        run: chmod +x "$RUNNER_TEMP/kernel/antt-core"
+      - name: Extract the verified WASM archive
+        shell: bash
+        run: |
+          source docs/install
+          mkdir -p "$RUNNER_TEMP/wasm"
+          tar --no-same-owner --no-same-permissions -xzf "candidate/$wasm" -C "$RUNNER_TEMP/wasm"
+      - name: Recheck the application group with the same-revision AnTT core
+        timeout-minutes: 330
+        shell: bash
+        env:
+          GROUP: ${{ matrix.group }}
+          PASS: ${{ matrix.pass }}
+        run: |
+          split=()
+          if [[ $PASS != 0 ]]; then
+            source docs/install
+            archive="candidate/$wasm"
+            sum=$(sha256sum "$archive")
+            split=(--pass "$PASS" --worker "$GROUP-$PASS"
+                   --attempt "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$GROUP-$PASS"
+                   --harness-revision "$GITHUB_SHA"
+                   --archive "$archive" --archive-sha256 "${sum%% *}")
+          fi
+          node tools/recheck/wasm.mjs \
+            --dir "$RUNNER_TEMP/wasm" --revision "$GITHUB_SHA" \
+            --bin "$RUNNER_TEMP/kernel" --out "$RUNNER_TEMP/applications/$GROUP" \
+            --group "$GROUP" "${split[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: success()
+        with:
+          name: wasm-pass-${{ github.run_attempt }}-${{ matrix.group }}-${{ matrix.pass }}
+          path: ${{ runner.temp }}/applications/${{ matrix.group }}/report.json
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: application-recheck-${{ github.run_attempt }}-${{ matrix.group }}-${{ matrix.pass }}
+          path: |
+            ${{ runner.temp }}/applications/${{ matrix.group }}/**/*.out
+            ${{ runner.temp }}/applications/${{ matrix.group }}/**/*.err
+            ${{ runner.temp }}/applications/${{ matrix.group }}/**/*.json
+          if-no-files-found: error
+
+  application-pairs:
+    name: Compare both exports of order, declined and counter
+    needs: applications
+    if: "!cancelled() && needs.applications.result == 'success'"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: tolk
+          path: candidate
+      - name: Read the verified release revision and Node.js version
+        id: archive
+        shell: bash
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          source docs/install
+          verify_archive candidate "$GITHUB_SHA" "$wasm" "$wasm_sums" REVISION
+          version=$(tar -xOzf "candidate/$wasm" NODE_VERSION)
+          [[ $version =~ ^v24\.[0-9]+\.[0-9]+$ ]]
+          echo "node-version=${version#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: ${{ steps.archive.outputs.node-version }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: wasm-pass-${{ github.run_attempt }}-*
+          path: passes
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: proof-review-${{ github.run_attempt }}
+          path: proof-review
+      - name: Compare the two passes from this workflow attempt
+        shell: bash
+        run: |
+          source docs/install
+          mkdir pairs
+          for group in order declined counter; do
+            prefix="passes/wasm-pass-$GITHUB_RUN_ATTEMPT-$group"
+            attempt="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$group"
+            node tools/recheck/split.mjs \
+              --group "$group" --revision "$GITHUB_SHA" --harness-revision "$GITHUB_SHA" \
+              --archive "candidate/$wasm" \
+              --first "$prefix-1/report.json" --second "$prefix-2/report.json" \
+              --worker1 "$group-1" --worker2 "$group-2" \
+              --attempt1 "$attempt-1" --attempt2 "$attempt-2" \
+              --out "pairs/$group.json"
+          done
+      - name: Compare the release proofs with the approved reference
+        shell: bash
+        env:
+          RATTLE_PROOF_BASELINE_SHA256: ${{ vars.RATTLE_PROOF_BASELINE_SHA256 }}
+        run: |
+          source docs/install
+          node tools/recheck/approval.mjs --archive "candidate/$wasm" \
+            --revision "$GITHUB_SHA" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --out pairs/reference.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: wasm-pairs-${{ github.run_attempt }}
+          path: pairs/*.json
+          if-no-files-found: error
+
+  attest:
+    name: Attest three archives, three checksum files and both verification reports
+    needs: [prepare, verified, promote, proofs, applications, application-pairs, p1-cases]
+    if: >-
+      !cancelled() && needs.prepare.result == 'success' &&
+      needs.proofs.result == 'success' && needs.applications.result == 'success' &&
+      needs.application-pairs.result == 'success' && needs.p1-cases.result == 'success' &&
       ((inputs.candidate_run == '' && needs.verified.result == 'success') ||
        (inputs.candidate_run != '' && needs.promote.result == 'success'))
     runs-on: ubuntu-24.04
@@ -711,10 +921,11 @@ jobs:
           overwrite: true
 
   publish:
-    needs: [prepare, verified, promote, attest, proofs]
+    needs: [prepare, verified, promote, attest, proofs, applications, application-pairs, p1-cases]
     if: >-
       !cancelled() && needs.attest.result == 'success' &&
-      needs.proofs.result == 'success' &&
+      needs.proofs.result == 'success' && needs.applications.result == 'success' &&
+      needs.application-pairs.result == 'success' && needs.p1-cases.result == 'success' &&
       ((inputs.candidate_run == '' && needs.verified.result == 'success') ||
        (inputs.candidate_run != '' && needs.promote.result == 'success')) &&
       inputs.channel == 'alpha' && needs.prepare.outputs.tag == '1.0.0-alpha.3' &&
