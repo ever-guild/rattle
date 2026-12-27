@@ -59,8 +59,8 @@ options:
   --axiom PATH              let a verdict with an --image take the contracts of the foreign
                             functions in a crate or MODULE::*, or of this one, as axioms
   --axiom MODULE.NAME       let proofs use Prim.Axiom.lem or Prim.Axiom.ac
-  --axiom NAME=sha256:HEX   pin an axiom of a --logic to its statement, dependencies and native
-                            extensions. Each step that reads the proof needs the same pin
+  --axiom NAME=sha256:HEX   pin a library axiom to its statement, dependencies, native extensions
+                            and plugin roots. Repeat for each reviewed set of plugins
   --logic NAME=FOLDER       a library of the logic, after those that it imports
   --logic-hashes FILE       the list of those libraries with their hashes
   --untracked               don't record what a proof is made from, as the build keeps it current;

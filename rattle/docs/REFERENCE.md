@@ -392,9 +392,9 @@ rattle_library(name = "shapes", axioms = ["Prim.Axiom.lem", "Prim.Axiom.ac"])
 
 Each crate above this one has to list those too, as does its `rattle_test`. The verdict prints each one's name and type, and writes that list to `NAME.verdict.axioms`. A test's list is `NAME_harness.verdict.axioms`, for its tests with `io` clauses too. [The threat model](THREAT_MODEL_DETAILS.md#with-axioms-in-proofs) says what that verdict trusts.
 
-For a library axiom, review the statement, the definitions it uses and the enabled extensions. Pin it as `NAME=sha256:HEX` in `rattle_logic` and in each crate and test that uses it. Keep the same pin at every step. A manual step needs `--checked-logic` and `--axiom NAME=sha256:HEX`. The verdict remains conditional on that statement
+For a library axiom, review the statement, the definitions it uses, the native extensions and every registered plugin root. Pin that combination as `NAME=sha256:HEX`. List the library's pin in `rattle_logic`. A crate and its tests need the pins their dependencies record and a pin for each set of plugins they load. For a manual check, pass `--checked-logic` and repeat `--axiom NAME=sha256:HEX` for each pin. The verdict remains conditional on the statement
 
-[Postulates.digit](../tests/prover/axioms/postulates/src/Lib.antt) assumes a natural number below ten. The [standalone project](../tests/prover/axioms/postulates/antt-project.json) enables `nat`. Rattle enables `nat`, `char` and `string`, so [the crate and its tests](../tests/prover/axioms/pins.bzl) use a different pin for that same statement
+[Postulates.digit](../tests/prover/axioms/postulates/src/Lib.antt) assumes a natural number below ten. The [standalone project](../tests/prover/axioms/postulates/antt-project.json) enables `nat`. Rattle enables `nat`, `char` and `string`. [The crate and its tests](../tests/prover/axioms/pins.bzl) share a pin when they check the contracts. Their proofs load different plugins, so each needs its own pin for the same statement
 
 Declare the axiom in a library file. Give a named block its own file. A crate cannot declare an axiom
 
