@@ -181,6 +181,7 @@
       "RattleWasmOutput.CounterTrace.all-replies": "12851976790feeaf38d867d134aa94eca980e231d95e5161eb5dd03b40a45983",
       "RattleWasmOutput.History.repeated": "c2bd5dd24ccc743ad631bdab93cc195396ea098fe88ff5e8b1f5642ffd9686fe",
       "RattleWasmOutput.MirSource.roundtrip": "93dfcc93f74b6661a97cc82ec6e5c7eddc0797fb19c286896a1f86417a564fd1",
+      "RattleWasmOutput.Source.entry-source-result": "3711654c3fc5246adb6647cf80f6b518c46fb9ee21e58b8f1c98a906ee90ca40",
       "RattleWasmOutput.Predict.scan-literal": "6e34d562250d8669182d639533f32bffb9120bce441fcd2520a6277045a32441",
       "RattleWasmOutput.Predict.scan-addition": "68e4b0f2f2819fb3cc2145c02af6bf9f45164f3d6caaa93ea352501299a62478",
       "RattleWasmOutput.Must.literal-coverage": "95af845163cc3e2b850e8d612e97f680f0b78afdfdf1da023b765f025ab99908",

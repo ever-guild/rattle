@@ -4,17 +4,21 @@
 from Prim.Native.Char use code
 from Prim.Native.String use String, [] as empty, ◌∷◌ as cons
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
-from native.Bool use eqb, leb, ltb, ltb-eq-true_iff, ltb-eq-false_iff
+from native.Nat use add-zero
+from native.Bool use eqb, leb, ltb, leb-eq-true_iff, ltb-eq-true_iff, ltb-eq-false_iff
 from native.Decide use dec_lt
-from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, true, false, and-eq-true_iff, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, some, none
-from std.Path use ◌≡◌, refl
-from RattleLanguage.Syntax use Rvalue, Function
+from std.Path use ◌≡◌, refl, subst, sym, ◌∙◌
+from RattleLanguage.Syntax use Rvalue, Function, u8
+from RattleIntegers.Integer use pos
+from RattleTrees.Tree use pure
+from RattleTrees.Proofs.Tree use pure-bind
 from RattleLanguage.Value use Value
 from RattleDenotation.Denotation use run_function
 from RattleWasmOutput.StructuredSource use
-    SFunc, lower-func, eval-func, lower-func-sound, entry-sfunc, credit-body, credit-sfunc, wrapper-sfunc
+    SFunc, lower-func, eval-func, lower-func-sound, entry-sfunc, entry-corresponds, credit-body, credit-sfunc, wrapper-sfunc
 from RattleWasmOutput.Deposit use mir as credit-mir, wrapper as limit-wrapper, credit-id, limit-id
 from RattleWasmOutput.Entry use literal-rhs, sum-rhs, mir as entry-mir, source as context
 from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles
@@ -94,16 +98,19 @@ pub data Expr : Type 0 where
 abbrev close : Expr → Bytes → Option Expr
 close e bs = token "}" bs >>= finish e
 
-abbrev tail : ℕ → Bytes → Option Expr
-tail a bs = more (token "+" bs)
-  where
-    more : Option Bytes → Option Expr
-    more none = close (literal a) bs
-    more (some rest) = decimal rest >>= λ b. close (add a b.0) b.1
+abbrev after-plus : ℕ → Bytes → Option Bytes → Option Expr
+after-plus a bs none = close (literal a) bs
+after-plus a bs (some rest) = decimal rest >>= λ b. close (add a b.0) b.1
+
+abbrev header : Bytes → Option Bytes
+header bs = word "fn" (trim bs) >>= word "main" >>= token "(" >>= token ")" >>=
+    token "->" >>= word "u8" >>= token "{"
+
+abbrev expression : ℕ × Bytes → Option Expr
+expression a = after-plus a.0 a.1 (token "+" a.1)
 
 abbrev parse : Bytes → Option Expr
-parse bs = word "fn" (trim bs) >>= word "main" >>= token "(" >>= token ")" >>=
-    token "->" >>= word "u8" >>= token "{" >>= decimal >>= λ a. tail a.0 a.1
+parse bs = header bs >>= decimal >>= expression
 
 abbrev evaluate : Expr → Option (Rvalue × ℕ)
 evaluate (literal a) = some (literal-rhs a, a)
@@ -111,6 +118,97 @@ evaluate (add a b) = cond (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
 
 abbrev pub Entry : Bytes → Rvalue → ℕ → Type 0
 Entry bs rhs n = (parse bs >>= evaluate) ≡ some (rhs, n)
+
+-- Keep successful parser results within the range of the source type.
+abbrev Every : {A : Type 0} → (A → Type 0) → Option A → Type 0
+Every _ none = Unit {0}
+Every p (some x) = p x
+
+choose-valid : {A : Type 0} (p : A → Type 0) (test : Bool) (x y : Option A)
+    → (test ≡ true → Every p x) → Every p y → Every p (cond test x y)
+choose-valid p true x y take _ = take refl
+choose-valid p false x y _ skip = skip
+
+abbrev ByteValue : ℕ × Bytes → Type 0
+ByteValue x = x.0 < 256
+
+digits-fit : (n : ℕ) (bs : Bytes) → n < 256 → Every ByteValue (digits n bs)
+digits-fit n [] h = h
+digits-fit n (b ∷ bs) h =
+    let next = n * 10 + (b - 48) in
+    choose-valid ByteValue (digit b)
+        (cond (ltb next 256) (digits next bs) none) (some (n, trim (b ∷ bs)))
+        (λ _. choose-valid ByteValue (ltb next 256) (digits next bs) none
+            (λ t. digits-fit next bs ((ltb-eq-true_iff next 256).0 t)) tt) h
+
+decimal-fits : (bs : Bytes) → Every ByteValue (decimal bs)
+decimal-fits [] = tt
+decimal-fits (b ∷ bs) =
+    choose-valid ByteValue (digit b)
+        (cond (eqb b 48) (some (0, trim bs)) (digits (b - 48) bs)) none
+        (λ d. let hi = (leb-eq-true_iff b 57).0
+                       (((and-eq-true_iff (leb 48 b) (leb b 57)).0 d).1) in
+            choose-valid ByteValue (eqb b 48) (some (0, trim bs)) (digits (b - 48) bs)
+                (λ _. omega) (digits-fit (b - 48) bs omega)) tt
+
+-- Evaluate the parsed expression before using the lowering theorem.
+literal-result : (a : ℕ) → a < 256 →
+    eval-func context (entry-sfunc (literal-rhs a)) [] ≡ pure (Value.int u8 (pos a))
+literal-result a bound = simp (add-zero, pure-bind, (ltb-eq-true_iff a 256).1 bound,
+    (leb-eq-true_iff 0 a).1 omega, (leb-eq-true_iff a 255).1 omega)
+
+addition-result : (a b : ℕ) → a + b < 256 →
+    eval-func context (entry-sfunc (sum-rhs a b)) [] ≡ pure (Value.int u8 (pos (a + b)))
+addition-result a b bound = simp (add-zero, pure-bind, (ltb-eq-true_iff a 256).1 omega,
+    (ltb-eq-true_iff b 256).1 omega, (leb-eq-true_iff 0 a).1 omega, (leb-eq-true_iff a 255).1 omega,
+    (leb-eq-true_iff 0 b).1 omega, (leb-eq-true_iff b 255).1 omega,
+    (leb-eq-true_iff 0 (a + b)).1 omega, (leb-eq-true_iff (a + b) 255).1 omega)
+
+abbrev Gives : Rvalue × ℕ → Type 0
+Gives result = eval-func context (entry-sfunc result.0) [] ≡ pure (Value.int u8 (pos result.1))
+
+abbrev Valid : Option Expr → Type 0
+Valid value = Every Gives (value >>= evaluate)
+
+closed : (e : Expr) (bs : Bytes) → Every Gives (evaluate e) → Valid (close e bs)
+closed e bs ok = go (token "}" bs)
+  where
+    go : (rest : Option Bytes) → Valid (rest >>= finish e)
+    go none = tt
+    go (some []) = ok
+    go (some (_ ∷ _)) = tt
+
+sum-valid : (a b : ℕ) → Every Gives (evaluate (add a b))
+sum-valid a b =
+    choose-valid Gives (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
+        (λ t. addition-result a b ((ltb-eq-true_iff (a + b) 256).0 t)) tt
+
+after-first : (a : ℕ) (bs : Bytes) (more : Option Bytes) → a < 256 →
+    Valid (after-plus a bs more)
+after-first a bs none h = closed (literal a) bs (literal-result a h)
+after-first a bs (some rest) h = go (decimal rest)
+  where
+    go : (v : Option (ℕ × Bytes)) → Valid (v >>= λ b. close (add a b.0) b.1)
+    go none = tt
+    go (some (b, xs)) = closed (add a b) xs (sum-valid a b)
+
+first-valid : (v : Option (ℕ × Bytes)) → Every ByteValue v → Valid (v >>= expression)
+first-valid none _ = tt
+first-valid (some (a, bs)) h = after-first a bs (token "+" bs) h
+
+parse-valid : (bs : Bytes) → Valid (parse bs)
+parse-valid bs = go (header bs)
+  where
+    go : (start : Option Bytes) → Valid (start >>= decimal >>= expression)
+    go none = tt
+    go (some xs) = first-valid (decimal xs) (decimal-fits xs)
+
+-- The result comes from the source bytes. The lowering theorem transports
+-- it to the MIR function for the very same expression.
+pub entry-source-result : (bs : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
+    run_function context (entry-mir rhs) [] ≡ pure (Value.int u8 (pos n))
+entry-source-result bs rhs n parsed =
+    sym (entry-corresponds rhs).1 ∙ subst (Every Gives) parsed (parse-valid bs)
 
 abbrev pub Translation : Bytes → Bytes → Bytes → Rvalue → ℕ → ℕ → Bytes → List Bytes → Bytes → Type 0
 Translation source mir wasm rhs n budget imm runtime names =

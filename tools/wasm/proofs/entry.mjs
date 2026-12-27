@@ -97,6 +97,7 @@ export function obligation(values, bytes, mir, source) {
     const rhs = b ? 'sum-rhs ' + values.join(' ') : 'literal-rhs ' + n
     const budget = b ? 12 : 8
     const imm = b ? '(addition ' + a.imm + ' ' + b.imm + ')' : a.imm
+    const result = '(entry-source-result source-bytes (' + rhs + ') ' + n + ' parsed)'
     const term = b
         ? 'added ' +
           values.join(' ') +
@@ -110,11 +111,11 @@ export function obligation(values, bytes, mir, source) {
           a.enc +
           ' ' +
           b.enc +
-          ' refl (simp pure-bind)'
-        : 'checked ' + n + ' ' + a.imm + ' (simp pure-bind) ' + a.enc
+          ' refl ' +
+          result
+        : 'checked ' + n + ' ' + a.imm + ' ' + result + ' ' + a.enc
     return `
 from Prim.Native.Nat use ℕ
-from RattleTrees.Proofs.Tree use pure-bind
 from RattleWasm.Binary use positive${n < 64 ? '' : ', more'}
 from RattleWasmOutput.Entry use Checked, ${b ? 'added, sum-rhs, addition' : 'checked, literal-rhs'}
 from RattleWasmOutput.EntrySimulation use EntrySimulated, simulate-progress, InFiles, linked-entry, extend
@@ -127,7 +128,7 @@ from RattleWasmOutput.EntryLaunch use launch
 from std.Bool use false
 from std.Option use none, some
 from RattleWasmOutput.MirDecoder use EntryUnit, entry-unit
-from RattleWasmOutput.Source use EntryLowering, lower-entry, Entry as SourceEntry, Translation, EntryEvidence, checked-entry, entry-terms
+from RattleWasmOutput.Source use EntryLowering, lower-entry, entry-source-result, Entry as SourceEntry, Translation, EntryEvidence, checked-entry, entry-terms
 from RattleWasmOutput.Trace use Agreement, agree
 from RattleWasmOutput.Must use Coverage, coverage, progress
 from native.Decide use dec_lt, dec_le

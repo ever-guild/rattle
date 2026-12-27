@@ -209,6 +209,10 @@ test('Check operands against the original source even when the sum is unchanged'
     const { bundle, source } = project(t, '20 + 22')
     const wasm = readFileSync(join(bundle, 'program.wasm'))
     const mir = readFileSync(join(bundle, 'program.rtm'))
+    const term = obligation([20, 22], wasm, mir, source)
+    const sourceResult = '(entry-source-result source-bytes (sum-rhs 20 22) 42 parsed)'
+    assert.ok(term.includes(sourceResult))
+    assert.throws(() => verifyTerm(term.replace(sourceResult, sourceResult.replace('20 22', '21 21'))), /TypeMismatch.*entry/)
     const check = (text) => verifyTerm(obligation([20, 22], wasm, mir, Buffer.from(text)))
     check(' fn\tmain ( ) ->u8{20+22}\r\n')
     for (const edit of ['21 + 21', '42', '020 + 22', '20 + 22 + 0']) {
@@ -221,6 +225,7 @@ test('Require the final theorem for the exact source, MIR, module and result', (
     const wasm = readFileSync(join(bundle, 'program.wasm'))
     const mir = readFileSync(join(bundle, 'program.rtm'))
     const term = obligation([42], wasm, mir, source)
+    assert.ok(term.includes('(entry-source-result source-bytes (literal-rhs 42) 42 parsed)'))
     const omitted = term.replace('translation lowering', 'translation decoded-unit')
     assert.notEqual(omitted, term)
     assert.throws(() => verifyTerm(omitted), /TypeMismatch.*certificate/)
