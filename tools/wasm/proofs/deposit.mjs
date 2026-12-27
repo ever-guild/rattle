@@ -132,7 +132,7 @@ layout = (refl, refl, refl)
 
 pub translation : Deposit source-bytes mir-bytes module-bytes runtime names
 translation = credit-translation source-bytes mir-bytes module-bytes runtime names
-    parsed packed lowering layout decoded
+    parsed packed formed layout decoded
 
 pub history-proof : Repeated module-bytes
 history-proof = repeated module-bytes (credit-instructions module-bytes decoded)

@@ -4,9 +4,9 @@
 from Prim.Native.Char use code
 from Prim.Native.String use String, [] as empty, ◌∷◌ as cons
 from Prim.Native.Nat use ℕ, bit_and, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌%◌, ◌^◌
-from native.Nat use add-zero, mod-eq_of_lt
+from native.Nat use add-zero, mod-eq_of_lt, div-eq_of_lt
 from native.Bits use bit_and-two-pow-sub-one
-from native.Bool use eqb, leb, ltb, leb-eq-true_iff, ltb-eq-true_iff, ltb-eq-false_iff
+from native.Bool use eqb, leb, ltb, eqb-eq-true_iff, leb-eq-true_iff, ltb-eq-true_iff, ltb-eq-false_iff
 from native.Decide use dec_lt
 from std.Bool use Bool, cond, true, false, and-eq-true_iff, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
@@ -178,10 +178,27 @@ expected (operand (constant (int u8) a)) = some a
 expected (binary (plus strict) (int u8) (constant (int u8) a) (constant (int u8) b)) = some (a + b)
 expected _ = none
 
+-- A byte occupies the low octet of a constant. The remaining seven are
+-- zero. The decoder reads the operands before the sum runs.
+literal-reads : (n : ℕ) → n < 256 → Reads (entry-mir (literal-rhs n))
+literal-reads n h = simp ((ltb-eq-true_iff n 18446744073709551616).1 omega,
+    mod-eq_of_lt h, div-eq_of_lt h, add-zero, (ltb-eq-true_iff n 256).1 h, (eqb-eq-true_iff n n).1 refl)
+
+sum-reads : (a b : ℕ) → a + b < 256 → Reads (entry-mir (sum-rhs a b))
+sum-reads a b h =
+    let left : a < 256 = omega in
+    let right : b < 256 = omega in
+    simp ((ltb-eq-true_iff a 18446744073709551616).1 omega, (ltb-eq-true_iff b 18446744073709551616).1 omega,
+        mod-eq_of_lt left, div-eq_of_lt left, mod-eq_of_lt right, div-eq_of_lt right,
+        add-zero, (ltb-eq-true_iff a 256).1 left, (ltb-eq-true_iff b 256).1 right,
+        (eqb-eq-true_iff a a).1 refl, (eqb-eq-true_iff b b).1 refl)
+
 abbrev Gives : Rvalue × ℕ → Type 0
 Gives result =
     (eval-func context (entry-sfunc result.0) [] ≡ pure (Value.int u8 (pos result.1))) ×
     (expected result.0 ≡ some result.1) × (result.1 < 256)
+    × (encode-function (entry-mir result.0) ≡ payload (entry-mir result.0))
+    × Reads (entry-mir result.0)
 
 abbrev Valid : Option Expr → Type 0
 Valid value = Every Gives (value >>= evaluate)
@@ -198,11 +215,12 @@ sum-valid : (a b : ℕ) → Every Gives (evaluate (add a b))
 sum-valid a b =
     choose-valid Gives (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
         (λ t. let bound = (ltb-eq-true_iff (a + b) 256).0 t in
-            (addition-result a b bound, refl, bound)) tt
+            (addition-result a b bound, refl, bound, matches-entry-sum a b, sum-reads a b bound)) tt
 
 after-first : (a : ℕ) (bs : Bytes) (more : Option Bytes) → a < 256 →
     Valid (after-plus a bs more)
-after-first a bs none h = closed (literal a) bs (literal-result a h, refl, h)
+after-first a bs none h =
+    closed (literal a) bs (literal-result a h, refl, h, matches-entry-literal a, literal-reads a h)
 after-first a bs (some rest) h = go (decimal rest)
   where
     go : (v : Option (ℕ × Bytes)) → Valid (v >>= λ b. close (add a b.0) b.1)
@@ -220,22 +238,12 @@ parse-valid bs = go (header bs)
     go none = tt
     go (some xs) = first-valid (decimal xs) (decimal-fits xs)
 
-abbrev SameBytes : Rvalue × ℕ → Type 0
-SameBytes result = encode-function (entry-mir result.0) ≡ payload (entry-mir result.0)
-
-same-bytes : (value : Option Expr) → Every SameBytes (value >>= evaluate)
-same-bytes none = tt
-same-bytes (some (literal a)) = matches-entry-literal a
-same-bytes (some (add a b)) =
-    choose-valid SameBytes (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
-        (λ _. matches-entry-sum a b) tt
-
 -- A parsed expression determines the function payload. The table check
 -- then identifies it in the complete unit without another lookup proof.
 pub entry-unit-from-source-records : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) →
     Entry bs rhs n → EntryRecords rhs file → EntryUnit file rhs
 entry-unit-from-source-records bs file rhs n parsed packed =
-    entry-record file rhs packed (subst (Every SameBytes) parsed (same-bytes (parse bs)))
+    entry-record file rhs packed (subst (Every Gives) parsed (parse-valid bs)).3
 
 -- The result comes from the source bytes. The lowering theorem transports
 -- it to the MIR function for the very same expression.
@@ -467,8 +475,9 @@ EntryLowering bs file rhs = EntryUnit file rhs × (entry-tree bs ≡ some (entry
     × Resolves [ file ] main-id (entry-mir rhs) × Standard file
 
 pub lower-entry : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
-    EntryRecords rhs file → WellFormed file → Reads (entry-mir rhs) → EntryLowering bs file rhs
-lower-entry bs file rhs n parsed packed formed reads =
+    EntryRecords rhs file → WellFormed file → EntryLowering bs file rhs
+lower-entry bs file rhs n parsed packed formed =
+    let reads = (subst (Every Gives) parsed (parse-valid bs)).4 in
     let unit = entry-unit-from-source-records bs file rhs n parsed packed in
     (unit, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
      selects file main-id main-name (entry-mir rhs) formed unit reads, entry-depth file rhs formed packed)
@@ -484,12 +493,13 @@ preserved (sum-body {a} {b} _ _) = keep-sum a b
 -- checked inputs. A compatible library can precede or follow this file.
 pub entry-translation : (bs file bytes : Bytes) (rhs : Rvalue) (n budget : ℕ)
     (imm : Bytes) (runtime : List Bytes) (names : Bytes) →
-    Entry bs rhs n → EntryRecords rhs file → EntryLowering bs file rhs →
+    Entry bs rhs n → EntryRecords rhs file → WellFormed file →
     Encoding rhs budget imm →
     Layout bytes runtime names (entry-bytes imm) →
     DecodedEntry bytes imm → Projection bytes imm →
     Translation bs file bytes rhs n budget imm runtime names
-entry-translation bs file bytes rhs n budget imm runtime names parsed packed lowering encoding layout decoded projection =
+entry-translation bs file bytes rhs n budget imm runtime names parsed packed formed encoding layout decoded projection =
+    let lowering = lower-entry bs file rhs n parsed packed formed in
     let checked = entry-execution bs rhs n budget imm parsed encoding in
     let linked = agree {rhs = rhs} {n = n} {budget = budget} {imm = imm}
                      {bytes = bytes} {helpers = runtime} {names = names} checked layout decoded projection in
@@ -519,10 +529,11 @@ lower-credit bs file parsed packed formed =
 -- Check the runtime layout, both bodies selected by the export and the
 -- query import. Derive both simulations for every permitted reply.
 pub credit-translation : (source file wasm : Bytes) (runtime : List Bytes) (names : Bytes)
-    → Credit source → CreditRecords file → CreditLowering source file
+    → Credit source → CreditRecords file → WellFormed file
     → CreditLayout wasm runtime names → DecodedCredit wasm
     → Deposit source file wasm runtime names
-credit-translation source file wasm runtime names parsed packed lowering layout decoded =
+credit-translation source file wasm runtime names parsed packed formed layout decoded =
+    let lowering = lower-credit source file parsed packed formed in
     let checked = check-layout wasm runtime names layout in
     let instructions = credit-instructions wasm decoded in
     let isolated = simulate-credit wasm instructions in

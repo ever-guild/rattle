@@ -221,14 +221,14 @@
       "RattleWasmOutput.CounterTrace.all-replies": "12851976790feeaf38d867d134aa94eca980e231d95e5161eb5dd03b40a45983",
       "RattleWasmOutput.History.repeated": "c2bd5dd24ccc743ad631bdab93cc195396ea098fe88ff5e8b1f5642ffd9686fe",
       "RattleWasmOutput.MirSource.roundtrip": "93dfcc93f74b6661a97cc82ec6e5c7eddc0797fb19c286896a1f86417a564fd1",
-      "RattleWasmOutput.Source.credit-translation": "49a6263339476499d2f66d3bcc586db97b3121690e4985b6627a9ef9a4189137",
+      "RattleWasmOutput.Source.credit-translation": "6e548c215c2ce1d0f1aadb909b2be0ff2b91ed2766c9fa33d74fbd849137195f",
       "RattleWasmOutput.Sections.credit-instructions": "b12a2695f7fa7554f9c3b0b178da5fd2cb1b50dc3fce2c68d48f64e1c7e7269b",
       "RattleWasmOutput.Source.entry-unit-from-source-records": "fd88254408562b7a731bc3812b43a642dfa0867e66ff1ed351937f7f6f352137",
       "RattleWasmOutput.Packed.credit-records": "fd20734daeb221d08b7c1baaecfc7a16c96a48a09afed69acbf433837433763b",
-      "RattleWasmOutput.Source.lower-entry": "b2c46d272f88530fa7f4e19fc077f9aa5365bdc461cc86943f36c3c6380a91c0",
+      "RattleWasmOutput.Source.lower-entry": "e5b80d08a3c187df3bb03f1fb2d2eda89f393f701036acd6d38fefee79e8e3e7",
       "RattleWasmOutput.Source.lower-credit": "b5192f552316b68f8330c23ab7b851cc2b7d06d80710d02825a4998a507fb486",
       "RattleWasmOutput.Source.entry-execution": "ace77ed95b39bc025782c6a2e601527ab91224a0cde4c4fabf550ca9926e539d",
-      "RattleWasmOutput.Source.entry-translation": "26d7c6575f10300cf3b23884112069d1bf31b886b98bf90f35a9bfb2e64f6680",
+      "RattleWasmOutput.Source.entry-translation": "04ecac459cb832d8f2b4225ea79a796babbe96358ce80dcf84abcd91c20efb86",
       "RattleWasmOutput.Source.entry-source-result": "3711654c3fc5246adb6647cf80f6b518c46fb9ee21e58b8f1c98a906ee90ca40",
       "RattleWasmOutput.Predict.scan-literal": "6e34d562250d8669182d639533f32bffb9120bce441fcd2520a6277045a32441",
       "RattleWasmOutput.Predict.scan-addition": "68e4b0f2f2819fb3cc2145c02af6bf9f45164f3d6caaa93ea352501299a62478",
@@ -265,7 +265,7 @@
       "RattleWasmOutput.WorkerJoin.completes": "ff3fe22501b3921f11e34f61a97c25315dcd76af11460b2622eeee49d7b3dbeb",
       "RattleWasmOutput.CounterRefinement.certify": "fc5f330fcbafb8d875968151ece5e17f200044dda9e172e3297c5406a8689f03"
     },
-    "closure": "a9a37f2ddda160a0d75512e2604ae5a7d1f3e5bb8cce61322288ca2d966e54e3"
+    "closure": "becc739b0e508eefc733655a5e559248d58d5ef82db52a3a41e36a514102ee11"
   },
   "contracts": {
     "native": [

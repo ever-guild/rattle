@@ -136,7 +136,7 @@ pub formed : WellFormed mir-bytes
 formed = refl
 
 pub lowering : EntryLowering source-bytes mir-bytes (${rhs})
-lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed packed formed refl
+lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed packed formed
 
 pub entry : Checked (${rhs}) ${n} ${budget} ${imm} [ ${start.join(', ')} ] [ ${main.join(', ')} ]
 entry = entry-execution source-bytes (${rhs}) ${n} ${budget} ${imm} parsed (
@@ -165,7 +165,7 @@ pub translation : Translation source-bytes mir-bytes module-bytes
 unfolding dec_lt dec_le
 translation = entry-translation source-bytes mir-bytes module-bytes
     (${rhs}) ${n} ${budget} ${imm} runtime names
-    parsed packed lowering entry.3 (refl, refl, omega, refl) decoded projection
+    parsed packed formed entry.3 (refl, refl, omega, refl) decoded projection
 
 pub linked : Agreement (${rhs}) ${n} ${budget} ${imm} module-bytes runtime names
 linked = translation.2
