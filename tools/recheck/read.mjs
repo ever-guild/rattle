@@ -1,3 +1,4 @@
+import { deepStrictEqual } from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { closeSync, openSync, readSync } from 'node:fs'
 import { basename } from 'node:path'
@@ -23,10 +24,14 @@ export function requireCheck(condition, message) {
     if (!condition) throw new Error(message)
 }
 
-export function elaboration(log) {
+export function elaboration(log, files) {
     const rows = [...log.matchAll(/^(.+\.antt): (\d+) declaration\(s\) admitted, (\d+) rejected, (\d+) with holes$/gm)]
     const total = log.match(/^antt-project.json: 1 library checked together: (\d+) module\(s\), (\d+) declaration\(s\) admitted, 0 not, in /m)
     requireCheck(total && rows.length === Number(total[1]) && rows.length > 0, 'Incomplete source check')
+    if (files) {
+        const admitted = rows.map(([, file]) => file).sort()
+        deepStrictEqual(admitted, [...files].sort(), 'Different AnTT source files')
+    }
     let declarations = 0
     for (const [, file, admitted, rejected, holes] of rows) {
         requireCheck(!Number(rejected) && !Number(holes), `Rejected declarations or holes in ${file}`)

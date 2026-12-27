@@ -10,12 +10,17 @@ const root = resolve(import.meta.dirname, '../..')
 const inputs = [
     'antt/lib', 'antt/port', 'antt/third_party', 'rattle/logic', 'rattle/antt', 'rattle/third_party',
     'x86-model/x86/antt', 'x86-model/x86-user/antt', 'x86-model/third_party',
-    'tools/wasm/proofs', 'tools/contracts/model/specs', 'tvm-model/antt', 'tvm-model/fixtures/rounding-v1.json'
+    'tools/wasm/proofs', 'tools/contracts/model/specs', 'tvm-model/antt', 'tvm-model/consumer',
+    'tvm-model/fixtures/cp0-arith-v1/add42.json', 'tvm-model/fixtures/rounding-v1.json',
+    'tvm-model/profiles/cp0-arith-v1.json', 'tvm-model/schemas/request.schema.json',
+    'tvm-model/schemas/p01-witness.schema.json', 'tvm-model/sources.lock.json',
+    'tools/tvm', 'tools/tolk/src/json.ts'
 ]
-const generator = ['tools/tvm', 'tvm-model/coverage.json', 'tools/tolk/src/json.ts', 'tvm-model/reference/fift/read.ts']
+const generator = ['tvm-model/coverage.json', 'tvm-model/reference/fift/read.ts']
 const wasm = 'tools/wasm/proofs'
 const projects = {
     tvm: ['tvm-model/antt', 'src'],
+    'tvm-p01': ['tvm-model/consumer', 'src'],
     'wasm-deposit': [wasm, 'src'],
     'wasm-core': [wasm + '/core', 'src'],
     'wasm-shared': [wasm + '/shared', 'src'],
@@ -47,6 +52,15 @@ async function prepare(evidence, source, claims) {
     const { defaultFragmentEvidence } = await import('../tvm/lib/fragment.ts')
     newFile(join(tvm, 'src/FragmentEvidence.antt'), defaultFragmentEvidence())
     appendFileSync(join(tvm, 'src/Lib.antt'), 'pub mod Reference\npub mod FragmentEvidence\n')
+
+    const consumer = join(source, projects['tvm-p01'][0])
+    const requestPath = join(source, 'tvm-model/fixtures/cp0-arith-v1/add42.json')
+    const { add42 } = await import('./tvm.mjs')
+    const checked = add42(readFileSync(requestPath))
+    newFile(join(consumer, 'src/Literal.antt'), checked.source)
+    appendFileSync(join(consumer, 'src/Lib.antt'), '\npub mod Literal\n')
+    evidence.record('tvm-p01-request', checked.evidence)
+
     const mutant = join(source, 'tvm-model/negative')
     cpSync(tvm, mutant, { recursive: true })
     const rounding = join(mutant, 'src/Rounding.antt')
@@ -73,7 +87,7 @@ async function prepare(evidence, source, claims) {
     }
 }
 
-function checkSource(evidence, source, name, claim) {
+function checkSource(evidence, source, name, claim, exactModules) {
     const [folder, target] = projects[name]
     const cwd = join(source, folder)
     const antt = evidence.data.tools.antt.path
@@ -81,7 +95,7 @@ function checkSource(evidence, source, name, claim) {
     const project = JSON.parse(read(join(cwd, 'antt-project.json')))
     deepStrictEqual(project['native-extensions'], claim.native, 'Different native policy for ' + name)
     const fresh = evidence.run(name + '-fresh', antt, ['check', '--no-cache', ...args], { cwd })
-    const expected = elaboration(fresh.stdout + fresh.stderr)
+    const expected = elaboration(fresh.stdout + fresh.stderr, exactModules)
     const results = []
     for (const n of [1, 2]) {
         const id = name + '-' + n
@@ -90,7 +104,7 @@ function checkSource(evidence, source, name, claim) {
         mkdirSync(cache)
         requireCheck(!readdirSync(cache).length, 'Nonempty cache')
         const log = evidence.run(id + '-export', antt, ['check', ...args], { cwd, cache })
-        deepStrictEqual(elaboration(log.stdout + log.stderr), expected, 'Different source coverage for ' + id)
+        deepStrictEqual(elaboration(log.stdout + log.stderr, exactModules), expected, 'Different source coverage for ' + id)
         results.push(evidence.check(id, claim, [cache]))
     }
     if (name === 'tvm') {
@@ -112,7 +126,9 @@ export async function standalone(evidence) {
     const verify = await prepare(evidence, source, claims)
     for (const name of Object.keys(projects)) {
         evidence.stage(name + ' profile')
-        checkSource(evidence, source, name, claims[name])
+        checkSource(evidence, source, name, claims[name], name === 'tvm-p01'
+            ? ['src/Boundaries.antt', 'src/Lib.antt', 'src/Literal.antt', 'src/P01.antt']
+            : undefined)
     }
     verify()
     proofList(evidence)
