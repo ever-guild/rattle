@@ -37,9 +37,12 @@ fn a_host_entry_refuses_a_tactic_missing_its_native_required_set() {
         )
         .expect_err("omega names a native set that this entry did not enable");
     assert_eq!(refusal.at, at);
-    let said = refusal.message.finding();
-    assert!(said.contains("the tactic requires the set"), "{said}");
-    assert!(said.contains("Prim.Native.Nat.Arith.arith"), "{said}");
+    let said = refusal.message.to_string();
+    assert!(said.contains("`omega` builds its proofs"), "{said}");
+    assert!(
+        said.contains("from Prim.Native.Nat.Arith use arith"),
+        "{said}"
+    );
 }
 
 /// antt's scope checker as the front end: each group it finishes is submitted to the entry, and

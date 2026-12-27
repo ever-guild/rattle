@@ -170,7 +170,7 @@ pub(in crate::session) fn file(path: &std::path::Path) -> Box<FilePath> {
 }
 
 /// Why a module, or what was written of it, cannot be had or used, in the loader's words.
-pub(in crate::session) fn said_by_the_loader(why: &str) -> Box<NotYet> {
+pub(crate) fn said_by_the_loader(why: &str) -> Box<NotYet> {
     let tag = Outstanding::WhyOfTheLoader;
     Box::new(NotYet::of(tag, why.to_string().into()))
 }

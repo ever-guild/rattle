@@ -11,12 +11,14 @@ enum OwnSet {
     None,
     InOwnLibrary,
     External(GlobalId),
-    Missing {
-        module: String,
-        written: String,
-        covered: bool,
-        ambiguous: bool,
-    },
+    Missing(MissingSet),
+}
+
+struct MissingSet {
+    module: String,
+    written: String,
+    covered: bool,
+    ambiguous: bool,
 }
 
 /// The items of a sequence read so far.
@@ -71,19 +73,8 @@ impl<'a, 't> Scoper<'a, 't> {
             // (Where a `*` may lend names, what stands before may be an operator's part. The items after the name are then read by themselves, so that none is left unread.)
             true if let Some(why) = self.names_may_be_lent.clone() => {
                 // (the check reads the set's path, so a reading ahead has to)
-                if let OwnSet::Missing {
-                    module,
-                    written,
-                    covered,
-                    ambiguous,
-                } = self.its_own_set(&tactic, head)
-                {
-                    self.lacks_its_own_set(&module, &written, covered);
-                    if !self.in_a_probe {
-                        return self.finds_cold(head, |scoper| {
-                            scoper.missing_set_finding(&module, &written, covered, ambiguous)
-                        });
-                    }
+                if let OwnSet::Missing(missing) = self.its_own_set(&tactic, head) {
+                    self.refuse_missing_set(&tactic, head, missing)?;
                 }
                 let unknown = grp!(self).refused(why);
                 return Ok(self.operand(unknown, head));
@@ -230,22 +221,64 @@ impl<'a, 't> Scoper<'a, 't> {
     ) -> SResult<Node> {
         match self.its_own_set(tactic, at) {
             OwnSet::External(set) => Ok(grp!(self).with_its_own_set(call, set, at)),
-            OwnSet::Missing {
-                module,
-                written,
-                covered,
-                ambiguous,
-            } => {
-                self.lacks_its_own_set(&module, &written, covered);
-                if self.in_a_probe {
-                    return Ok(call);
-                }
-                self.finds_cold(at, |scoper| {
-                    scoper.missing_set_finding(&module, &written, covered, ambiguous)
-                })
+            OwnSet::Missing(missing) => {
+                self.refuse_missing_set(tactic, at, missing)?;
+                Ok(call)
             }
             OwnSet::None | OwnSet::InOwnLibrary => Ok(call),
         }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn refuse_missing_set(&self, tactic: &TacticAt, at: Span, missing: MissingSet) -> SResult<()> {
+        use crate::elab::forms;
+        use crate::matter::Matter;
+
+        if self.in_a_probe {
+            return Ok(());
+        }
+        let MissingSet {
+            module,
+            written,
+            covered,
+            ambiguous,
+        } = missing;
+        self.lacks_its_own_set(&module, &written, covered);
+
+        if !covered
+            && !ambiguous
+            && self.globals.file_of(tactic.row) == crate::session::PRIM_FILE
+            && tactic.set == Some(forms::ARITH)
+            && self.available.get(&module).is_none_or(Result::is_err)
+        {
+            // A file already records the failed import. Its elaborator can still
+            // explain which hypothesis or earlier declaration the call needs.
+            if self.mentioned.is_some() {
+                return Ok(());
+            }
+            // A host receives a term immediately. Refuse it here with the same
+            // advice the built-in tactic gives when its native kit is absent.
+            let name = self.globals.get(tactic.row).name;
+            let finding = match name {
+                "omega" => Some(Matter::of_a_tactic(forms::omega::Finding::NoKit {
+                    add: forms::the_kits_line(),
+                })),
+                "grind" | "grind_qf" => {
+                    Some(Matter::of_a_tactic(forms::grind::told::Finding::NoKit {
+                        tactic: Self::tactic_as_called(name),
+                        add: forms::the_kits_line(),
+                    }))
+                }
+                _ => None,
+            };
+            if let Some(finding) = finding {
+                return self.err(at, crate::message::Message::of(finding));
+            }
+        }
+        self.finds_cold(at, |scoper| {
+            scoper.missing_set_finding(&module, &written, covered, ambiguous)
+        })
     }
 
     fn missing_set_finding(
@@ -276,15 +309,9 @@ impl<'a, 't> Scoper<'a, 't> {
                 )
         };
         crate::matter::scope::Finding::WentOnWithoutAModule {
-            module: Box::new(crate::matter::NamedModule(crate::matter::NamedItem::made(
-                None,
-                None,
-                module.to_string(),
-                false,
-            ))),
-            why: Box::new(crate::matter::NotYet::of(
-                crate::matter::Outstanding::WhyOfTheLoader,
-                format!("the tactic requires the set `{set}`, but {route}").into(),
+            module: Box::new(self.module_by_its_name(module)),
+            why: crate::session::said_by_the_loader(&format!(
+                "the tactic requires the set `{set}`, but {route}"
             )),
         }
     }
@@ -296,12 +323,12 @@ impl<'a, 't> Scoper<'a, 't> {
             return OwnSet::None;
         };
         let Some((module, name)) = set.rsplit_once('.') else {
-            return OwnSet::Missing {
+            return OwnSet::Missing(MissingSet {
                 module: set.to_string(),
                 written: set.to_string(),
                 covered: false,
                 ambiguous: false,
-            };
+            });
         };
         let here = self.module_name.as_deref().map(first_name);
         if here == Some(first_name(module)) {
@@ -317,21 +344,21 @@ impl<'a, 't> Scoper<'a, 't> {
         // (another library may be mounted at that path)
         let covered = !self.mounts.readings(names).any(|it| it == whole);
         let Some(found) = found.filter(|_| !covered) else {
-            return OwnSet::Missing {
+            return OwnSet::Missing(MissingSet {
                 module: module.to_string(),
                 written: names.to_string(),
                 covered,
                 ambiguous: false,
-            };
+            });
         };
         let rows = self.asked.named(&found.0, found.1);
         let [row] = rows.as_slice() else {
-            return OwnSet::Missing {
+            return OwnSet::Missing(MissingSet {
                 module: module.to_string(),
                 written: names.to_string(),
                 covered,
                 ambiguous: rows.len() > 1,
-            };
+            });
         };
         self.notes_the_home_of(row.global, at);
         OwnSet::External(row.global)

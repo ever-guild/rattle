@@ -68,7 +68,9 @@ pub(super) fn public_axioms(
     let mut items = Vec::new();
     for row in public_rows(exports, None) {
         let kernel = session.1.whether_it_waits_or_not(row).kernel;
-        if matches!(kernel, KernelRef::Waiting(_) | KernelRef::Unadmitted) {
+        // A pending row can still add a dependency. A rejected row has no
+        // kernel item to export. The checker refuses every use of that row.
+        if matches!(kernel, KernelRef::Waiting(_)) {
             return None;
         }
         if let Some((item, _)) = exported_item(kernel) {

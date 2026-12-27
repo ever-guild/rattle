@@ -1628,6 +1628,11 @@ impl Tree {
             for child in children.iter().filter(|c| c.public) {
                 let written = format!("{name}.{}", child.name);
                 let child = mounts.child(&written).map_or(written, |it| it.1.clone());
+                // This child can belong to a library mounted by the facade.
+                // Its own imports use that library's mounts and dependencies.
+                let child = resolve
+                    .named_whole(&child)
+                    .map_err(|why| WhyNot::in_the_words_of_a_resolver(Some(&child), why))?;
                 let mut next = path.clone();
                 next.push(child.clone());
                 if files.contains_key(&child) {

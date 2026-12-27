@@ -206,7 +206,7 @@ impl<'a, 't> Scoper<'a, 't> {
         ReadSoFar { items, taken, .. }: ReadSoFar,
         span: Span,
     ) -> SResult<TmRef> {
-        self.refuse_hidden_operator_parts(&items)?;
+        self.refuse_hidden_operator_parts(watermark, &items)?;
         if items.iter().any(|it| matches!(it, SeqItem::Joins(..))) {
             return self.joined_in_a_term(&items, span);
         }
@@ -316,9 +316,18 @@ impl<'a, 't> Scoper<'a, 't> {
 
     /// A hidden mixfix name still claims its written parts, including parts the built-in
     /// connectives consume before the operator resolver sees a sequence.
-    fn refuse_hidden_operator_parts(&self, items: &[SeqItem]) -> SResult<()> {
+    fn refuse_hidden_operator_parts(&self, watermark: usize, items: &[SeqItem]) -> SResult<()> {
         for (hidden, _) in self.hidden.iter() {
             if !fixity::is_operator_name(hidden) {
+                continue;
+            }
+            // A record field can bind the spelling of the record being declared.
+            // Match the winner at this depth before looking at any shared parts.
+            if self
+                .locals
+                .lookup_among(hidden, watermark)
+                .is_some_and(|(_, local)| local.op_fixity)
+            {
                 continue;
             }
             let pattern = fixity::pattern(hidden);

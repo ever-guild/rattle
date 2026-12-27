@@ -2204,6 +2204,15 @@ impl PublicFiles {
         // when no term in the facade mentions an exported child.
         let mut wanted = std::collections::BTreeSet::new();
         for root in roots {
+            if entry.is_none()
+                && resolve.plugins().of_module(&root).is_some()
+                && graph
+                    .front
+                    .as_ref()
+                    .is_some_and(|(front, _)| front.stands_without_module_rows(&root))
+            {
+                continue;
+            }
             let paths = graph.tree.forwarded_files(&root, entry, resolve);
             if let Ok(paths) = &paths {
                 if paths.is_empty() {
@@ -2212,6 +2221,15 @@ impl PublicFiles {
                 wanted.extend(paths.keys().cloned());
             }
             files.by_root.insert(root, paths);
+        }
+        if let Some((front, _)) = &graph.front {
+            wanted.retain(|name| {
+                if front.stands_without_assumptions(name) {
+                    files.exposed.insert(name.clone(), Vec::new());
+                    return false;
+                }
+                true
+            });
         }
         files.missing = graph.open_forwarded(&wanted, resolve, opts.cache.as_ref());
         files

@@ -1124,6 +1124,66 @@ impl Front {
         }
     }
 
+    // Only a root that has already stood on this run can speak for its
+    // public rows. A root waiting above an edit must be read again.
+    fn standing_root(&self, name: &str) -> Option<(usize, &Source, u32)> {
+        self.sources.iter().enumerate().find_map(|(index, source)| {
+            let k = source.record.number(name)?;
+            (source.is_root[k as usize]
+                && source.at.contains_key(&k)
+                && source.standing.contains(&k)
+                && (index != 0 || !self.above.held.contains_key(&k)))
+            .then_some((index, source, k))
+        })
+    }
+
+    /// The recorded view can be opened late only if it passes on no module.
+    pub(super) fn stands_without_module_rows(&self, name: &str) -> bool {
+        let Some((index, source, k)) = self.standing_root(name) else {
+            return false;
+        };
+        let Some(line) = source.record.rest(k).and_then(|it| it.unread) else {
+            return false;
+        };
+        let at = source.at.get(&k).cloned().flatten();
+        Unread::read(line, at, (index, k)).is_some_and(|unread| {
+            unread.waits
+                && !unread
+                    .passes
+                    .iter()
+                    .any(|row| row.public && matches!(row.denotes, Denotes::Module(_)))
+        })
+    }
+
+    /// A checked leaf with no imports and no assumptions cannot expose
+    /// an axiom. Any dependency or partial report needs the ordinary walk.
+    pub(super) fn stands_without_assumptions(&self, name: &str) -> bool {
+        let Some((index, source, k)) = self.standing_root(name) else {
+            return false;
+        };
+        if source.record.edges(k).next().is_some() {
+            return false;
+        }
+        let Some(line) = source.record.rest(k).and_then(|it| it.unread) else {
+            return false;
+        };
+        let at = source.at.get(&k).cloned().flatten();
+        let Some(unread) = Unread::read(line, at, (index, k)) else {
+            return false;
+        };
+        // A silent module has no saved report. Ask the matching file head
+        // itself whether it declares or uses an assumption.
+        let Some(file) = unread.file(name) else {
+            return false;
+        };
+        let head = file.head();
+        head.content() == unread.content
+            && matches!(
+                crate::artifact::said_by(head, file.bytes(), false, false, String::new()),
+                Some(None)
+            )
+    }
+
     /// The whole names of the roots that stand, or wait above an edit.
     pub(super) fn roots_not_asked(&self) -> impl Iterator<Item = String> + '_ {
         let stand = (self.sources.iter()).flat_map(|s| {
