@@ -200,10 +200,8 @@ fn hidden_long_operator_is_refused_with_short_operators_from_a_trusted_interface
 fn hidden_long_operator_preempts_shorter_readings_and_keeps_valid_notation() {
     let work = Work::new();
     let shorter = "infixl 20 ◌⊗◌\nabbrev ◌⊗◌ : Type 0 → Type 0 → Type 0\nA ⊗ B = ⊥\n\ninfixl 30 ◌!\nabbrev ◌! : Type 0 → Type 0\nA ! = A\n\n";
-    let control = format!(
-        "abbrev U : Type 0\nU = Unit {{0}}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A ⊗ B !\n"
-    );
-    let control_out = work.check(&control);
+    let control = "abbrev U : Type 0\nU = Unit {0}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A ⊗ B !\n";
+    let control_out = work.check(control);
     let control_said = output(&control_out);
     assert_eq!(control_out.status.code(), Some(1), "{control_said}");
     assert!(
@@ -216,24 +214,22 @@ fn hidden_long_operator_preempts_shorter_readings_and_keeps_valid_notation() {
     let valid_out = work.check(&valid);
     assert_eq!(valid_out.status.code(), Some(0), "{}", output(&valid_out));
 
-    let qualified = format!(
-        "pub mod Ops\nuse p.Ops\n\nabbrev U : Type 0\nU = Unit {{0}}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A Ops.⊗ B Ops.!\n\nvalid : Type 0\nvalid = U Ops.⊗ U Ops.!\n"
-    );
-    let qualified_out = work.check(&qualified);
+    let qualified = "pub mod Ops\nuse p.Ops\n\nabbrev U : Type 0\nU = Unit {0}\n\ninfixl 20 ◌⊗◌!\nrecord ◌⊗◌! (A B : Type 0) : Type 0 where\n  f : A Ops.⊗ B Ops.!\n\nvalid : Type 0\nvalid = U Ops.⊗ U Ops.!\n";
+    let qualified_out = work.check(qualified);
     assert_eq!(
         qualified_out.status.code(),
         Some(0),
         "{}",
         output(&qualified_out)
     );
-    let interface_out = work.interface(&qualified);
+    let interface_out = work.interface(qualified);
     assert_eq!(
         interface_out.status.code(),
         Some(0),
         "{}",
         output(&interface_out)
     );
-    let formatted_out = work.fmt(&qualified);
+    let formatted_out = work.fmt(qualified);
     assert_eq!(
         formatted_out.status.code(),
         Some(0),
