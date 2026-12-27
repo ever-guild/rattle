@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process'
 import { closeSync, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { deepStrictEqual } from 'node:assert'
-import { coreResult, digest, requireCheck, sha256 } from './read.mjs'
+import { checkedRoots, coreResult, digest, requireCheck, sha256 } from './read.mjs'
 
 export function inventory(root, onlyModules = false) {
     const rows = []
@@ -60,9 +60,8 @@ export class Evidence {
         write(join(this.out, name + '.json'), value)
     }
 
-    tool(name) {
+    tool(name, path = join(this.bin, name)) {
         this.stage(name + ' version')
-        const path = join(this.bin, name)
         const hash = digest(path)
         const version = this.run(name + '-version', path, ['--version']).stdout.trim()
         requireCheck(version.startsWith(name + ' '), 'Missing version for ' + name)
@@ -106,20 +105,21 @@ export class Evidence {
         return { stdout: readFileSync(log('out'), 'utf8'), stderr: readFileSync(log('err'), 'utf8') }
     }
 
-    check(id, claim, dirs, cwd = this.out) {
+    check(id, claim, dirs, cwd = this.out, limits = []) {
         this.stage(id + ' exports')
         const snapshots = dirs.map(path => inventory(resolve(cwd, path), true))
         const files = dirs.map((path, i) => ({ path, count: snapshots[i].count }))
         this.record(id + '-inputs', snapshots)
         const core = this.data.tools['antt-core'].path
-        const args = ['--kernel', 'both', '--allow-native-ext', claim.native.join(','), '-j', this.jobs]
+        const args = ['--kernel', 'both', '--allow-native-ext', claim.native.join(','), '-j', this.jobs, ...limits]
         if (claim.background) args.push('--allow-axioms', claim.background.join(','))
         for (const name of Object.keys(claim.roots)) args.push('--show', name)
         const reports = []
         for (const hashes of [true, false]) {
-            const cmd = [...args, ...(hashes ? ['--hashes'] : []), ...dirs]
+            const cmd = [...args, ...(hashes ? ['--hashes', '--root-hashes-v1'] : []), ...dirs]
             const log = this.run(id + (hashes ? '-hash' : '-text'), core, cmd, { cwd })
-            const report = coreResult(log.stdout, { ...claim, files, hashes })
+            const report = hashes ? checkedRoots(log.stdout, { ...claim, files })
+                : coreResult(log.stdout, { ...claim, files, hashes })
             reports.push(report)
             dirs.forEach((dir, i) => unchanged(snapshots[i], inventory(resolve(cwd, dir), true), dir))
         }
@@ -132,7 +132,7 @@ export class Evidence {
             return { ...item, text: statement.text }
         })
         return {
-            kernels: hash.kernels, items: hash.items, roots, native: claim.native,
+            kernels: hash.kernels, items: hash.items, roots, native: claim.native, closure: hash.pinned,
             background: claim.background ?? [], copies: claim.copies ?? {}, hashes: hash.contents, text: text.contents
         }
     }
@@ -147,17 +147,24 @@ export class Evidence {
         console.log(name + ' passed for ' + count + (count === 1 ? ' statement' : ' statements'))
     }
 
-    finish(required) {
+    finish(required, status = 'passed') {
         this.stage('coverage')
         requireCheck(required.length > 0, 'No required proofs')
         deepStrictEqual(Object.keys(this.data.checks).sort(), [...required].sort(), 'Missing required proof')
         this.verifyTools()
-        this.data.status = 'passed'
+        requireCheck(status === 'passed' || status === 'pass-complete', 'Invalid finish status')
+        requireCheck(this.data.steps.every(step => !step.args.includes('--dev-axioms')),
+            'Development evidence is ineligible for release')
+        const compiler = this.data.tools.rattle
+        this.data.release_eligible = !compiler ||
+            (this.data.scope === 'release candidate' && compiler.version === this.data.revision)
+        this.data.status = status
         delete this.data.stage
         this.record('report', this.data)
     }
 
     fail(error) {
+        this.data.release_eligible = false
         this.data.status = 'blocked'
         this.data.reason = error.message.slice(0, 2048)
         this.record('report', this.data)

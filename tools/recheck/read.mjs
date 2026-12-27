@@ -42,9 +42,79 @@ export function elaboration(log, files) {
     return { modules: rows.length, declarations }
 }
 
+// An application records the installed toolchain and build report in its
+// receipt. checkProject checks the full term against those files. Preserve
+// the type and every other dependency, including the presence of each row.
+export function applicationClosure(body) {
+    const seen = new Set()
+    let receipt
+    const rows = body.map(line => {
+        const match = line.match(/^-- content hash of "Application\.(expected|Kit\.produced)": ([a-f0-9]{64}) ([a-f0-9]{64})$/)
+        if (!match) return line
+        const [, name, type, value] = match
+        requireCheck(!seen.has(name), 'Repeated application receipt')
+        seen.add(name)
+        receipt ??= { type, value }
+        requireCheck(type === receipt.type && value === receipt.value, 'Different application receipts')
+        return line.slice(0, -value.length) + '<build receipt>'
+    })
+    requireCheck(seen.has('expected'), 'Missing expected application receipt')
+    return sha256(rows.join('\n'))
+}
+
+// Read the graph printed after each statement. A definition used only by
+// the proof can be absent from the statement's own list of dependencies.
+export function checkedRoots(output, claim) {
+    const lines = output.trimEnd().split('\n')
+    const plain = []
+    const graphs = []
+    const roots = Object.keys(claim.roots)
+    const receipt = claim.application && lines.find(line =>
+        line.startsWith('-- content hash of "Application.expected": '))?.split(': ').at(-1)
+    const begin = lines.findIndex(line => /^checked: [1-9]\d* items?$/.test(line))
+    requireCheck(begin > 0, 'Missing checked item count')
+    for (let at = 0; at < lines.length; at++) {
+        const line = lines[at]
+        requireCheck(!/^-- (?:root-hashes|end-root-hashes|def |data |record )/.test(line),
+            'Unexpected dependency graph row')
+        plain.push(line)
+        if (!line.startsWith('-- it rests on ')) continue
+        const name = roots[graphs.length]
+        const count = Number(line.match(/^-- it rests on (\d+) other items?;/)?.[1]) + 1
+        requireCheck(name && Number.isSafeInteger(count) && count > 0 && count <= lines.length - at &&
+            lines[++at] === '-- root-hashes-v1 ' + JSON.stringify(name) + ' ' + count,
+            'Incomplete dependency graph for ' + name)
+        const rows = []
+        const keys = new Set()
+        for (let i = 0; i < count; i++) {
+            const row = lines[++at]
+            const match = row?.match(/^-- (def|data|record) ("[^"\r\n]+") ([a-f0-9]{64})(?: ([a-f0-9]{64}))?$/)
+            requireCheck(match && (match[1] === 'def') === Boolean(match[4]), 'Malformed graph item for ' + name)
+            const [, kind, term, type, value] = match
+            const key = kind + ' ' + term
+            requireCheck(!keys.has(key), 'Repeated dependency for ' + name)
+            keys.add(key)
+            if (claim.application && (term === '"Application.expected"' || term === '"Application.Kit.produced"')) {
+                requireCheck(kind === 'def' && type + ' ' + value === receipt, 'Different receipt in graph for ' + name)
+                rows.push(row.slice(0, -value.length) + '<build receipt>')
+            } else {
+                rows.push(row)
+            }
+        }
+        requireCheck(keys.has('def ' + JSON.stringify(name)), 'Missing root definition for ' + name)
+        requireCheck(lines[++at] === '-- end-root-hashes-v1', 'Unterminated dependency graph for ' + name)
+        graphs.push({ count, digest: sha256(rows.join('\n')) })
+    }
+    requireCheck(graphs.length === roots.length, 'Missing dependency graphs')
+    const result = coreResult(plain.join('\n'), { ...claim, hashes: true })
+    for (const [i, statement] of result.statements.entries()) statement.graph = graphs[i]
+    result.contents = sha256(lines.slice(begin + 1).join('\n'))
+    return result
+}
+
 // Read the two kernel reports and the statement that follows each closure.
 // A successful process alone does not say which declarations it checked.
-export function coreResult(output, { roots, native, files, hashes, background = [], copies = {} }) {
+export function coreResult(output, { roots, native, files, hashes, background = [], copies = {}, closure, application = false }) {
     const lines = output.trimEnd().split('\n')
     let i = 0
     const kernels = []
@@ -98,5 +168,8 @@ export function coreResult(output, { roots, native, files, hashes, background = 
         }
     }
     requireCheck(statements.length > 0 && statements.length === Object.keys(roots).length, 'Missing proof root')
-    return { kernels, items, statements, contents: sha256(body.join('\n')) }
+    const contents = sha256(body.join('\n'))
+    const pinned = hashes && application ? applicationClosure(body) : contents
+    if (hashes) requireCheck(pinned === closure, 'Checked dependency closure changed')
+    return { kernels, items, statements, contents, pinned }
 }

@@ -18,7 +18,7 @@ const inputs = [
 ]
 const generator = ['tvm-model/coverage.json', 'tvm-model/reference/fift/read.ts']
 const wasm = 'tools/wasm/proofs'
-const projects = {
+export const projects = {
     tvm: ['tvm-model/antt', 'src'],
     'tvm-p01': ['tvm-model/consumer', 'src'],
     'wasm-deposit': [wasm, 'src'],

@@ -25,6 +25,8 @@ test('Reject ambiguous names, unknown policies and incomplete proof identities',
     const id = JSON.stringify(rule)
     assert.throws(() => profiles(source.replace(id, id + ': "old", ' + id)), /Rattle-rule/)
     for (const change of [
+        r => { delete r.rule.closure },
+        r => { r.rule.closure = 'g'.repeat(64) },
         r => { r.rule.roots[rule] = 'a'.repeat(63) },
         r => { r.rule.roots = { ['-' + rule]: list.rule.roots[rule] } },
         r => { r.rule.roots = { 'Reservation.admit': list.rule.roots[rule] } },

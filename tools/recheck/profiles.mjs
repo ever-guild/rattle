@@ -25,9 +25,9 @@ export function profiles(source) {
     const seen = new Set()
     deepStrictEqual(Object.keys(claims).sort(), Object.keys(counts).sort(), 'Different proof profiles')
     for (const [name, profile] of Object.entries(claims)) {
-        const { roots, native, background, copies } = profile
+        const { roots, native, background, copies, closure } = profile
         const compiled = name === 'program' || name === 'rule'
-        const keys = ['native', 'roots']
+        const keys = ['closure', 'native', 'roots']
         if (compiled) keys.push('background')
         if (name === 'program') keys.push('copies')
         deepStrictEqual(Object.keys(profile).sort(), keys.sort(), 'Different fields for ' + name)
@@ -35,6 +35,8 @@ export function profiles(source) {
         deepStrictEqual(native, text ? ['nat', 'char', 'string'] : ['nat'], 'Unexpected native extensions for ' + name)
         deepStrictEqual(background, compiled ? ['Prim.Axiom.ac', 'Prim.Axiom.lem'] : undefined,
             'Unexpected library axioms for ' + name)
+        requireCheck(typeof closure === 'string' && /^[a-f0-9]{64}$/.test(closure),
+            'Invalid checked dependency closure for ' + name)
         if (name === 'program') {
             requireCheck(copies && Object.keys(copies).length > 0, 'Missing repeated modules for ' + name)
             for (const [dir, count] of Object.entries(copies))

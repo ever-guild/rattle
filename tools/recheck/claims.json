@@ -137,7 +137,8 @@
       "tvm.Envelope.exact-length": "d3d1ec8005e6b25f4b3ab7704ad5e62f40058d3310ba1dc8ab710cfa1fd5be73",
       "tvm.Envelope.round-trip": "c8232c03cb698e7a765ffbe5437d3ddd4532008a358f4c7afb36ca4474417a51",
       "tvm.Envelope.binding": "842c09fad390f6663fbf2651e71ed1c63b1c1775463a0ebfef9dd9198dfb599f"
-    }
+    },
+    "closure": "9325a3b971bf7e2f1c468d9da3a0f138c05e60a30780597c97d97f56e9e58b7d"
   },
   "tvm-p01": {
     "native": [
@@ -158,7 +159,8 @@
       "TvmConsumer.Boundaries.short": "1c9ee33116b4fec0b16459e3a93070ba4db769f0f7c02db3e74bc7bf3e45880a",
       "TvmConsumer.Boundaries.trailer": "31f23dc56293c6c05ec0c57718b360b5fd13dcb044b670f8cb63c67a73017ce2",
       "TvmConsumer.Boundaries.two-roots": "5c04af3c91dc782fd9300b5d3aa9333d61f3379bcdb731c6c50cc1fadc1b6f8f"
-    }
+    },
+    "closure": "bce6b35666b60ba7e5a61111ea3900e94c02cc7c226acf84f8ae70815038994b"
   },
   "wasm-deposit": {
     "native": [
@@ -168,7 +170,8 @@
       "wasm.Deposit.check-layout": "47c45d685909856c4d4fcffb20374a240b33a78fc64b5218611da613dce02b60",
       "wasm.Deposit.refines": "4dc15e4f451bf8e73cd6bfe40a0428884e5141d2d14f0d43210781b355c8ff51",
       "wasm.Credit.checked-credit": "d9db6e93de346e87993c3e10fe3f7d05fac434728381f3a2fe581e5c6099efd8"
-    }
+    },
+    "closure": "70093ba68f27a8580470101cec17c0dab78bcfcb72de7f7fa569a694c1d3507c"
   },
   "wasm-core": {
     "native": [
@@ -177,7 +180,8 @@
     "roots": {
       "RattleWasm.Numeric.boundaries": "63964b775468563699530b0ef73cd29a122433fb09daf26345f81cdb96f9b0c2",
       "RattleWasm.Numeric.ties": "ed756c7fc8a68c3d849a5063e2dadbd8ff8e66de86a0226afb00581e02f8dd84"
-    }
+    },
+    "closure": "896c1b1c8abc9e4bea7fdd6fc0c84c839331cf357b763bac87f021c18cdd65da"
   },
   "wasm-shared": {
     "native": [
@@ -186,7 +190,8 @@
     "roots": {
       "wasm-backend-shared.DirectCallBytes.direct-call-bytes": "b1a1190dd19865c3f227ea84715aa07e825ff3733f480ad5ce8e4e258eff8f3d",
       "wasm-backend-shared.ModuleBytes.module-bytes": "605930da2f030d81d72bfdcd19ff95dd4ffae9bbf7fb3220a5ca81197d608a9b"
-    }
+    },
+    "closure": "ebf7cecdd50799b687326ceee3c133c23bdc2dbe488837d3779cce7019042ec4"
   },
   "wasm-model": {
     "native": [
@@ -195,7 +200,8 @@
     "roots": {
       "WasmModel.Decode.rejects-f32-parameter": "1a536e3f549eb0054d7f67b88147c3d55bc5779544e106dc9990eb6e8d54a62e",
       "WasmModel.Writer.decodes-two-parameter-mul-assignment-return-literal-bytes": "0b4428769578b98ee96c90fca047e06bb02accec9a5069addd8546723f352fa4"
-    }
+    },
+    "closure": "59d93315b8257f051819572e5dac86cc2dfd341d8565485580f9c34bee63e320"
   },
   "wasm-output": {
     "native": [
@@ -258,7 +264,8 @@
       "RattleWasmOutput.WorkerJoin.join": "9b549c6af50bbd9165d5986078034b15a7449cc2b1df975646e420b8f7fd1785",
       "RattleWasmOutput.WorkerJoin.completes": "ff3fe22501b3921f11e34f61a97c25315dcd76af11460b2622eeee49d7b3dbeb",
       "RattleWasmOutput.CounterRefinement.certify": "fc5f330fcbafb8d875968151ece5e17f200044dda9e172e3297c5406a8689f03"
-    }
+    },
+    "closure": "a9a37f2ddda160a0d75512e2604ae5a7d1f3e5bb8cce61322288ca2d966e54e3"
   },
   "contracts": {
     "native": [
@@ -308,7 +315,8 @@
       "Reservation.wrong_peer": "cc198ea8023b1739edd99f7ba18a1ea1ecdba743aabfcf2d59fe4ec98f212b26",
       "Reservation.wrong_ticket": "32157cd498e022aba6aea3a7d68bf88ca648f4f2fd1279d59a8d94d19245e210",
       "Reservation.rejected_peer": "2a9394fe171f204dfee2999167904aa23c747207db3e47d3f5c26299883748d1"
-    }
+    },
+    "closure": "7631db618b8033e92e0d94e38a7149814b39011a4da659055149a8bdc385edfb"
   },
   "x86-complete": {
     "native": [
@@ -317,7 +325,8 @@
     "roots": {
       "X86.Proofs.Encode.Complete.complete_of": "bd5496e55e798e452cbc515e232c4b86af1782a2c70a18207907f7773fbc6b20",
       "X86.Proofs.Proved.allProved": "40725644a3aaeed83e6950442be05ce1998b1a77a1a8f5cf481bfb14b4b48670"
-    }
+    },
+    "closure": "5523b5dd0a32188b00a199a0ae9fd342658f9525f04cd10303828bd17205d936"
   },
   "x86-user": {
     "native": [
@@ -325,7 +334,8 @@
     ],
     "roots": {
       "X86User.Proofs.Proved.allProved": "b3a796d4ed5fce9ef6d8ca26ce4d70509e1511d9888f789f3ebb54f27315fd9c"
-    }
+    },
+    "closure": "ccb0e444d8ff0d58cf6839afe1fed6cb17621c4aed102428d0e46d4ef576ab3e"
   },
   "rule": {
     "native": [
@@ -339,7 +349,8 @@
     "background": [
       "Prim.Axiom.ac",
       "Prim.Axiom.lem"
-    ]
+    ],
+    "closure": "cfa81cbb071a62dbf1fb502bd628670455bcd065dcdead445b9e285b4fc9cd72"
   },
   "program": {
     "native": [
@@ -364,6 +375,7 @@
       "Rattle-program-crate-theorems.admit": "a100bc52cfdd25563d7078da55a0d68c54223b942e8ccbd0ade42a056863f719",
       "Rattle-program-crate-theorems.transition": "74a2f4d3f72960062691f6ba824ef1efdc43b147cbd01bb1bd49b546a5a8cf67",
       "Rattle-program-crate-theorems.failed_handler": "be18e705b32c6052ae27d2c6047ea3a530d835c3d01890187daf9422e263c3e3"
-    }
+    },
+    "closure": "199ee8b6b80c6d68ea6daa1cb04e37557aecea64cdb0307101ed1ae491f366b0"
   }
 }

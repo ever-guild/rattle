@@ -162,6 +162,8 @@ export function native(evidence, { build, bazel, offline, pinned }) {
         requireCheck(read(marker) === expected + '\n', 'Compiler revision changed')
         requireCheck(builds[0].inputs === builds[1].inputs, 'Different build inputs')
         deepStrictEqual(builds[0].hashes, builds[1].hashes, 'Different program or proof artifacts')
+        evidence.data.buildInputs = builds[0].inputs
+        evidence.data.products = builds[0].hashes
         for (const name of Object.keys(exportsByTarget))
             evidence.accept(name, builds[0].reports[name], builds[1].reports[name])
         git('unchanged', 'diff', '--exit-code', revision, '--', ...inputs)
