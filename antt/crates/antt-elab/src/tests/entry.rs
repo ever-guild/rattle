@@ -19,6 +19,29 @@ use antt_text::digest::Hashed as _;
 
 const UNLIMITED: antt_terms::StackBudget = antt_terms::StackBudget::UNLIMITED;
 
+/// The public host entry path refuses a tactic whose required native set is unavailable.
+#[test]
+fn a_host_entry_refuses_a_tactic_missing_its_native_required_set() {
+    const SRC: &str = "omega";
+    let mut entry = Entry::open("Host", &[], &mut NoModules, CheckOptions::on(UNLIMITED))
+        .expect("the host entry opens");
+    let mut names = NameTable::unbranded(SRC);
+    let mut group = entry.builder().group(&[], &[]);
+    let at = Span::new(0, SRC.len());
+    let refusal = entry
+        .term(
+            &mut names,
+            &mut group,
+            at,
+            &crate::session::entry::GuestScope::default(),
+        )
+        .expect_err("omega names a native set that this entry did not enable");
+    assert_eq!(refusal.at, at);
+    let said = refusal.message.finding();
+    assert!(said.contains("the tactic requires the set"), "{said}");
+    assert!(said.contains("Prim.Native.Nat.Arith.arith"), "{said}");
+}
+
 /// antt's scope checker as the front end: each group it finishes is submitted to the entry, and
 /// the ids the entry minted are what the scope checker declares. The scope checker reads its own
 /// copy of the table, brought up to date after each group.
