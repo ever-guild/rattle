@@ -75,6 +75,135 @@ impl Drop for Work {
     }
 }
 
+fn not_accepted(out: &Output) -> Vec<String> {
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report JSON");
+    doc["axioms_not_accepted"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_string))
+        .collect()
+}
+
+fn report(work: &Work, args: &[&str], expected: &[&str]) -> serde_json::Value {
+    let out = work.antt(args);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+    assert_eq!(not_accepted(&out), expected, "{args:?}: {}", doc["verdict"]);
+    assert_eq!(
+        out.status.code(),
+        Some(i32::from(!expected.is_empty())),
+        "{args:?}: {doc:#}"
+    );
+    doc
+}
+
+fn forwarded_child_fixture(work: &Work) {
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep","hidden":"../hidden"}}"#,
+        ),
+        (
+            "app/src/Lib.antt",
+            "pub mod Face\npub mod Left\npub mod Right\npub mod Client\npub mod Quiet\n",
+        ),
+        ("app/src/Face.antt", "pub use dep\n"),
+        ("app/src/Left.antt", "pub use app.Face as F\n"),
+        ("app/src/Right.antt", "pub use app.Face as F\n"),
+        (
+            "app/src/Client.antt",
+            "pub use app.Left as L\npub use app.Right as R\n\nmod Local where\n  use hidden as Private\n  pub marker : Type 1\n  marker = Type 0\n",
+        ),
+        (
+            "app/src/Quiet.antt",
+            "use hidden as Private\n\npub quiet : Type 1\nquiet = Type 0\n",
+        ),
+        ("hidden/antt-project.json", r#"{"name":"hidden"}"#),
+        ("hidden/src/Lib.antt", "axiom pub unrelated : Type 1\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Ax\npub mod Other\n"),
+        ("dep/src/Ax.antt", "axiom pub a : Type 1\n"),
+        ("dep/src/Other.antt", "pub other : Type 1\nother = Type 0\n"),
+    ]);
+}
+
+#[test]
+fn a_selected_root_reports_only_public_child_axioms_through_aliases_and_a_diamond() {
+    let work = Work::new("selected-public-child-diamond");
+    forwarded_child_fixture(&work);
+
+    for args in [
+        &["report", "--no-cache", "app"][..],
+        &["report", "app"][..],
+        &["report", "app"][..],
+        &["report", "--no-cache", "app/src"][..],
+        &["report", "app/src"][..],
+        &["report", "--no-cache", "app/src/Client.antt"][..],
+        &["report", "app/src/Client.antt"][..],
+    ] {
+        report(&work, args, &["dep.Ax.a"]);
+    }
+
+    // Private imports through a named block and in a sibling file must not add
+    // a dependency axiom to the selected root's aggregate.
+    let out = work.antt(&["report", "app/src/Client.antt"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(not_accepted(&out), ["dep.Ax.a"]);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report");
+    assert_eq!(
+        doc["export_paths"]["dep.Ax.a"],
+        serde_json::json!(["app.Client", "app.Left", "app.Face", "dep", "dep.Ax"])
+    );
+    assert_eq!(doc["forwarded_children"], serde_json::json!(["dep.Ax.a"]));
+    let quiet = report(&work, &["report", "app/src/Quiet.antt"], &[]);
+    assert!(quiet.get("export_paths").is_none());
+
+    // A public module row with no child file must fail closed on every selection route.
+    std::fs::remove_file(work.0.join("project/dep/src/Ax.antt")).expect("remove child file");
+    for args in [
+        &["report", "--no-cache", "app"][..],
+        &["report", "--no-cache", "app/src"][..],
+        &["report", "--no-cache", "app/src/Client.antt"][..],
+    ] {
+        let out = work.antt(args);
+        assert_ne!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+        assert_ne!(doc["verdict"], "accepted", "{args:?}: {doc:#}");
+        assert!(doc.to_string().contains("dep.Ax"), "{args:?}: {doc:#}");
+    }
+}
+
+#[test]
+fn a_change_only_to_the_forwarded_child_updates_project_subfolder_and_file_reports() {
+    let work = Work::new("selected-public-child-edit");
+    forwarded_child_fixture(&work);
+    let routes: [&[&str]; 3] = [&["app"], &["app/src"], &["app/src/Client.antt"]];
+
+    // Starting point: the unopened child contributes its axiom, cold and warm.
+    for path in routes {
+        report(&work, &["report", "--no-cache", path[0]], &["dep.Ax.a"]);
+        report(&work, &["report", path[0]], &["dep.Ax.a"]);
+    }
+
+    // Edit only the lower child: the public assumption disappears. Warm and fresh
+    // results must agree at the project, subfolder, and selected-file entries.
+    work.write(&[("dep/src/Ax.antt", "pub a : Type 1\na = Type 0\n")]);
+    for path in routes {
+        report(&work, &["report", path[0]], &[]);
+        report(&work, &["report", "--no-cache", path[0]], &[]);
+        report(&work, &["report", path[0]], &[]);
+    }
+
+    // Restore only the child axiom; invalidation must bring the exact name back.
+    work.write(&[("dep/src/Ax.antt", "axiom pub a : Type 1\n")]);
+    for path in routes {
+        report(&work, &["report", path[0]], &["dep.Ax.a"]);
+        report(&work, &["report", "--no-cache", path[0]], &["dep.Ax.a"]);
+    }
+}
+
 /// The exit status, and the lines that tell of axioms.
 fn told(out: &Output) -> (Option<i32>, Vec<String>) {
     let printed = String::from_utf8_lossy(&out.stderr);
@@ -644,6 +773,17 @@ fn a_built_in_axiom_is_read_by_the_path_that_a_goal_shows() {
     let said = String::from_utf8_lossy(&out.stdout).into_owned();
     assert!(said.contains("from Prim.Axiom use lem"), "{said}");
     work.write(&[("t/Top.antt", &top(shown, "λ _. decided P h"))]);
+    let builtin = work.antt(&[
+        "report",
+        "--no-cache",
+        "--allow-axioms",
+        "Prim.Axiom.lem",
+        "t/Top.antt",
+    ]);
+    assert_eq!(builtin.status.code(), Some(0), "{builtin:?}");
+    let doc: serde_json::Value = serde_json::from_slice(&builtin.stdout).expect("report");
+    assert!(doc["built_in_axiom_statements"]["Prim.Axiom.lem"].is_object());
+    assert!(doc["axiom_statements"]["Prim.Axiom.lem"].is_null());
     for cache in [&[][..], &[], &["--no-cache"]] {
         let check = |more: &[&str]| work.antt(&[&["check"], cache, more, &["t/Top.antt"]].concat());
         let (status, lines) = told(&check(&["--allow-axioms", "Prim.Axiom.lem"]));
@@ -685,6 +825,41 @@ fn a_pin_survives_warm_directory_checks_and_an_edit_to_the_importer() {
         check(path);
         check(path);
     }
+}
+
+/// A core file: `antt check` lists its axioms, and passes if the flag names them all. `antt print` writes a text that checks and prints the same.
+/// Core files use the same approval rule as surface files, including when a
+/// caller supplies a bare name together with a pin.
+#[test]
+fn a_core_file_requires_a_matching_pin_even_beside_a_bare_name() {
+    let work = Work::new("core-pins");
+    work.write(&[("a.core.antt", "axiom A : Type 1\n")]);
+    let read = work.antt(&["check", "a.core.antt"]);
+    let text = String::from_utf8_lossy(&read.stderr);
+    assert_eq!(read.status.code(), Some(1), "{text}");
+    let pin = text
+        .lines()
+        .find_map(|line| line.strip_prefix("Current axiom pin: "))
+        .expect("an independent export of the core axiom");
+    let digest = pin.strip_prefix("A=sha256:").expect("the declared name");
+    assert_eq!(digest.len(), 64);
+    let check = |approval: &str, code| {
+        let out = work.antt(&["check", "--allow-axioms", approval, "a.core.antt"]);
+        assert_eq!(out.status.code(), Some(code), "{approval}: {out:?}");
+        if code != 0 {
+            let why = String::from_utf8_lossy(&out.stderr);
+            assert!(why.contains("Axiom pin mismatch for A"), "{why}");
+        }
+    };
+    let wrong = format!("A=sha256:{}", "0".repeat(64));
+    check(pin, 0);
+    check(&format!("A={}", digest.to_ascii_uppercase()), 0);
+    check(&format!("{wrong},{pin}"), 0);
+    check(&format!("A,{wrong}"), 1);
+    check(&format!("{wrong},A"), 1);
+    work.write(&[("a.core.antt", "axiom A : Type 0\n")]);
+    check(pin, 1);
+    check(&format!("{pin},A"), 1);
 }
 
 /// A core file: `antt check` lists its axioms, and passes if the flag names them all. `antt print` writes a text that checks and prints the same.
@@ -967,6 +1142,336 @@ fn a_facade_requires_the_same_pin_on_every_run() {
     assert_eq!(checked.not_accepted[0].whole_name(), "dep.Ax.b");
 }
 
+fn surface_axioms_not_accepted(out: &Output) -> Vec<String> {
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report JSON");
+    doc["axioms_not_accepted"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_string))
+        .collect()
+}
+
+fn forwarded_child_case(tag: &str, ax: &str, nested: &str, expected: &[&str]) {
+    let work = Work::new(tag);
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        (
+            "app/src/Lib.antt",
+            "pub mod Face\npub mod Via\npub mod Client\npub mod Quiet\n",
+        ),
+        ("app/src/Face.antt", "pub use dep\n"),
+        ("app/src/Via.antt", "pub use app.Face as F\n"),
+        ("app/src/Client.antt", "pub use app.Via as V\n"),
+        (
+            "app/src/Quiet.antt",
+            "use dep.Ax as Private\n\npub quiet : Type 1\nquiet = Type 0\n",
+        ),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Ax\n"),
+        (
+            "dep/src/Ax.antt",
+            &format!(
+                "pub mod Nested\n\n{ax}\nmod Internal where\n  axiom block_only : Type 1\n  pub local : Type 1\n  local = block_only\n"
+            ),
+        ),
+        ("dep/src/Ax/Nested.antt", nested),
+    ]);
+
+    for args in [
+        &["report", "--no-cache", "app"][..],
+        &["report", "app"][..],
+        &["report", "app"][..],
+        &["report", "--no-cache", "app/src"][..],
+        &["report", "app/src"][..],
+        &["report", "--no-cache", "app/src/Client.antt"][..],
+        &["report", "app/src/Client.antt"][..],
+    ] {
+        let out = work.antt(args);
+        let rejected = !expected.is_empty();
+        assert_eq!(
+            out.status.code(),
+            Some(if rejected { 1 } else { 0 }),
+            "{args:?}: {out:?}"
+        );
+        assert_eq!(
+            surface_axioms_not_accepted(&out),
+            expected,
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stdout)
+        );
+    }
+    for scope in ["app", "app/src", "app/src/Client.antt"] {
+        for _ in 0..2 {
+            let out = work.antt(&["check", scope]);
+            let messages = String::from_utf8_lossy(&out.stderr);
+            assert_eq!(
+                out.status.code(),
+                Some(i32::from(!expected.is_empty())),
+                "{scope}: {messages}"
+            );
+            let diagnostics = refusals(&out);
+            assert_eq!(diagnostics.len(), expected.len(), "{scope}: {messages}");
+            for name in expected {
+                assert!(
+                    diagnostics.iter().any(|d| d.contains(name)),
+                    "{scope}: {messages}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_forwarded_public_child_excludes_private_axioms_that_no_export_uses() {
+    forwarded_child_case(
+        "public-child-private-unused",
+        "axiom unused : Type 1\n\npub stable : Type 1\nstable = Type 0\n",
+        "axiom nested_unused : Type 1\n\npub stable : Type 1\nstable = Type 0\n",
+        &[],
+    );
+}
+
+#[test]
+fn a_forwarded_public_child_keeps_private_axioms_used_by_exported_declarations() {
+    forwarded_child_case(
+        "public-child-private-used",
+        "axiom used : Type 1\n\npub exposed : Type 1\nexposed = used\n",
+        "axiom nested_used : Type 1\n\npub shown : Type 1\nshown = nested_used\n",
+        &["dep.Ax.used", "dep.Ax.Nested.nested_used"],
+    );
+}
+
+fn assert_forwarded_membership_check(work: &Work, no_cache: bool, axiom: Option<&str>) {
+    let args: &[&str] = if no_cache {
+        &["check", "--no-cache", "app"]
+    } else {
+        &["check", "app"]
+    };
+    let out = work.antt(args);
+    let expected_status = if axiom.is_some() { Some(1) } else { Some(0) };
+    assert_eq!(out.status.code(), expected_status, "{args:?}: {out:?}");
+    let found = refusals(&out);
+    match axiom {
+        Some(name) => {
+            assert_eq!(found.len(), 1, "{args:?}: {found:#?}");
+            assert!(found[0].contains(name), "{args:?}: {found:#?}");
+        }
+        None => assert!(found.is_empty(), "{args:?}: {found:#?}"),
+    }
+}
+
+#[test]
+fn a_changed_forwarded_child_membership_invalidates_the_warm_host_check() {
+    let work = Work::new("forwarded-child-membership");
+    let clean_child = "pub value : Type 1\nvalue = Type 0\n";
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        ("app/src/Lib.antt", "pub mod Fac\n"),
+        ("app/src/Fac.antt", "pub use dep.Ax\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Ax\n"),
+        ("dep/src/Ax.antt", clean_child),
+    ]);
+
+    assert_forwarded_membership_check(&work, true, None);
+    assert_forwarded_membership_check(&work, false, None);
+
+    let with_b = format!("{clean_child}\naxiom pub b : ⊥\n");
+    work.write(&[("dep/src/Ax.antt", &with_b)]);
+    assert_forwarded_membership_check(&work, true, Some("dep.Ax.b"));
+    assert_forwarded_membership_check(&work, false, Some("dep.Ax.b"));
+    assert_forwarded_membership_check(&work, false, Some("dep.Ax.b"));
+
+    let with_c = format!("{clean_child}\naxiom pub c : ⊥\n");
+    work.write(&[("dep/src/Ax.antt", &with_c)]);
+    assert_forwarded_membership_check(&work, true, Some("dep.Ax.c"));
+    assert_forwarded_membership_check(&work, false, Some("dep.Ax.c"));
+    assert_forwarded_membership_check(&work, false, Some("dep.Ax.c"));
+
+    work.write(&[("dep/src/Ax.antt", clean_child)]);
+    assert_forwarded_membership_check(&work, true, None);
+    assert_forwarded_membership_check(&work, false, None);
+    assert_forwarded_membership_check(&work, false, None);
+}
+
+fn builtin_reexport_fixture(work: &Work, with_custom: bool) {
+    let (project, app_lib, extra) = if with_custom {
+        (
+            r#"{"name":"app","mounts":{"dep":"../dep"},"axioms":["app.Unrelated.extra"]}"#,
+            "pub mod Fac\npub mod Unrelated\n",
+            Some(("app/src/Unrelated.antt", "axiom pub extra : Type 1\n")),
+        )
+    } else {
+        (
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+            "pub mod Fac\n",
+            None,
+        )
+    };
+    work.write(&[
+        ("app/antt-project.json", project),
+        ("app/src/Lib.antt", app_lib),
+        ("app/src/Fac.antt", "pub use dep\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Ax\n"),
+        (
+            "dep/src/Ax.antt",
+            "from Prim.Axiom use lem\n\nabbrev pub decided : (P : Type 0) → IsProp P → Dec P\ndecided P h = lem P h\n",
+        ),
+    ]);
+    if let Some(extra) = extra {
+        work.write(&[extra]);
+    }
+}
+
+#[test]
+fn a_forwarded_child_counts_built_in_axioms_without_a_local_axiom() {
+    let work = Work::new("public-child-built-in");
+    for extra in [false, true] {
+        builtin_reexport_fixture(&work, extra);
+        for scope in ["app", "app/src", "app/src/Fac.antt"] {
+            for mode in ["--no-cache", "", ""] {
+                let mut args = vec!["check"];
+                if !mode.is_empty() {
+                    args.push(mode);
+                }
+                args.push(scope);
+                let out = work.antt(&args);
+                let refused = refusals(&out);
+                assert_eq!(
+                    out.status.code(),
+                    Some(1),
+                    "{args:?} extra={extra}: {out:?}"
+                );
+                let errors: Vec<_> = refused
+                    .iter()
+                    .filter(|s| s.contains("AxiomNotAccepted"))
+                    .collect();
+                assert_eq!(errors.len(), 1, "{args:?} extra={extra}: {refused:?}");
+                assert!(errors[0].contains("Prim.Axiom.lem"), "{refused:?}");
+            }
+            let out = work.antt(&[
+                "report",
+                "--no-cache",
+                "--allow-axioms",
+                "Prim.Axiom.lem",
+                scope,
+            ]);
+            assert_eq!(out.status.code(), Some(0), "{scope} extra={extra}: {out:?}");
+            let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report");
+            assert_eq!(
+                doc["built_in_axiom_statements"]["Prim.Axiom.lem"]["complete"], true,
+                "{doc}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_facade_interface_requires_the_public_child_of_a_carried_module() {
+    let work = Work::new("carried-facade");
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        ("app/src/Lib.antt", "pub mod Fac\n"),
+        ("app/src/Fac.antt", "pub use dep\n"),
+        (
+            "dep/antt-project.json",
+            r#"{"name":"dep","axioms":["dep.Ax.given","dep.Quiet.unused"]}"#,
+        ),
+        ("dep/src/Lib.antt", "pub mod Ax\nmod Quiet\n"),
+        ("dep/src/Ax.antt", "axiom pub given : Type 1\n"),
+        ("dep/src/Quiet.antt", "axiom unused : Type 1\n"),
+    ]);
+
+    let expected = ["dep.Ax.given"];
+    let path = serde_json::json!(["app.Fac", "dep", "dep.Ax"]);
+    let inspect = |doc: &serde_json::Value| {
+        assert_eq!(doc["axioms"], serde_json::json!(expected));
+        let facade = doc["modules"]
+            .as_array()
+            .expect("modules")
+            .iter()
+            .find(|m| m["name"] == "app.Fac")
+            .expect("facade");
+        assert_eq!(facade["forwarded_children"], serde_json::json!(expected));
+        assert_eq!(facade["export_paths"][expected[0]], path);
+    };
+    let direct = report(&work, &["report", "--no-cache", "app"], &expected);
+    inspect(&direct);
+    let root = work.0.join("project");
+    let build = || {
+        let out = work.antt(&["interface", "dep", "dep.iantt"]);
+        assert_eq!(out.status.code(), Some(0), "{out:?}");
+        let records = root.join("records");
+        std::fs::create_dir_all(&records).expect("record directory");
+        std::fs::copy(root.join("dep.iantt.record"), records.join("dep")).expect("lower record");
+    };
+    build();
+    work.write(&[(
+        "app/antt-project.json",
+        r#"{"name":"app","mounts":{"dep":"../dep.iantt"}}"#,
+    )]);
+    let routes = [
+        &["report", "--interfaces", "app"][..],
+        &["report", "--recheck-links", "records", "app"][..],
+    ];
+    for args in routes {
+        inspect(&report(&work, args, &expected));
+    }
+
+    // Reading the facade and writing its interface need the same approval.
+    let emit = ["interface", "app", "app.iantt"];
+    let refused = work.antt(&emit);
+    assert_eq!(refused.status.code(), Some(1), "{refused:?}");
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains(expected[0]),
+        "{refused:?}"
+    );
+    assert!(!root.join("app.iantt").exists());
+    let accepted = work.antt(&[
+        "interface",
+        "--allow-axioms",
+        expected[0],
+        "app",
+        "app.iantt",
+    ]);
+    assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
+
+    work.write(&[("dep/src/Ax.antt", "pub T : Type 0\nT = Unit {0}\n")]);
+    build();
+    for args in routes {
+        let clean = report(&work, args, &[]);
+        assert!(
+            clean["axioms"].as_array().is_none_or(Vec::is_empty),
+            "{clean}"
+        );
+    }
+    let clean = work.antt(&emit);
+    assert_eq!(clean.status.code(), Some(0), "{clean:?}");
+
+    work.write(&[("dep/src/Ax.antt", "axiom pub given : Type 1\n")]);
+    build();
+    for args in routes {
+        inspect(&report(&work, args, &expected));
+    }
+    let stale = work.antt(&emit);
+    assert_eq!(stale.status.code(), Some(1), "{stale:?}");
+    assert!(
+        String::from_utf8_lossy(&stale.stderr).contains(expected[0]),
+        "{stale:?}"
+    );
+}
+
 #[test]
 fn public_children_pass_on_axioms_in_applied_arguments() {
     let work = Work::new("applied-child");
@@ -1004,7 +1509,6 @@ fn public_children_pass_on_axioms_in_applied_arguments() {
     let private = work.antt(&["check", "app"]);
     assert_eq!(private.status.code(), Some(0), "{private:?}");
 }
-
 #[test]
 fn position_queries_report_the_same_public_children_without_a_cache() {
     let work = Work::new("info-child");
@@ -1039,7 +1543,6 @@ fn position_queries_report_the_same_public_children_without_a_cache() {
         }
     }
 }
-
 #[test]
 fn facade_keeps_children_that_import_it() {
     let work = Work::new("child-back-edge");
@@ -1081,7 +1584,6 @@ fn facade_keeps_children_that_import_it() {
         "{cycle:?}"
     );
 }
-
 fn child_project(tag: &str) -> Work {
     let work = Work::new(tag);
     work.write(&[
@@ -1097,7 +1599,6 @@ fn child_project(tag: &str) -> Work {
     ]);
     work
 }
-
 #[test]
 fn facade_visibility_changes_invalidate_cached_views() {
     for (target, block) in [("dep.Inner", true), ("dep", false)] {
@@ -1135,7 +1636,6 @@ fn facade_visibility_changes_invalidate_cached_views() {
         }
     }
 }
-
 #[test]
 fn facade_checks_source_and_interface_children_alike() {
     let work = child_project("interface-child");
@@ -1189,7 +1689,6 @@ fn facade_checks_source_and_interface_children_alike() {
         assert!(doc["axiom_digests"]["dep.Ax.b"].is_string(), "{report:?}");
     }
 }
-
 #[test]
 fn facade_child_mounted_as_another_library() {
     let work = child_project("child-mount");
@@ -1215,7 +1714,6 @@ fn facade_child_mounted_as_another_library() {
         }
     }
 }
-
 #[test]
 fn facade_reports_the_failing_child() {
     let work = child_project("bad-child");
@@ -1236,7 +1734,6 @@ fn facade_reports_the_failing_child() {
         }
     }
 }
-
 #[test]
 fn facade_queries_resolve_imported_names_without_a_cache() {
     let work = Work::new("facade-queries");
@@ -1266,7 +1763,6 @@ fn facade_queries_resolve_imported_names_without_a_cache() {
         }
     }
 }
-
 #[test]
 fn parallel_facade_queries_keep_names_and_child_cycle_errors() {
     let path = "p/src/F.antt";
@@ -1308,7 +1804,6 @@ fn parallel_facade_queries_keep_names_and_child_cycle_errors() {
         }
     }
 }
-
 #[test]
 fn facade_print_owns_only_its_definitions() {
     let work = child_project("child-print");
@@ -1328,7 +1823,6 @@ fn facade_print_owns_only_its_definitions() {
         assert_eq!(out.stdout, named.stdout, "{out:?}");
     }
 }
-
 #[test]
 fn interface_child_remounted_by_reader() {
     let work = Work::new("remounted-child");

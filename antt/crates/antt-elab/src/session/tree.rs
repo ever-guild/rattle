@@ -1586,18 +1586,68 @@ impl Tree {
             .collect()
     }
 
-    /// Whole modules reached through public aliases. A child declaration
-    /// alone does not make its parent a facade.
-    pub(super) fn public_aliases(
+    /// Only a whole-module export makes a facade responsible for a
+    /// dependency's public files. A plain import or a private block does not.
+    /// Use the entry header supplied by the editor or host when there is one.
+    pub(super) fn forwarded_files(
         &mut self,
-        module: &str,
+        root: &str,
+        entry: Option<&Header>,
         resolve: &mut Resolve<'_>,
-    ) -> Vec<String> {
-        let rows = self.rows_of(module, resolve).ok().flatten();
-        rows.iter()
-            .flat_map(|rows| rows.sorted())
-            .filter_map(|(_, (target, public))| target.clone().filter(|_| *public))
-            .collect()
+    ) -> Result<super::ExportPaths, WhyNot> {
+        use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+        let mut files = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        let mut pending = VecDeque::from([(root.to_string(), vec![root.to_string()])]);
+        while let Some((name, path)) = pending.pop_front() {
+            // The prelude and native modules have no source files to open.
+            if first_name(&name) == super::PRIM_MODULE_NAME || !seen.insert(name.clone()) {
+                continue;
+            }
+            let rows = if let Some(header) = entry.filter(|_| name == root) {
+                let found = self.find_all(header, &name, resolve);
+                Some(self.rows_among(&name, header, &found, resolve)?)
+            } else {
+                self.rows_of(&name, resolve)?
+            };
+            for (_, (target, public)) in rows.iter().flat_map(|rows| rows.sorted()) {
+                if let Some(target) = target.as_ref().filter(|_| *public) {
+                    let mut next = path.clone();
+                    next.push(target.clone());
+                    pending.push_back((target.clone(), next));
+                }
+            }
+            if name == root {
+                continue;
+            }
+            let children = self
+                .children(&name, resolve)
+                .map_err(|why| WhyNot::in_the_words_of_a_resolver(Some(&name), why))?;
+            let mounts = resolve.mounts(&name);
+            for child in children.iter().filter(|c| c.public) {
+                let written = format!("{name}.{}", child.name);
+                let child = mounts.child(&written).map_or(written, |it| it.1.clone());
+                let mut next = path.clone();
+                next.push(child.clone());
+                if files.contains_key(&child) {
+                    continue;
+                }
+                // A plug-in can provide children without a file at their parent.
+                // Keep walking the namespace, including children supplied as parts.
+                let namespace = resolve.plugins().of_module(&child).is_some()
+                    && resolve.no_module(&child).is_some()
+                    && self.part(&child).is_none()
+                    && self
+                        .children(&child, resolve)
+                        .is_ok_and(|it| !it.is_empty());
+                if !namespace {
+                    files.insert(child.clone(), next.clone());
+                }
+                pending.push_back((child, next));
+            }
+        }
+        Ok(files)
     }
 
     /// The modules that the `pub` rows of the module `module` denote, or whose named blocks they may.

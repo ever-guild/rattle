@@ -3,7 +3,38 @@
     "version": "0.0.0"
   },
   "axiom_digests": {
-    "accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.f": "sha256:cff23877fdc30f839734ea4744a7dbcbd00215d6d45ed174cbf10281468bf216"
+    "accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.f": "sha256:f99b35b7b4cda2d6ee96875e33ba51b45ebd3a751ba85a0c85e6e8f83c1ddcd2"
+  },
+  "axiom_statements": {
+    "accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.f": {
+      "canonical_type": "\"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\" → \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\"",
+      "complete": true,
+      "domain": "antt-axiom-v3",
+      "items": [
+        {
+          "content_hashes": [
+            "cc03a8e3d72aac2ef1a9e91128cabb4b82bf89444a17f493d21e33bc192e0272",
+            "9694d11c9e635941a9f4d1158af552e58c55abe5e4a026a29e9e6fbbfddaa824"
+          ],
+          "kind": "definition",
+          "name": "accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.f",
+          "term": "axiom \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.f\" : \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\" → \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\"\n\n"
+        },
+        {
+          "content_hashes": [
+            "c3f6370a074a90f151e932fbaf1d0850db82894ac07304ea2b980977834196f8"
+          ],
+          "kind": "data",
+          "name": "accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ",
+          "term": "data \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\" : Type 0 where\n  \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.zero\" : \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\"\n  \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.suc\" : \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\" → \"accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.ℕ\"\n\n"
+        }
+      ],
+      "profile": {
+        "native_extensions": [],
+        "plugins": []
+      },
+      "statement_hash": "d52a9e78a70a9bb7d066a5e3b589c01d3378b2b5aac84dc031ace8be00184351"
+    }
   },
   "axioms": [
     "accept.axioms.AnAxiomOnAnUnfoldingLineIsIdle.f"

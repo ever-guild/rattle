@@ -1174,6 +1174,86 @@ fn a_shared_normal_form_names_what_an_interface_shows() {
     let nf = ["nf", "--shared", "--interfaces", "top/src/Lib.antt", "c"];
     room.is(&nf, 0, "c = s z");
 }
+
+fn check_pin_after_a_rebuild(linked: bool) {
+    let room = Room::new(if linked { "linked-pin" } else { "trusted-pin" });
+    let name = "m.Ax.given";
+    room.library("m", "m", &[], "pub mod Ax\n");
+    room.library("top", "top", &["m"], "x : m.Ax.T\nx = m.Ax.given\n");
+    let build = |body: &str| {
+        let src = format!("abbrev pub T : Type 0\nT = {body}\n\naxiom pub given : T\n");
+        room.write("m/src/Ax.antt", src);
+        let export = Command::new(common::antt_program())
+            .current_dir(&room.0)
+            .args([
+                "report",
+                "--no-cache",
+                "--allow-axioms",
+                name,
+                "m/src/Ax.antt",
+            ])
+            .output()
+            .expect("exported a statement");
+        assert!(
+            export.status.success(),
+            "{}",
+            String::from_utf8_lossy(&export.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&export.stdout).expect("a report");
+        let digest = report["axiom_digests"][name].as_str().expect("a pin");
+        let pin = format!("{name}={digest}");
+        room.is(
+            &["interface", "--allow-axioms", &pin, "m", "m.iantt"],
+            0,
+            "",
+        );
+        if linked {
+            let record = std::fs::read(room.0.join("m.iantt.record")).expect("a record");
+            room.write("records/m", record);
+        }
+        pin
+    };
+    let check = |pin: &str, expected: i32, words: &str| {
+        let mode: &[&str] = if linked {
+            &["--recheck-links", "records"]
+        } else {
+            &["--interfaces"]
+        };
+        room.is(
+            &[&["check", "--allow-axioms", pin][..], mode, &["top"]].concat(),
+            expected,
+            words,
+        );
+    };
+    let reviewed = build("Unit {0}");
+    let pass = if linked {
+        "of one build"
+    } else {
+        "not rechecked"
+    };
+    for _ in 0..2 {
+        check(&reviewed, 0, pass);
+    }
+
+    // Rebuild the interface and its record so that only the old approval is stale.
+    let updated = build("⊥");
+    assert_ne!(reviewed, updated);
+    check(&reviewed, 1, "pin mismatch");
+    for _ in 0..2 {
+        check(&updated, 0, pass);
+    }
+}
+
+#[test]
+fn pinned_axiom_digest_is_enforced_over_trusted_interfaces() {
+    check_pin_after_a_rebuild(false);
+}
+
+#[test]
+fn pinned_axiom_digest_is_enforced_over_rechecked_links() {
+    check_pin_after_a_rebuild(true);
+}
+
 #[cfg(unix)]
 mod linked_inputs {
     use super::*;

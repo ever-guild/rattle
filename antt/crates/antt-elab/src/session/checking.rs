@@ -1517,7 +1517,9 @@ impl<'a> Checking<'a, '_> {
             .tree
             .mod_lines()
             .mounts_for(&m.text.name, self.resolve);
-        let may_be_left = graph.leave_unopened && self.artifacts.is_some();
+        let may_be_left = graph.leave_unopened
+            && self.artifacts.is_some()
+            && !graph.public_files.contains(&m.text.name);
         // (a file that has gone by now, or has another head, is as good as none)
         if matches!(&m.artifact, Some(CachedFile::Head(_, head)) if head.lacks_lines()) {
             let _ = graph.read_whole(k);
@@ -2403,7 +2405,7 @@ impl<'a> Checking<'a, '_> {
             handles: header.handles().to_vec(),
             rests_on: header.rests_on().to_vec(),
             asked_for: false,
-            forwarded_children: Vec::new(),
+            forwarded_children: Default::default(),
             not_accepted: Vec::new(),
         });
         // (what it shows is kept for its readers' reads, and the rest of the file let go: a graph holds thousands)
@@ -2668,7 +2670,7 @@ impl<'a> Checking<'a, '_> {
                         .map_or_else(Vec::new, |file| file.head().handles().to_vec()),
                     rests_on,
                     asked_for: false,
-                    forwarded_children: Vec::new(),
+                    forwarded_children: Default::default(),
                     not_accepted: Vec::new(),
                 });
                 // (not where a line was just written anew: the file no longer begins with the head that is held, so
@@ -2774,7 +2776,7 @@ impl<'a> Checking<'a, '_> {
                     handles: Vec::new(),
                     rests_on: Vec::new(),
                     asked_for: false,
-                    forwarded_children: Vec::new(),
+                    forwarded_children: Default::default(),
                     not_accepted: Vec::new(),
                 });
                 return Err(Stop::TheTurn);
@@ -3090,7 +3092,7 @@ impl<'a> Checking<'a, '_> {
                 handles: Vec::new(),
                 rests_on: Vec::new(),
                 asked_for: false,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             });
             return Err(Stop::TheTurn);
@@ -3126,7 +3128,7 @@ impl<'a> Checking<'a, '_> {
                 handles: Vec::new(),
                 rests_on: Vec::new(),
                 asked_for: false,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             });
             return Err(Stop::TheTurn);
@@ -3158,7 +3160,7 @@ impl<'a> Checking<'a, '_> {
                 handles: Vec::new(),
                 rests_on: Vec::new(),
                 asked_for: false,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             });
             return Err(Stop::TheTurn);
@@ -4447,7 +4449,7 @@ impl<'a> Checking<'a, '_> {
             handles,
             rests_on,
             asked_for: false,
-            forwarded_children: Vec::new(),
+            forwarded_children: Default::default(),
             not_accepted: Vec::new(),
         });
         // (its file was read whole to be judged, and nothing more is asked of it here)

@@ -616,7 +616,7 @@ pub struct ModuleReport {
     pub rests_on: Vec<RestedOn>,
     /// Assumptions of public child files reached through a whole-module re-export
     /// in this project. Separate from the checked file's own identity.
-    pub forwarded_children: Vec<RestedOn>,
+    pub forwarded_children: ForwardedChildren,
     /// Whether the check was asked for this module. `false`: it is here because something that was asked for imports it, or
     /// [`LibraryChecked::count_by_use`] said so. Then its axioms count for the check's verdict only where what was asked for rests on them.
     pub asked_for: bool,
@@ -890,7 +890,7 @@ impl ModuleReport {
             handles: Vec::new(),
             rests_on: Vec::new(),
             asked_for: true,
-            forwarded_children: Vec::new(),
+            forwarded_children: Default::default(),
             not_accepted: Vec::new(),
         }
     }
@@ -946,7 +946,7 @@ impl ModuleReport {
     /// True exactly where [`ModuleReport::verdict`] is [`Verdict::Accepted`]: nothing stopped the module, every declaration is
     /// [`Status::Admitted`], so it has no axiom and no hole, and it rests on no axiom. For "does it build", ask `verdict().builds()`.
     pub fn accepted(&self) -> bool {
-        self.all_admitted() && self.rests_on.is_empty() && self.forwarded_children.is_empty()
+        self.all_admitted() && self.rests_on.is_empty() && self.forwarded_children.axioms.is_empty()
     }
 
     /// Whether nothing stopped the module and every declaration is [`Status::Admitted`].
@@ -973,7 +973,7 @@ impl ModuleReport {
     pub fn verdict_were_its_axioms_accepted(&self) -> Verdict {
         Verdict::of(&self.decls, self.stopped.as_ref())
             .resting_on(&self.rests_on)
-            .resting_on(&self.forwarded_children)
+            .resting_on(&self.forwarded_children.axioms)
     }
 
     /// Why the module does not build, as far as it has a reason of its own.

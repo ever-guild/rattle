@@ -834,6 +834,8 @@ struct DepGraph {
     shown_through: std::collections::BTreeMap<String, Vec<String>>,
     /// the names of the modules that the check was asked for: whole, or as written where a root names nothing
     asked_for: crate::hash::TextSet<String>,
+    /// A report needs the checked public rows of these files, including private dependencies of those rows.
+    public_files: crate::hash::TextSet<String>,
     /// the modules that the loop has come to and left unopened, in the order in which it came to them
     unopened: Vec<usize>,
     /// by module: whether [`DepGraph::to_open_for`] has met it

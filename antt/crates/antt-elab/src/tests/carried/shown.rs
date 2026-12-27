@@ -1783,6 +1783,80 @@ fn a_field_that_a_list_brings_below_a_star_is_no_path() {
     assert!(above.accepted(), "{}", brief(&above));
 }
 
+/// A plug-in can mount a library that has files below its root and no
+/// root module. Its public files still need approval from the consumer.
+#[test]
+fn a_mounted_namespace_reports_a_public_child_axiom_by_its_actual_name() {
+    use crate::session::{AcceptedAxioms, Verdict};
+    const KID: [[&str; 3]; 1] = [["Bb", "Aa", "Bb.Unstated.Kid"]];
+    const GIVEN: &str = "Aa.Top.given";
+    let deps: &[(&str, &[&str])] = &[("Aa", &["base"]), ("Bb", &["Aa", "base"])];
+    let aa: Library = vec![("Aa.Top", "axiom pub given : Type 1\n".into())];
+    let bb: Library = vec![
+        ("Bb.Unstated", "pub mod Kid\n".into()),
+        ("Bb.Top", "pub use Bb.Unstated as M\n".into()),
+        ("Bb.Unstated.Kid", A_CHILD_ALONE.into()),
+    ];
+    let room = Room::new("mounted-child-axiom");
+    let allow = || AcceptedAxioms::Only(vec![GIVEN.into()]);
+    let verdict = |result: &LibraryChecked| {
+        assert!(result.unusable.is_empty(), "{}", brief(result));
+        Verdict::of_file(&[], None, &result.modules)
+    };
+    MOUNTS.set(&KID);
+    STATEMENTS_ALONE.set(true);
+    SHOWS.set(Some("Aa.Top"));
+    let producer = step_under_approving(
+        &room,
+        "Aa",
+        vec![("Aa", aa.clone())],
+        &deps[..1],
+        &[],
+        [&[], &[]],
+        allow(),
+    );
+    assert_eq!(
+        verdict(&producer),
+        Verdict::AcceptedWithAxioms,
+        "{}",
+        brief(&producer)
+    );
+    SHOWS.set(None);
+    STATEMENTS_ALONE.set(false);
+
+    for carried in [false, true] {
+        let consumer = |approval| {
+            let handed = vec![
+                ("Aa", if carried { vec![] } else { aa.clone() }),
+                ("Bb", bb.clone()),
+            ];
+            let below: &[&str] = if carried { &["Aa"] } else { &[] };
+            step_under_approving(&room, "Bb", handed, deps, below, [&[], &[]], approval)
+        };
+        let refused = consumer(AcceptedAxioms::Only(vec![]));
+        let top = refused.module("Bb.Top").expect("reported facade");
+        let children = &top.forwarded_children;
+        assert!(top.stopped.is_none(), "{}", brief(&refused));
+        assert_eq!(children.axioms.len(), 1, "{}", brief(&refused));
+        assert_eq!(children.axioms[0].whole_name(), GIVEN);
+        assert_eq!(
+            children.paths[GIVEN],
+            ["Bb.Top", "Bb.Unstated", "Aa", "Aa.Top"]
+        );
+        assert_eq!(top.not_accepted.len(), 1);
+        assert_eq!(top.not_accepted[0].whole_name(), GIVEN);
+        assert!(!verdict(&refused).builds());
+        let approved = consumer(allow());
+        assert_eq!(
+            verdict(&approved),
+            Verdict::AcceptedWithAxioms,
+            "{}",
+            brief(&approved)
+        );
+    }
+    MOUNTS.set(&[]);
+}
+
 /// A definition beside a `pub mod Kid` at which a library is mounted. The walk goes to the child, as in one check of all the modules: the step does not read the definition's field.
 #[test]
 fn a_mounted_child_beside_a_definition_is_the_child_over_a_part_too() {

@@ -1955,6 +1955,15 @@ fn interface(dir: &str, to: &str, opts: CheckOptions, jobs: &Jobs) -> ExitCode {
             .modules
             .iter()
             .find(|it| !it.verdict().builds());
+        if let Some(module) = refused {
+            for axiom in &module.not_accepted {
+                say(format_args!(
+                    "antt: {} needs approval for {}",
+                    module.name,
+                    axiom.whole_name()
+                ));
+            }
+        }
         let of = refused.map_or(format!("on {dir}"), |it| {
             format!("on the file of module {}", it.name)
         });
@@ -3922,11 +3931,13 @@ fn report(file: &str, opts: CheckOptions) -> ExitCode {
         doc["trust"]["cached_with_natives"] = checked.cached_with_natives.clone().into();
     }
     then_the_axioms(&mut doc, &checked.axioms_rested_on(), &checked.axioms());
+    if !checked.forwarded_children.axioms.is_empty() {
+        doc["forwarded_children"] = whole_names(&checked.forwarded_children.axioms);
+        doc["export_paths"] = json!(&checked.forwarded_children.paths);
+    }
     let axioms = checked.axioms_rested_on();
     let digests = file_digests(file, &src, &checked, &axioms, &digest_opts);
-    if !digests.is_empty() {
-        doc["axiom_digests"] = json!(digests);
-    }
+    report_axiom_statements(&mut doc, &axioms, digests);
     if !checked.not_accepted.is_empty() {
         doc["axioms_not_accepted"] = whole_names(&checked.not_accepted);
     }
@@ -3962,13 +3973,62 @@ fn all_caught_json(caught: &[(&str, &antt_elab::report::Caught)]) -> Vec<serde_j
         .collect()
 }
 
+type AxiomPins = std::collections::BTreeMap<String, (String, antt_elab::session::AxiomStatement)>;
+
+/// Read the digest, canonical type and kernel items from one checked statement.
+fn report_axiom_statements(
+    doc: &mut serde_json::Value,
+    axioms: &[antt_elab::session::RestedOn],
+    mut pins: AxiomPins,
+) {
+    use antt_elab::session::BUILT_IN_AXIOMS;
+    use serde_json::json;
+    for axiom in axioms {
+        let name = axiom.whole_name();
+        let key = if BUILT_IN_AXIOMS.contains(&name.as_str()) {
+            "built_in_axiom_statements"
+        } else {
+            "axiom_statements"
+        };
+        let Some((pin, statement)) = pins.remove(&name) else {
+            doc[key][&name] = json!({"complete": false});
+            continue;
+        };
+        // One list in the same order as the digest, including the axiom.
+        let items: Vec<_> = statement
+            .items
+            .into_iter()
+            .map(|item| {
+                json!({
+                    "name": item.name,
+                    "kind": item.kind,
+                    "content_hashes": item.content_hashes,
+                    "term": item.term,
+                })
+            })
+            .collect();
+        doc["axiom_digests"][&name] = pin.into();
+        doc[key][&name] = json!({
+            "complete": true,
+            "canonical_type": statement.canonical_type,
+            "statement_hash": statement.statement_hash,
+            "items": items,
+            "profile": {
+                "native_extensions": statement.native_extensions,
+                "plugins": statement.plugins,
+            },
+            "domain": antt_elab::session::AXIOM_DOMAIN,
+        });
+    }
+}
+
 fn file_digests(
     file: &str,
     src: &str,
     checked: &antt_elab::session::Checked,
     axioms: &[antt_elab::session::RestedOn],
     digest_opts: &CheckOptions,
-) -> std::collections::BTreeMap<String, String> {
+) -> AxiomPins {
     let mut digests = axiom_digests(&checked.globals, axioms);
     // Keep the original by-need report, including its import and reuse data.
     if digests.len() < axioms.len() && digest_opts.cache.is_some() {
@@ -3991,7 +4051,7 @@ fn project_digests(
     rested_on: &[antt_elab::session::RestedOn],
     digest_opts: &CheckOptions,
     jobs: &Jobs,
-) -> std::collections::BTreeMap<String, String> {
+) -> AxiomPins {
     let mut digests = axiom_digests(&session.globals, rested_on);
     if digests.len() < rested_on.len() && digest_opts.cache.is_some() {
         let full = CheckOptions {
@@ -4009,7 +4069,7 @@ fn project_digests(
 fn axiom_digests(
     globals: &antt_terms::Globals,
     axioms: &[antt_elab::session::RestedOn],
-) -> std::collections::BTreeMap<String, String> {
+) -> AxiomPins {
     // The CLI uses ProjectModules without host plugins. A plugin named by
     // an imported interface is not a registration in this session.
     let mut pins = std::collections::BTreeMap::new();
@@ -4019,40 +4079,37 @@ fn axiom_digests(
     let trust = globals.trust_report();
     for axiom in axioms {
         let name = axiom.whole_name();
-        if let Some(hex) = antt_elab::session::axiom_digest(
+        if let Some((hex, statement)) = antt_elab::session::axiom_statement(
             globals,
             &name,
             &trust.native_extensions,
             &[],
             globals.limits().stack,
         ) {
-            pins.insert(name, format!("sha256:{hex}"));
+            pins.insert(name, (format!("sha256:{hex}"), statement));
         }
     }
     pins
 }
 
-fn show_refused_digests(
-    digests: std::collections::BTreeMap<String, String>,
-    accepted: &AcceptedAxioms,
-    project: &[String],
-) {
+fn show_refused_digests(digests: AxiomPins, accepted: &AcceptedAxioms, project: &[String]) {
     let entries = match accepted {
         AcceptedAxioms::Only(entries) => entries.iter().chain([].iter()),
         AcceptedAxioms::TheProjectsAnd(entries) => entries.iter().chain(project),
     };
-    for (name, digest) in digests {
+    for (name, (digest, _)) in digests {
         let pinned = entries.clone().any(|entry| {
             matches!(antt_elab::session::parse_axiom_spec(entry), Ok((n, Some(_))) if n == name)
         });
-        if pinned {
-            say(format_args!(
-                "Axiom pin mismatch for {name}. Current pin: {name}={digest}"
-            ));
-        } else {
-            say(format_args!("Current axiom pin: {name}={digest}"));
-        }
+        show_pin(&name, &digest, pinned);
     }
+}
+
+fn show_pin(name: &str, digest: &str, pinned: bool) {
+    if pinned {
+        say(format_args!("Axiom pin mismatch for {name}."));
+    }
+    say(format_args!("Current axiom pin: {name}={digest}"));
 }
 
 /// Gives `doc`, a report, its two lists of axioms, each by its whole name, and each list said only where it has one. `"axioms"`: those that what was checked
@@ -4364,8 +4421,9 @@ fn module_json(
         "declaration_reports": declaration_reports,
     });
     // said only where there is one: the axioms that its declarations rest on
-    if !m.forwarded_children.is_empty() {
-        doc["forwarded_children"] = whole_names(&m.forwarded_children);
+    if !m.forwarded_children.axioms.is_empty() {
+        doc["forwarded_children"] = whole_names(&m.forwarded_children.axioms);
+        doc["export_paths"] = serde_json::json!(&m.forwarded_children.paths);
     }
     if !m.rests_on.is_empty() {
         doc["rests_on"] = whole_names(&m.rests_on);
@@ -4675,9 +4733,7 @@ fn report_project(
     });
     then_the_axioms(&mut doc, &rested_on, &session.axioms());
     let digests = project_digests(pf, &selected, session, &rested_on, &digest_opts, jobs);
-    if !digests.is_empty() {
-        doc["axiom_digests"] = json!(digests);
-    }
+    report_axiom_statements(&mut doc, &rested_on, digests);
     if let Some(folder) = folder.flatten() {
         doc["folder"] = path(&folder).into();
     }
@@ -6761,10 +6817,12 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
                         ms(c.critical_path),
                         peak_rss_mb()
                     ));
-                    return a_core_files_axioms(&file, session.globals(), &axioms_named);
+                    let refused = core_refusals(session.globals(), &axioms, stack);
+                    return a_core_files_axioms(&file, session.globals(), &refused);
                 }
                 if cmd == "check" {
-                    let all_accepted = not_accepted(session.globals(), &axioms_named).is_empty();
+                    let refused = core_refusals(session.globals(), &axioms, stack);
+                    let all_accepted = refused.is_empty();
                     out.line(format_args!(
                         "{file}: {}, {} definition(s), {} data declaration(s), {} record declaration(s){}",
                         if all_accepted { "ok" } else { "refused" },
@@ -6773,7 +6831,7 @@ fn command(kernel: Option<kernel::Given>) -> ExitCode {
                         outcome.records.len(),
                         limits_part(session.globals())
                     ));
-                    return a_core_files_axioms(&file, session.globals(), &axioms_named);
+                    return a_core_files_axioms(&file, session.globals(), &refused);
                 }
                 if cmd == "print" {
                     let g = session.globals();
@@ -7015,32 +7073,45 @@ fn print_held(
     }
 }
 
-/// The axioms of a core file, as it writes their names, that are not among `accepted`. It belongs to no project, so the flag alone accepts them.
-fn not_accepted(globals: &antt_terms::Globals, accepted: &[String]) -> Vec<String> {
-    let policy = AcceptedAxioms::Only(accepted.to_vec());
-    let trust = globals.trust_report();
-    trust
-        .assumed
-        .iter()
-        .filter_map(|kernel| {
-            let name = antt_text::names::stated(kernel);
-            let accepted = policy.accepts(&name, || {
-                antt_elab::session::axiom_digest(
-                    globals,
-                    kernel,
-                    &trust.native_extensions,
-                    &[],
-                    globals.limits().stack,
-                )
-            });
-            (!accepted).then(|| name.to_string())
-        })
-        .collect()
+struct CoreRefusal {
+    name: String,
+    pin: Option<String>,
+    pinned: bool,
 }
 
-/// After the check of a core file: a line that counts the axioms that it declares, one line for each, and a refusal for each that is not among
-/// `accepted`; and the exit status. The whole session was made in this run, so the kernel's own list is the whole list.
-fn a_core_files_axioms(file: &str, globals: &antt_terms::Globals, accepted: &[String]) -> ExitCode {
+/// A core file belongs to no project. Its kernel names can differ from their
+/// source spelling, so use the former for lookup and the latter for approval.
+fn core_refusals(
+    globals: &antt_terms::Globals,
+    accepted: &AcceptedAxioms,
+    stack: antt_terms::StackBudget,
+) -> Vec<CoreRefusal> {
+    let trust = globals.trust_report();
+    let mut refused = Vec::new();
+    for axiom in &trust.assumed {
+        let name = antt_text::names::stated(axiom).to_string();
+        let current = std::cell::OnceCell::new();
+        let mut pinned = false;
+        let digest = || {
+            antt_elab::session::axiom_digest(globals, axiom, &trust.native_extensions, &[], stack)
+        };
+        if !accepted.accepts(&name, || {
+            pinned = true;
+            current.get_or_init(digest).clone()
+        }) {
+            let pin = current.get_or_init(digest).clone();
+            refused.push(CoreRefusal { name, pin, pinned });
+        }
+    }
+    refused
+}
+
+/// Count the axioms in a core file and show the current pin for each refusal.
+fn a_core_files_axioms(
+    file: &str,
+    globals: &antt_terms::Globals,
+    refused: &[CoreRefusal],
+) -> ExitCode {
     let axioms = globals.trust_report().assumed;
     match axioms.len() {
         0 => {}
@@ -7057,26 +7128,13 @@ fn a_core_files_axioms(file: &str, globals: &antt_terms::Globals, accepted: &[St
             antt_text::names::stated(axiom)
         ));
     }
-    let refused = not_accepted(globals, accepted);
-    let trust = globals.trust_report();
-    for kernel in &axioms {
-        let name = antt_text::names::stated(kernel);
-        if refused.iter().any(|a| a == &*name)
-            && let Some(hex) = antt_elab::session::axiom_digest(
-                globals,
-                kernel,
-                &trust.native_extensions,
-                &[],
-                globals.limits().stack,
-            )
-        {
-            say(format_args!("Current axiom pin: {name}=sha256:{hex}"));
-        }
-    }
-    for axiom in &refused {
+    for CoreRefusal { name, pin, pinned } in refused {
         say(format_args!(
-            "{file}: {AXIOM_NOT_ACCEPTED}: this check does not accept the axiom `{axiom}`. To accept it, pass `--allow-axioms {axiom}`"
+            "{file}: {AXIOM_NOT_ACCEPTED}: this check does not accept the axiom `{name}`"
         ));
+        if let Some(hex) = pin {
+            show_pin(name, &format!("sha256:{hex}"), *pinned);
+        }
     }
     ExitCode::from(u8::from(!refused.is_empty()))
 }
