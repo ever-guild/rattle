@@ -139,10 +139,12 @@ test('Reject a different MIR balance even when the module is unchanged', () => {
         const mir = read(join(bundle, 'program.rtm'))
         const module = read(join(bundle, 'program.wasm'))
         const term = depositTerm(module, mir, bytes)
-        const omitted = term.replace('history-proof lowering', 'history-proof decoded-unit')
+        assert.match(term, /lowering = lower-credit source-bytes mir-bytes parsed packed refl refl/)
+        assert.doesNotMatch(term, /decoded-unit|credit-unit mir-bytes/)
+        const omitted = term.replace('history-proof lowering', 'history-proof packed')
         assert.notEqual(omitted, term)
         assert.throws(() => verifyTerm(omitted), /TypeMismatch.*certificate/)
-        const missingLookup = term.replace('parsed decoded-unit', 'parsed')
+        const missingLookup = term.replace('parsed packed refl', 'parsed parsed refl')
         assert.notEqual(missingLookup, term)
         assert.throws(() => verifyTerm(missingLookup), /TypeMismatch.*lowering/)
         const isolated = term.replace('instructions, simulated, application', 'instructions, simulated')
@@ -267,8 +269,8 @@ from RattleWasmOutput.MirFile use decode-file, encode-file
 from native.List use length
 from std.Option use none
 from RattleWasmOutput.Entry use mir as entry-mir, sum-rhs, source as entry-source
-from RattleWasmOutput.Packed use payload as packed-payload
-from RattleWasmOutput.MirDecoder use encode-function, matches-credit, matches-wrapper, matches-entry-sum
+from RattleWasmOutput.Packed use payload as packed-payload, matches-credit, matches-wrapper, matches-entry-sum
+from RattleWasmOutput.MirDecoder use encode-function
 from RattleWasmOutput.StructuredSource use
     eval-func, lower-func, credit-sfunc, credit-body, loop-sfunc, loop-corresponds
 from RattleWasmOutput.Source use credit-tree

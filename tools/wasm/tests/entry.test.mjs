@@ -164,6 +164,14 @@ test('Resolve main by ID across the entire MIR table', (t) => {
         `(${list(moved.subarray(0, -8))} ++ checksum ${list(moved.subarray(58, -8))})`
     )
     verifyTerm('from RattleWasmOutput.MirFile use checksum\n' + reordered)
+    // The full decoder accepts a long count. This profile requires the compiler's compact form.
+    assert.equal(mir[58], 5)
+    assert.equal(mir[67], 9)
+    for (const at of [58, 67]) {
+        const long = Buffer.from([255, mir[at], 0, 0, 0])
+        const extended = Buffer.concat([mir.subarray(0, at), long, mir.subarray(at + 1)])
+        assert.throws(() => check(extended), /TypeMismatch.*packed/)
+    }
     const duplicate = Buffer.from(mir)
     main.copy(duplicate, 140, 0, 8)
     assert.throws(() => check(duplicate), /TypeMismatch.*packed/)
@@ -226,10 +234,12 @@ test('Require the final theorem for the exact source, MIR, module and result', (
     const mir = readFileSync(join(bundle, 'program.rtm'))
     const term = obligation([42], wasm, mir, source)
     assert.ok(term.includes('entry-execution source-bytes (literal-rhs 42) 42 8'))
-    const omitted = term.replace('translation lowering', 'translation decoded-unit')
+    assert.match(term, /lowering = lower-entry .* parsed packed refl/)
+    assert.doesNotMatch(term, /decoded-unit|entry-unit mir-bytes/)
+    const omitted = term.replace('translation lowering', 'translation packed')
     assert.notEqual(omitted, term)
     assert.throws(() => verifyTerm(omitted), /TypeMismatch.*certificate/)
-    const missingLookup = term.replace('parsed decoded-unit', 'parsed')
+    const missingLookup = term.replace('parsed packed refl', 'parsed parsed refl')
     assert.notEqual(missingLookup, term)
     assert.throws(() => verifyTerm(missingLookup), /TypeMismatch.*lowering/)
     assert.match(term, /translation = entry-translation source-bytes mir-bytes module-bytes/)

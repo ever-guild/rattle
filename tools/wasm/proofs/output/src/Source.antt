@@ -29,8 +29,9 @@ from RattleWasmOutput.MirInitial use Preserves, literal as keep-literal, sum as 
 from RattleWasmOutput.MirTogether use Standard
 from RattleWasmOutput.Must use coverage, progress as force-path
 from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles
-from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit
-from RattleWasmOutput.Packed use EntryRecords, CreditRecords
+from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit, encode-function
+from RattleWasmOutput.Packed use
+    EntryRecords, CreditRecords, payload, entry-record, credit-records, matches-entry-literal, matches-entry-sum
 from RattleWasmOutput.Trace use Agreement, main-id, agree
 from RattleWasmOutput.Layout use Layout
 from RattleWasmOutput.MirSource use Resolves, resolution
@@ -217,6 +218,23 @@ parse-valid bs = go (header bs)
     go : (start : Option Bytes) → Valid (start >>= decimal >>= expression)
     go none = tt
     go (some xs) = first-valid (decimal xs) (decimal-fits xs)
+
+abbrev SameBytes : Rvalue × ℕ → Type 0
+SameBytes result = encode-function (entry-mir result.0) ≡ payload (entry-mir result.0)
+
+same-bytes : (value : Option Expr) → Every SameBytes (value >>= evaluate)
+same-bytes none = tt
+same-bytes (some (literal a)) = matches-entry-literal a
+same-bytes (some (add a b)) =
+    choose-valid SameBytes (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
+        (λ _. matches-entry-sum a b) tt
+
+-- A parsed expression determines the function payload. The table check
+-- then identifies it in the complete unit without another lookup proof.
+pub entry-unit-from-source-records : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) →
+    Entry bs rhs n → EntryRecords rhs file → EntryUnit file rhs
+entry-unit-from-source-records bs file rhs n parsed packed =
+    entry-record file rhs packed (subst (Every SameBytes) parsed (same-bytes (parse bs)))
 
 -- The result comes from the source bytes. The lowering theorem transports
 -- it to the MIR function for the very same expression.
@@ -448,9 +466,9 @@ EntryLowering bs file rhs = EntryUnit file rhs × (entry-tree bs ≡ some (entry
     × Resolves [ file ] main-id (entry-mir rhs)
 
 pub lower-entry : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
-    EntryUnit file rhs → resolve [ file ] main-id ≡ some (entry-mir rhs) → EntryLowering bs file rhs
-lower-entry bs file rhs n parsed unit main =
-    (unit, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
+    EntryRecords rhs file → resolve [ file ] main-id ≡ some (entry-mir rhs) → EntryLowering bs file rhs
+lower-entry bs file rhs n parsed packed main =
+    (entry-unit-from-source-records bs file rhs n parsed packed, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
      resolution [ file ] main-id (entry-mir rhs) main)
 
 -- The typed encoding fixes the expression used when the entry is linked
@@ -484,11 +502,11 @@ CreditLowering bs file = CreditUnit file × (credit-tree bs ≡ some credit-sfun
     × Lowering credit-sfunc credit-mir × Lowering wrapper-sfunc limit-wrapper
     × Resolves [ file ] credit-id credit-mir × Resolves [ file ] limit-id limit-wrapper
 
-pub lower-credit : (bs file : Bytes) → Credit bs → CreditUnit file →
+pub lower-credit : (bs file : Bytes) → Credit bs → CreditRecords file →
     resolve [ file ] credit-id ≡ some credit-mir → resolve [ file ] limit-id ≡ some limit-wrapper →
     CreditLowering bs file
-lower-credit bs file parsed unit credit limit =
-    (unit, rw parsed refl, (refl, lower-func-sound context credit-sfunc),
+lower-credit bs file parsed packed credit limit =
+    (credit-records file packed, rw parsed refl, (refl, lower-func-sound context credit-sfunc),
         (refl, lower-func-sound context wrapper-sfunc),
         resolution [ file ] credit-id credit-mir credit, resolution [ file ] limit-id limit-wrapper limit)
 

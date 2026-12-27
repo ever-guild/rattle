@@ -112,7 +112,6 @@ from RattleWasmOutput.GuestStartup use start as instantiate
 from RattleWasmOutput.EntryLaunch use launch
 from std.Bool use false
 from std.Option use none, some
-from RattleWasmOutput.MirDecoder use EntryUnit, entry-unit
 from RattleWasmOutput.Source use EntryLowering, lower-entry, entry-execution, entry-translation, Entry as SourceEntry, Translation, EntryEvidence, checked-entry, entry-terms
 from RattleWasmOutput.Trace use Agreement
 from RattleWasmOutput.Must use Coverage, coverage
@@ -132,11 +131,8 @@ parsed = refl
 pub packed : EntryRecords (${rhs}) mir-bytes
 packed = refl
 
-pub decoded-unit : EntryUnit mir-bytes (${rhs})
-decoded-unit = entry-unit mir-bytes (${rhs}) refl
-
 pub lowering : EntryLowering source-bytes mir-bytes (${rhs})
-lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed decoded-unit refl
+lowering = lower-entry source-bytes mir-bytes (${rhs}) ${n} parsed packed refl
 
 pub entry : Checked (${rhs}) ${n} ${budget} ${imm} [ ${start.join(', ')} ] [ ${main.join(', ')} ]
 entry = entry-execution source-bytes (${rhs}) ${n} ${budget} ${imm} parsed (

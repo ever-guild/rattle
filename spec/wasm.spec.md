@@ -286,7 +286,9 @@ The [MIR refinement](../tools/wasm/proofs/output/src/Deposit.antt) uses Rattleâ€
 
 The [settlement proof](../tools/wasm/proofs/output/src/Deposit.antt) constructs a MIR machine execution through the foreign call and its reply for each completed run in the instruction model. Applying the returned value once to the balance map sets the selected account to the specified balance and leaves every other account unchanged
 
-The verifier pins the source, ABI and MIR listing. [AnTT](../tools/wasm/proofs/output/src/Packed.antt) reads the complete `program.rtm`, checks both table boundaries and the foreign names, and finds the functions used by the machine proof by ID. The credit check covers `app::limit` and `app::credit`. The entry check covers `app::main`. Reject a different foreign symbol or summand even when the WASM bytes match
+Pin the source, ABI and MIR listing. Use [one reader](../tools/wasm/proofs/output/src/MirDecoder.antt) for both tables in `program.rtm`. Check [the row counts, type depth, names and encoded payload](../tools/wasm/proofs/output/src/Packed.antt). Derive each lookup from those rows. The entry proof needs `app::main`. The credit proof needs `app::credit` and `app::limit`
+
+Reject duplicate IDs, a longer encoding of the same count or name length, a different foreign symbol or a changed summand even when the WASM bytes match. [Linking](../tools/wasm/proofs/output/src/MirLink.antt) still checks the file framing, checksums and every body
 
 The [generator](../tools/wasm/vendor/src/main.rs) must read the foreign list and consume the full payload. Reject a duplicate function or declaration ID across input files, inconsistent type depth, a truncated list or extra bytes. Exercise these checks with valid file checksums
 

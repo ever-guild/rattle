@@ -88,7 +88,6 @@ from RattleWasmOutput.CreditLaunch use launch
 from RattleWasmOutput.GuestStartup use start as instantiate
 from std.Bool use true
 from std.Option use some, none
-from RattleWasmOutput.MirDecoder use CreditUnit, credit-unit
 from RattleWasmOutput.Source use CreditLowering, lower-credit, Credit as SourceCredit, Deposit, CreditEvidence, credit-terms, queries, operations, checked-credit, corresponds, progress
 from RattleWasmOutput.Deposit use Trace, Agrees, agrees, Settlement, settle, foreign-id
 from RattleTrees.Proofs.Tree use pure-bind, node-bind, trigger-bind
@@ -109,11 +108,8 @@ parsed = refl
 pub packed : CreditRecords mir-bytes
 packed = (refl, refl, refl)
 
-pub decoded-unit : CreditUnit mir-bytes
-decoded-unit = credit-unit mir-bytes refl refl
-
 pub lowering : CreditLowering source-bytes mir-bytes
-lowering = lower-credit source-bytes mir-bytes parsed decoded-unit refl refl
+lowering = lower-credit source-bytes mir-bytes parsed packed refl refl
 
 abbrev module-bytes : List ℕ
 module-bytes = ${list(bytes)}

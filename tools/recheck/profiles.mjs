@@ -11,7 +11,7 @@ export const counts = {
     'wasm-core': 2,
     'wasm-shared': 2,
     'wasm-model': 2,
-    'wasm-output': 41,
+    'wasm-output': 45,
     contracts: 41,
     'x86-complete': 2,
     'x86-user': 1,
