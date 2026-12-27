@@ -1517,9 +1517,7 @@ impl<'a> Checking<'a, '_> {
             .tree
             .mod_lines()
             .mounts_for(&m.text.name, self.resolve);
-        let may_be_left = graph.leave_unopened
-            && self.artifacts.is_some()
-            && !graph.public_files.contains(&m.text.name);
+        let may_be_left = graph.leave_unopened && self.artifacts.is_some();
         // (a file that has gone by now, or has another head, is as good as none)
         if matches!(&m.artifact, Some(CachedFile::Head(_, head)) if head.lacks_lines()) {
             let _ = graph.read_whole(k);
@@ -1823,10 +1821,12 @@ impl<'a> Checking<'a, '_> {
         // In a run that allows holes, of a module that states a hole or reaches one: what rests on which hole is worked out from the kernel's items, and is said of it as of a
         // module that is elaborated. So it is loaded, with what its items need, UNLESS it states no hole and its file's directory shows that none of its items can rest on
         // one: then there is nothing to say of it, and it is left like any other.
-        // (And an own module of a check that carries is loaded so: what it rests on is to be stated.)
-        let carries = (self.opts.carry.as_ref()).is_some_and(|own| own.holds(&m.text.name));
+        // A carried module and a public child both need a report of their assumptions.
+        // Over parts, load the references in the file's directory before its items.
+        let needs_items = graph.public_files.contains(&m.text.name)
+            || (self.opts.carry.as_ref()).is_some_and(|own| own.holds(&m.text.name));
         let asked_of_holes = asking.apart
-            && (states_holes || reaches_a_hole || carries)
+            && (states_holes || reaches_a_hole || needs_items)
             && !turn.printed_here
             && usable.is_ok();
         // (a directory that cannot be had says nothing)
@@ -1837,7 +1837,7 @@ impl<'a> Checking<'a, '_> {
             });
         let loaded_for_holes = asked_of_holes
             && (states_holes
-                || carries
+                || needs_items
                 || directory.as_ref().is_none_or(|directory| {
                     let marked = |module: &str, name: &str| {
                         (graph.index.get(module))
@@ -1848,7 +1848,7 @@ impl<'a> Checking<'a, '_> {
                 }));
         // (NOR is it loaded if its line in the record says what rests on which hole, of this very file and over the same holes beneath.)
         let as_said = (directory.as_ref().zip(usable.as_ref().ok()))
-            .filter(|_| loaded_for_holes && !carries && !graph.of_a_step(k))
+            .filter(|_| loaded_for_holes && !needs_items && !graph.of_a_step(k))
             .and_then(|(directory, (cached, _))| {
                 let line = graph.rests_as_said.get(&m.text.name)?;
                 let beneath = |of: &str| self.may_rest_on_a_hole.get(graph.index.get(of)?);
