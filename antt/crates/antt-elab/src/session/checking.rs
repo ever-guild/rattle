@@ -916,7 +916,7 @@ impl<'a> Checking<'a, '_> {
             if graph.public_files.contains(&graph.mods[before].text.name)
                 && (self.loader.is_some() || self.rack.is_some())
             {
-                self.take_the_loader(graph);
+                self.open_exports(graph, before)?;
                 if let Some(Ok(handed)) = &self.done[before] {
                     let rows = super::admit::public_rows(handed, None);
                     self.hands_on(graph, before, rows)?;
@@ -929,28 +929,7 @@ impl<'a> Checking<'a, '_> {
                     (graph.shown_above.as_ref().ok()).and_then(|it| it.get(&before).cloned())
                 && (shown.is_some() || own.holds(&graph.mods[before].text.name))
             {
-                self.take_the_loader(graph);
-                if self.done[before].is_none() && self.reports_of_unopened.contains_key(&before) {
-                    // (as for one of its items, where it can be opened so: then the tables of what it imports are not wanted)
-                    self.open_what_it_reaches(graph, before, Opens::NOT_ITS_IMPORTS)?;
-                    let loaded = self.loader.as_mut().expect("just seen");
-                    if let Some(cache) = self
-                        .artifacts
-                        .filter(|_| self.opens_late && !loaded.is_late(before))
-                    {
-                        graph.leave_for_late(
-                            before,
-                            (cache, self.ranks.rank[before]),
-                            (&self.done, self.builtins),
-                            loaded,
-                            &mut self.table,
-                        );
-                    }
-                    self.enter_by_need(graph, before, Vec::new(), std::iter::once(before))?;
-                }
-                if self.done[before].is_none() && self.reports_of_unopened.contains_key(&before) {
-                    self.open_what_it_reaches(graph, before, Opens::ITSELF_ALONE)?;
-                }
+                self.open_exports(graph, before)?;
                 // (a module on the lines of an own file gets a part, whose imports go by the module's table)
                 let made = self.looked_at_when_written.get(&before).cloned();
                 let saw = made.unwrap_or_else(|| graph.saw(before).collect());
@@ -5044,6 +5023,34 @@ impl<'a> Checking<'a, '_> {
             )]
             let members = self.scope_globals.namespaces(std::iter::once(global));
             all.is_found(at, global, !members.is_empty());
+        }
+        Ok(())
+    }
+
+    // A cached module may have a report before it has an export table.
+    // Resolve the table before reading rows for a facade or a carried file.
+    fn open_exports(&mut self, graph: &mut DepGraph, k: usize) -> Goes<()> {
+        self.take_the_loader(graph);
+        if self.done[k].is_none() && self.reports_of_unopened.contains_key(&k) {
+            // (as for one of its items, where it can be opened so: then the tables of what it imports are not wanted)
+            self.open_what_it_reaches(graph, k, Opens::NOT_ITS_IMPORTS)?;
+            let loaded = self.loader.as_mut().expect("just seen");
+            if let Some(cache) = self
+                .artifacts
+                .filter(|_| self.opens_late && !loaded.is_late(k))
+            {
+                graph.leave_for_late(
+                    k,
+                    (cache, self.ranks.rank[k]),
+                    (&self.done, self.builtins),
+                    loaded,
+                    &mut self.table,
+                );
+            }
+            self.enter_by_need(graph, k, Vec::new(), std::iter::once(k))?;
+        }
+        if self.done[k].is_none() && self.reports_of_unopened.contains_key(&k) {
+            self.open_what_it_reaches(graph, k, Opens::ITSELF_ALONE)?;
         }
         Ok(())
     }

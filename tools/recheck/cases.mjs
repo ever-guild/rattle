@@ -43,7 +43,7 @@ export const cases = [
     {
         issue: 97, record: 'C104', supporting: ['97-raw-reads', '97-public-child'], requiredReferences: ['crates/antt-elab/src/tests/axioms.rs'],
         modes: [
-            { id: 'cli_project_or_folder', selections: ['97-cli-facade', '97-root-paths', '97-private', '97-private-used', '97-builtin', '97-membership', '97-arguments', '97-forwarded-cache'] },
+            { id: 'cli_project_or_folder', selections: ['97-cli-facade', '97-root-paths', '97-private', '97-private-used', '97-builtin', '97-membership', '97-arguments', '97-sibling', '97-stop', '97-forwarded-cache'] },
             { id: 'host_entry', selections: ['97-host-alias', '97-entry', '97-host-names'] },
             { id: 'linked_steps', selections: ['97-forwarded-edit', '97-forward-host', '97-carried', '97-mount'] }
         ]
@@ -147,6 +147,8 @@ export const selections = [
     integration('97-private-used', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_public_child_keeps_private_axioms_used_by_exported_declarations', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-builtin', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_child_counts_built_in_axioms_without_a_local_axiom', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-arguments', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_forwarded_child_keeps_the_argument_of_an_applied_item_or_module', 'crates/antt/tests/cli_axioms.rs'),
+    integration('97-sibling', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'public_children_pass_on_axioms_in_applied_arguments', 'crates/antt/tests/cli_axioms.rs'),
+    integration('97-stop', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_cached_facade_reports_a_stop_in_its_public_child', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-forwarded-cache', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_cached_child_keeps_the_axioms_of_a_module_it_forwards_by_name', 'crates/antt/tests/cli_axioms.rs'),
     integration('97-membership', 97, 'cli_project_or_folder', 'antt', 'cli_axioms', 'a_changed_forwarded_child_membership_invalidates_the_warm_host_check', 'crates/antt/tests/cli_axioms.rs'),
 

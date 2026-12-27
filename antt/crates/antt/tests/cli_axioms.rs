@@ -1636,27 +1636,77 @@ fn public_children_pass_on_axioms_in_applied_arguments() {
     ]);
     for line in ["pub from dep.OnAx use first\n", "pub use dep.OnAx.F\n"] {
         work.write(&[("dep/src/Child.antt", line)]);
+        let out = work.antt_strict(&["report", "--no-cache", "app"]);
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+        let digest = doc["axiom_digests"]["dep.Ax.ax"].as_str().expect("digest");
+        let pin = format!("dep.Ax.ax={digest}");
         for path in ["app", "app/src/Fac.antt"] {
             for args in [
                 vec!["check", "--no-cache", path],
                 vec!["check", path],
                 vec!["check", path],
             ] {
-                let out = work.antt(&args);
+                let out = work.antt_strict(&args);
                 assert_eq!(out.status.code(), Some(1), "{line} {args:?}: {out:?}");
                 assert!(
                     refusals(&out).iter().any(|r| r.contains("dep.Ax.ax")),
                     "{out:?}"
                 );
             }
-            let allowed = work.antt(&["check", "--allow-axioms", "dep.Ax.ax", path]);
+            let allowed = work.antt_strict(&["check", "--allow-axioms", &pin, path]);
             assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
         }
     }
     work.write(&[("dep/src/Child.antt", "use dep.OnAx.F\n")]);
-    let private = work.antt(&["check", "app"]);
+    let private = work.antt_strict(&["check", "app"]);
     assert_eq!(private.status.code(), Some(0), "{private:?}");
 }
+
+#[test]
+fn a_cached_facade_reports_a_stop_in_its_public_child() {
+    let work = Work::new("cached-facade-stop");
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        ("app/src/Lib.antt", "pub mod Fac\n"),
+        ("app/src/Fac.antt", "pub use dep\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Child\n"),
+        ("dep/src/Child.antt", "pub X : Type 1\nX = Type 0\n"),
+    ]);
+    let first = work.antt_strict(&["check", "app"]);
+    assert_eq!(first.status.code(), Some(0), "{first:?}");
+    // Only the child changes. The facade still loads its own declarations.
+    work.write(&[(
+        "dep/src/Child.antt",
+        "pub X : Type 1\nX = Type 0\npub mod Missing\n",
+    )]);
+    let out = work.antt_strict(&["report", "app"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+    let facade = doc["modules"]
+        .as_array()
+        .expect("modules")
+        .iter()
+        .find(|m| m["name"] == "app.Fac")
+        .expect("facade");
+    assert_eq!(facade["came"], "loaded");
+    let reason = facade["stopped"]["summary"].as_str().expect("stop");
+    assert!(reason.contains("dep.Child"), "{reason}");
+    assert_eq!(doc["sums"]["modules_stopped_early"], 2);
+    assert_eq!(doc["sums"]["modules_with_errors"], 2);
+    let out = work.antt_strict(&["check", "app"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        text.lines()
+            .any(|line| line.contains("app/src/Fac.antt") && line.contains(reason)),
+        "{text}"
+    );
+}
+
 #[test]
 fn position_queries_report_the_same_public_children_without_a_cache() {
     let work = Work::new("info-child");
@@ -1721,10 +1771,22 @@ fn facade_keeps_children_that_import_it() {
     let report = work.antt(&["report", path]);
     let doc: serde_json::Value = serde_json::from_slice(&report.stdout).unwrap();
     assert!(doc["axiom_digests"]["app.Dep.Ax.b"].is_string());
-    let allowed = work.antt(&["check", "--allow-axioms", "app.Dep.Ax.b", path]);
+    let allowed = work.antt(&[
+        "check",
+        "--dev-axioms",
+        "--allow-axioms",
+        "app.Dep.Ax.b",
+        path,
+    ]);
     assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
     work.write(&[("app/src/Dep/Lib.antt", "use app.Fac\npub mod Ax\n")]);
-    let cycle = work.antt(&["check", "--allow-axioms", "app.Dep.Ax.b", path]);
+    let cycle = work.antt(&[
+        "check",
+        "--dev-axioms",
+        "--allow-axioms",
+        "app.Dep.Ax.b",
+        path,
+    ]);
     assert_eq!(cycle.status.code(), Some(1), "{cycle:?}");
     assert!(
         String::from_utf8_lossy(&cycle.stdout)
@@ -1794,6 +1856,7 @@ fn facade_checks_source_and_interface_children_alike() {
     for name in ["app", "dep"] {
         let out = work.antt(&[
             "interface",
+            "--dev-axioms",
             "--allow-axioms",
             "dep.Ax.b",
             name,
@@ -1830,7 +1893,14 @@ fn facade_checks_source_and_interface_children_alike() {
                 "{out:?}"
             );
         }
-        let allowed = work.antt(&["check", "--interfaces", "--allow-axioms", "dep.Ax.b", path]);
+        let allowed = work.antt(&[
+            "check",
+            "--interfaces",
+            "--dev-axioms",
+            "--allow-axioms",
+            "dep.Ax.b",
+            path,
+        ]);
         assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
         let report = work.antt(&["report", "--interfaces", path]);
         let doc: serde_json::Value = serde_json::from_slice(&report.stdout).expect("report");
@@ -1873,7 +1943,14 @@ fn facade_reports_the_failing_child() {
     ] {
         work.write(&[("dep/src/Bad.antt", src)]);
         for path in ["app/src", "app", "app/src/Fac.antt"] {
-            let out = work.antt(&["check", "--no-cache", "--allow-axioms", "dep.Ax.b", path]);
+            let out = work.antt(&[
+                "check",
+                "--no-cache",
+                "--dev-axioms",
+                "--allow-axioms",
+                "dep.Ax.b",
+                path,
+            ]);
             assert_eq!(out.status.code(), Some(1), "{src} {path}: {out:?}");
             assert!(
                 String::from_utf8_lossy(&out.stdout).contains("Bad.antt:"),
@@ -2001,7 +2078,14 @@ fn interface_child_remounted_by_reader() {
                     String::from_utf8_lossy(&out.stderr).contains("c.b"),
                     "{out:?}"
                 );
-                let allowed = work.antt(&["check", "--interfaces", "--allow-axioms", "c.b", path]);
+                let allowed = work.antt(&[
+                    "check",
+                    "--interfaces",
+                    "--dev-axioms",
+                    "--allow-axioms",
+                    "c.b",
+                    path,
+                ]);
                 assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
             }
         }

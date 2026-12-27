@@ -2226,7 +2226,9 @@ fn tally(run: &ProjectRun) -> Tally<'_> {
                 let counts = Counts::of(&reports_of(m));
                 s.assumed += counts.holes;
                 s.goals_not_shown |= counts.holes > 0;
-                if !matches!(m.origin, ModuleOrigin::ArtifactInPart { .. }) {
+                // A forwarded child can stop a cached module after its
+                // declarations were loaded. Count that stop below.
+                if m.stopped.is_none() && !matches!(m.origin, ModuleOrigin::ArtifactInPart { .. }) {
                     s.holed += usize::from(counts.holes > 0);
                     continue;
                 }
@@ -2452,7 +2454,14 @@ fn check_project(
             let out_of_room = out_of_room_line(&mfile, verdict, a_hole_bars_it);
             // (a module loaded from its checked artifact)
             if let Some((items, declarations, _)) = m.origin.taken_from_its_file() {
-                let mc = print_decls(&mfile, &m.src, &reports_of(m), None, goals(m), out);
+                let mc = print_decls(
+                    &mfile,
+                    &m.src,
+                    &reports_of(m),
+                    m.stopped.as_ref(),
+                    goals(m),
+                    out,
+                );
                 print_unused(&mfile, &m.src, &m.unused, false, out);
                 print_header_warnings(&mfile, &m.src, &m.header_warnings, out);
                 let holes = if mc.holes > 0 {
