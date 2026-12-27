@@ -426,10 +426,9 @@ impl Looked {
     }
 }
 
-/// `p` as the file system resolves it (symlinks followed) when it exists, else [`normalize`]d —
-/// the one notion of "the same root" this module compares by.
+/// Compare roots by their resolved prefix, even when the last directory is absent.
 fn resolved(p: &Path) -> PathBuf {
-    std::fs::canonicalize(p).unwrap_or_else(|_| normalize(p))
+    resolve_existing_prefix(&absolute(p)).unwrap_or_else(|_| normalize(p))
 }
 
 /// Whether `e` says that nothing lies at a path, and not that the system could not look.
@@ -438,45 +437,41 @@ fn nothing_is_there(e: &std::io::Error) -> bool {
     matches!(e.kind(), NotFound | NotADirectory)
 }
 
-/// `Err` if the system cannot say where `place` is (for example `PermissionDenied`, symlink loop,
-/// or a path that is too long), or if a missing path has unresolved `..` or lies behind an unreadable or
-/// uncanonicalizable ancestor. It would otherwise be compared as written and could pass for another.
-fn has_a_real_path(place: &Path) -> Result<(), String> {
-    match std::fs::canonicalize(place) {
-        Ok(_) => Ok(()),
-        Err(e) if nothing_is_there(&e) => {
-            if place
-                .components()
-                .any(|c| matches!(c, Component::ParentDir))
-            {
-                // A mount such as ../dep may have no src yet. Only accept
-                // the missing leaf if the OS resolved the entire parent
-                // and lexical normalization would name that same directory.
-                if let Some(parent) = place.parent()
-                    && place.file_name().is_some()
-                    && parent.is_dir()
-                    && std::fs::canonicalize(parent).is_ok_and(|real| real == normalize(parent))
-                {
-                    return Ok(());
-                }
-                return Err(format!("{} has no real path: {e}", place.display()));
-            }
-            for ancestor in place.ancestors().skip(1) {
-                if ancestor.as_os_str().is_empty() {
-                    break;
-                }
-                match std::fs::canonicalize(ancestor) {
-                    Ok(_) => return Ok(()),
-                    Err(ae) if nothing_is_there(&ae) => continue,
-                    Err(ae) => {
-                        return Err(format!("{} has no real path: {ae}", place.display()));
-                    }
-                }
-            }
-            Ok(())
+/// Follow existing components, including links and any parent steps above
+/// a missing source directory. No parent step may cancel a missing name.
+fn resolve_existing_prefix(place: &Path) -> Result<PathBuf, String> {
+    for ancestor in place.ancestors() {
+        // With no existing component, a relative name stays relative. An
+        // empty root holds every name when the caller supplied no folder.
+        if ancestor.as_os_str().is_empty() {
+            return Ok(place.to_path_buf());
         }
-        Err(e) => Err(format!("{} has no real path: {e}", place.display())),
+        let why = |e| format!("{} has no real path: {e}", place.display());
+        match std::fs::canonicalize(ancestor) {
+            Ok(root) => {
+                let tail = place.strip_prefix(ancestor).expect("ancestor of the path");
+                return Ok(if tail.as_os_str().is_empty() {
+                    root
+                } else {
+                    root.join(tail)
+                });
+            }
+            Err(e) if nothing_is_there(&e) && ancestor.file_name().is_some() => {
+                // A dangling link is an unresolved component, even at the end.
+                match std::fs::symlink_metadata(ancestor) {
+                    Err(missing) if nothing_is_there(&missing) => {}
+                    Ok(_) => return Err(why(e)),
+                    Err(reason) => return Err(why(reason)),
+                }
+            }
+            Err(e) => return Err(why(e)),
+        }
     }
+    Err(format!("{} has no real path", place.display()))
+}
+
+fn has_a_real_path(place: &Path) -> Result<(), String> {
+    resolve_existing_prefix(place).map(drop)
 }
 
 /// The source roots of a project's libraries, in the libraries' order, and the folders asked about so far, each as the
@@ -507,15 +502,9 @@ impl Roots {
         }
     }
 
-    /// `p` with its symbolic links followed; for a non-existent path with no `..` and readable
-    /// ancestors, its normalized form; `None` if canonicalization fails closed (`PermissionDenied`,
-    /// symlink loop, overlong path, or `..` over a missing component).
+    /// Resolve the same prefix for project discovery and for module selection.
     fn real(p: &Path) -> Option<PathBuf> {
-        match std::fs::canonicalize(p) {
-            Ok(real) => Some(real),
-            Err(e) if nothing_is_there(&e) && has_a_real_path(p).is_ok() => Some(p.to_path_buf()),
-            Err(_) => None,
-        }
+        resolve_existing_prefix(p).ok()
     }
 
     /// [`Self::real`], once for each folder. One that is no link lies under its own name in the folder above it.
