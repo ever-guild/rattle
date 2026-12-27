@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { add42 } from './tvm.mjs'
+import { add42, cp0 } from './tvm.mjs'
 import { elaboration } from './read.mjs'
 
 const raw = readFileSync(new URL('../../tvm-model/fixtures/cp0-arith-v1/add42.json', import.meta.url))
@@ -29,4 +29,33 @@ test('A repeated module cannot take the place of the consumer', () => {
     const files = ['src/Literal.antt', 'src/P01.antt']
     assert.deepEqual(elaboration(log, files), { modules: 2, declarations: 2 })
     assert.throws(() => elaboration(log.replace('P01', 'Literal'), files), /Different AnTT source files/)
+})
+
+const fixture = name => readFileSync(new URL('../../tvm-model/fixtures/cp0-arith-v1/' + name + '.json', import.meta.url))
+const vectors = fixture('vectors')
+const mixed = fixture('mixed')
+
+test('Require the complete CP0 listing and trace for each of the 280 programs', () => {
+    const { files, sources, evidence, check } = cp0(raw, vectors, mixed)
+    assert.equal(evidence.cases, 280)
+    assert.equal(new Set(sources).size, 848)
+    assert.equal(Object.keys(files).length, 843)
+    assert.match(files.Listing, /^pub checked : Claim L.input L.code 5 3 expected listing$/m)
+    for (let i = 0; i < 280; ++i) {
+        assert.ok(files.Batch.includes('(R' + i + '.checked, T' + i + '.checked)'))
+        for (const prefix of ['Literal', 'Listing', 'Trial']) assert.ok(files[prefix + i])
+    }
+    assert.throws(() => check([]), /Missing the CP0 batch statement/)
+    const name = 'TvmConsumer.Batch.checked'
+    assert.throws(() => check([{ name, text: JSON.stringify(name) + ' : "TvmConsumer.Trial0.Trace"' }]),
+        /Missing or extra program/)
+})
+
+test('Reject a substituted vector or a shorter instruction corpus before running AnTT', () => {
+    const fixed = JSON.parse(vectors)
+    fixed[0].request = fixed[1].request
+    assert.throws(() => cp0(raw, Buffer.from(JSON.stringify(fixed)), mixed), /Different TVM vectors/)
+    const changed = JSON.parse(mixed)
+    changed.programs.pop()
+    assert.throws(() => cp0(raw, vectors, Buffer.from(JSON.stringify(changed))), /Mixed manifest differs/)
 })

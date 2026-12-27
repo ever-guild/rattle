@@ -140,7 +140,7 @@
     },
     "closure": "9325a3b971bf7e2f1c468d9da3a0f138c05e60a30780597c97d97f56e9e58b7d"
   },
-  "tvm-p01": {
+  "tvm-cp0": {
     "native": [
       "nat"
     ],
@@ -158,9 +158,26 @@
       "TvmConsumer.Boundaries.not-an-octet": "544561df09c3c8dc9bb30b16bc2000a0c798baabd57bf3860979ec3ee9c3f6a1",
       "TvmConsumer.Boundaries.short": "1c9ee33116b4fec0b16459e3a93070ba4db769f0f7c02db3e74bc7bf3e45880a",
       "TvmConsumer.Boundaries.trailer": "31f23dc56293c6c05ec0c57718b360b5fd13dcb044b670f8cb63c67a73017ce2",
-      "TvmConsumer.Boundaries.two-roots": "5c04af3c91dc782fd9300b5d3aa9333d61f3379bcdb731c6c50cc1fadc1b6f8f"
+      "TvmConsumer.Boundaries.two-roots": "5c04af3c91dc782fd9300b5d3aa9333d61f3379bcdb731c6c50cc1fadc1b6f8f",
+      "TvmConsumer.P02.reads": "54ed4bcb612cb3088ff70204c34291b08fe25fa8bd1113a311c04e6faeac5509",
+      "TvmConsumer.P02.consumes": "8c30f0e3defcd105fc5276f53f0eb0630935e59b20cf81a59c810887d066387a",
+      "TvmConsumer.P02.classify": "a47664d5f8808bfac7f6b6142662108973bdb44a268d0791b5199973a69d91eb",
+      "TvmConsumer.P02.unique": "c16a7a78c10d42c9053931afa353a74c90d5be9eeb69eaccacf25e53fa29d916",
+      "TvmConsumer.P02.tiny-value": "77891120fd09fddc77e40d89ef2bad9295e6ac41a4ee5c63ec696b7665bfbf6c",
+      "TvmConsumer.P02.signed-value": "3a5ec030d95b1262835fa7da59497737ed666283b8af131b8a49544006d4aa23",
+      "TvmConsumer.P02.exact": "62c0a453877a661fbb0438658fe5abff583d4bc64564b1850ffb671cafd21996",
+      "TvmConsumer.P02.serialized": "4c5ca59037d7305e619caa97babe6f2f6386b93a0076911141e0b56f90f38b2e",
+      "TvmConsumer.P02.measure": "c2922bf3876ddb72aa6cb4c01cf93932241feeb92bae1f67c548d2f723263b28",
+      "TvmConsumer.P02.unique-stream": "feb5198b28d9ca9db083637e7dac5b5277925b4773e0aa8631127e98741dd73c",
+      "TvmConsumer.P02.unsupported": "4f4671c4cd28db662932e5cd83e05d83296773901cb0be21d2747a16462d94fc",
+      "TvmConsumer.P02.reject-suffix": "9cad49ff0bd56470b0077d916fb92669a02d696a773857576d85f28fe5ff84bd",
+      "TvmConsumer.P02.preflight": "5656071ec24603c4d7ef73bbbfae051520b5b09b41b8c358373521b460169457",
+      "TvmConsumer.P02.instantiate": "d425c72a6535da18a6248c0da0930590999d6b06e4bfdfcb40e367e28d1f3c8c",
+      "TvmConsumer.Listing.checked": "4180db6d2bfc3ed0011112e8a50dfcf00cfaccad9f38d3c93661232aa0536cac",
+      "TvmConsumer.DecodeBoundaries.values": "5fb23552f3bf690997d2fd5f4dd3d77d4d3e2caa97f97439df5eca12186092ea",
+      "TvmConsumer.Batch.checked": "bece9e078972e4a3c98204f24c08cb3f9cfa0733ae942898aa1583d26aaf373c"
     },
-    "closure": "bce6b35666b60ba7e5a61111ea3900e94c02cc7c226acf84f8ae70815038994b"
+    "closure": "0730872ec6643e9972e58ceb9b00dff0d6e37b7236533d6dfec6a362f3a938d0"
   },
   "wasm-deposit": {
     "native": [

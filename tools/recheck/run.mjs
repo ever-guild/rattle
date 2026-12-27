@@ -12,15 +12,16 @@ const inputs = [
     'x86-model/x86/antt', 'x86-model/x86-user/antt', 'x86-model/third_party',
     'tools/wasm/proofs', 'tools/contracts/model/specs', 'tvm-model/antt', 'tvm-model/consumer',
     'tvm-model/fixtures/cp0-arith-v1/add42.json', 'tvm-model/fixtures/rounding-v1.json',
-    'tvm-model/profiles/cp0-arith-v1.json', 'tvm-model/schemas/request.schema.json',
-    'tvm-model/schemas/p01-witness.schema.json', 'tvm-model/sources.lock.json',
+    'tvm-model/profiles/cp0-arith-v1.json',
+    'tvm-model/fixtures/cp0-arith-v1/vectors.json', 'tvm-model/fixtures/cp0-arith-v1/mixed.json',
+    'tvm-model/schemas', 'tvm-model/sources.lock.json',
     'tools/tvm', 'tools/tolk/src/json.ts'
 ]
 const generator = ['tvm-model/coverage.json', 'tvm-model/reference/fift/read.ts']
 const wasm = 'tools/wasm/proofs'
 export const projects = {
     tvm: ['tvm-model/antt', 'src'],
-    'tvm-p01': ['tvm-model/consumer', 'src'],
+    'tvm-cp0': ['tvm-model/consumer', 'src'],
     'wasm-deposit': [wasm, 'src'],
     'wasm-core': [wasm + '/core', 'src'],
     'wasm-shared': [wasm + '/shared', 'src'],
@@ -53,13 +54,15 @@ async function prepare(evidence, source, claims) {
     newFile(join(tvm, 'src/FragmentEvidence.antt'), defaultFragmentEvidence())
     appendFileSync(join(tvm, 'src/Lib.antt'), 'pub mod Reference\npub mod FragmentEvidence\n')
 
-    const consumer = join(source, projects['tvm-p01'][0])
-    const requestPath = join(source, 'tvm-model/fixtures/cp0-arith-v1/add42.json')
-    const { add42 } = await import('./tvm.mjs')
-    const checked = add42(readFileSync(requestPath))
-    newFile(join(consumer, 'src/Literal.antt'), checked.source)
-    appendFileSync(join(consumer, 'src/Lib.antt'), '\npub mod Literal\n')
-    evidence.record('tvm-p01-request', checked.evidence)
+    const consumer = join(source, projects['tvm-cp0'][0])
+    const input = name => readFileSync(join(source, 'tvm-model/fixtures/cp0-arith-v1', name + '.json'))
+    const { cp0 } = await import('./tvm.mjs')
+    const corpus = cp0(input('add42'), input('vectors'), input('mixed'))
+    for (const [name, text] of Object.entries(corpus.files)) {
+        newFile(join(consumer, 'src', name + '.antt'), text)
+        appendFileSync(join(consumer, 'src/Lib.antt'), 'pub mod ' + name + '\n')
+    }
+    evidence.record('tvm-cp0-request', corpus.evidence)
 
     const mutant = join(source, 'tvm-model/negative')
     cpSync(tvm, mutant, { recursive: true })
@@ -80,14 +83,16 @@ async function prepare(evidence, source, claims) {
     const paths = inventory(source)
     evidence.record('sources', paths)
     evidence.data.prepared = paths.hash
-    return () => {
+    function verify() {
         evidence.stage('input comparison')
         unchanged(paths, inventory(source), 'prepared sources')
         git('generator', 'diff', '--exit-code', revision, '--', ...inputs, ...generator)
     }
+    return { verify, corpus }
 }
 
-function checkSource(evidence, source, name, claim, exactModules) {
+function checkSource(evidence, source, name, claim, corpus) {
+    const exactModules = corpus?.sources
     const [folder, target] = projects[name]
     const cwd = join(source, folder)
     const antt = evidence.data.tools.antt.path
@@ -105,7 +110,9 @@ function checkSource(evidence, source, name, claim, exactModules) {
         requireCheck(!readdirSync(cache).length, 'Nonempty cache')
         const log = evidence.run(id + '-export', antt, ['check', ...args], { cwd, cache })
         deepStrictEqual(elaboration(log.stdout + log.stderr, exactModules), expected, 'Different source coverage for ' + id)
-        results.push(evidence.check(id, claim, [cache]))
+        const report = evidence.check(id, claim, [cache])
+        corpus?.check(report.roots)
+        results.push(report)
     }
     if (name === 'tvm') {
         const log = evidence.run('negative-tie', antt,
@@ -123,12 +130,10 @@ export async function standalone(evidence) {
     evidence.data.cache = 'One check without a cache, then two exports in separate empty directories'
     evidence.tool('antt')
     evidence.tool('antt-core')
-    const verify = await prepare(evidence, source, claims)
+    const { verify, corpus } = await prepare(evidence, source, claims)
     for (const name of Object.keys(projects)) {
         evidence.stage(name + ' profile')
-        checkSource(evidence, source, name, claims[name], name === 'tvm-p01'
-            ? ['src/Boundaries.antt', 'src/Lib.antt', 'src/Literal.antt', 'src/P01.antt']
-            : undefined)
+        checkSource(evidence, source, name, claims[name], name === 'tvm-cp0' ? corpus : undefined)
     }
     verify()
     proofList(evidence)
