@@ -23,6 +23,14 @@ Check the current PR head and the failing jobs with a single `gh pr checks <numb
 
 Report pending checks explicitly with a link to the run. Wait when the user requests monitoring or the next operation requires the result. Respect required checks and approvals. Do not retry, cancel or bypass a scan solely because it is slow
 
+## Planning a release
+
+Use the [roadmap](https://github.com/orgs/ever-guild/projects/4) to show users where Rattle is heading. Update it after every release and whenever you set or revise the scope of the current release
+
+State what users will be able to do in the current release, which issues it covers and how to check that it is ready to ship. Keep the specification, milestone and release checks in sync. Write milestone descriptions in plain text
+
+Use deferred work, new findings and user feedback to propose the next release. Say which goals and checks are still tentative. Revise the longer-term plans when priorities change
+
 ## Preparing a release
 
 Fetch main and run `bazel run //tools/ci -- release --inspect` before dispatching. Check the release owner's pinned main SHA. Reuse an existing full run for that SHA. Never move main during a release freeze. Work on independent checks while the runs finish and report the active suite, elapsed time and run link at handoff
