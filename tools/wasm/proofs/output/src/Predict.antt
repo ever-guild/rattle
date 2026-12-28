@@ -8,6 +8,7 @@ from std.List use List, [], ◌∷◌, ◌++◌, reverse
 from std.Option use Option, some, none, some-injective, none-ne-some
 from std.Path use ◌≡◌, refl, sym, subst
 from RattleWasm.Binary use Signed64, positive64, negative64, more64, Signed32, positive, negative, more
+from RattleWasmOutput.SignatureMatch use sig-eq, same as sig-self, apart as different
 from RattleWasmOutput.MemoryStep use index, unsigned, argument, decoded, execute, read as read-memory, read-fault, commit, write-fault
 from RattleWasm.Numeric use Scalar, i32, i64, f32, f64, UnaryOp, BinaryOp,
     eqz32, eqz64, clz32, ctz32, clz64, ctz64, convert, reinterpret,
@@ -30,7 +31,8 @@ from RattleWasm.Execution use Transition, State, running, returned, zeros,
 from RattleWasm.Machine use Config, Frame, Label, Store, Step, Run, halt, next as move-on, active, finished, faulted, frame, little, arity,
     exit, repeat, unwind, callee, plain, fault, block as enter, loop as looping, if-taken, if-skipped,
     then-taken, else-taken, else-end, end as leave-block, branch, again, branch-if, again-if, stay,
-    back, out, back-if, out-if, call as invoke-step, constant64, float-literal, choose, global-get as read-global,
+    back, out, back-if, out-if, call as invoke-step, call-indirect, element, indirect-missing, indirect-mismatch,
+    constant64, float-literal, choose, global-get as read-global,
     global-set as write-global, load as fetch, load-fault, store as save, store-fault, memory-size as size,
     memory-grow as grow, memory-refuse, memory-fill as fill, fill-fault, memory-copy as copy,
     copy-fault, by-return, by-end, by-branch
@@ -71,7 +73,7 @@ literal64 (more64 {byte = b} _ large _ tail) =
     rw ((ltb-eq-false_iff b 128).1 omega) (rw (literal64 tail) refl)
 
 pub data Op : Type 0 where
-    other dead begin cycle stop alternate test jump jump-if invoke read write retain number long double : Op
+    other dead begin cycle stop alternate test jump jump-if invoke indirect read write retain number long double : Op
     access : ℕ → Op
     unary-value : (ℕ → ℕ) → Op
     binary-value : (ℕ → ℕ → Option ℕ) → Op
@@ -86,7 +88,7 @@ two {op} {f} _ = (op, binary-value f)
 abbrev operations : List (ℕ × Op)
 operations = [
     (0, dead), (2, begin), (3, cycle), (4, test), (5, alternate), (11, stop),
-    (12, jump), (13, jump-if), (16, invoke), (32, read), (33, write), (34, retain),
+    (12, jump), (13, jump-if), (16, invoke), (17, indirect), (32, read), (33, write), (34, retain),
     (65, number), (66, long), (68, double),
     one eqz32, one eqz64, one clz32, one ctz32, one clz64,
     one ctz64, one convert, one reinterpret, one extend8, one wrap,
@@ -126,6 +128,7 @@ skip f long bs = f (wide bs).1
 skip f (access _) bs = f (argument bs).1
 skip f double bs = f (drop 8 bs)
 skip f invoke bs = f (index bs).1
+skip f indirect bs = f (index (index bs).1).1
 skip f begin (ty ∷ body) = continue-scan f (f body)
 skip f cycle (ty ∷ body) = continue-scan f (f body)
 skip f test (ty ∷ body) = continue-scan f (f body)
@@ -285,6 +288,10 @@ pick none f = none
 pick (some x) f = f x
 
 mod _ (m : Module) (r : ℕ) (labels : List Label) (cs : List Frame) (st : Store) where
+  abbrev lookup-slot : Option ℕ → (ℕ → Option Config) → Option Config
+  lookup-slot none _ = some (faulted st)
+  lookup-slot (some i) f = f i
+
   abbrev resume : Words → Words → Words → Config
   resume code stack ls = active (frame r code stack ls labels) cs st
 
@@ -344,6 +351,18 @@ mod _ (m : Module) (r : ℕ) (labels : List Label) (cs : List Frame) (st : Store
           some (active (frame (length sig.results) body.code []
             (reverse (take n stack) ++ zeros body.locals) [])
             (frame r (index bs).1 (drop n stack) ls labels ∷ cs) st))))
+  predict indirect bs (slot ∷ stack) ls =
+      let ty = index bs in
+      let tail = (index ty.1).1 in
+      lookup-slot (element m slot) (λ i. pick (get_elem? m.types ty.0) (λ sig.
+      pick (get_elem? m.functions i) (λ j. pick (get_elem? m.types j) (λ actual.
+      pick (get_elem? m.codes i) (λ body.
+          let n = length sig.parameters in
+          cond (sig-eq sig actual)
+            (some (active (frame (length sig.results) body.code []
+              (reverse (take n stack) ++ zeros body.locals) [])
+              (frame r tail (drop n stack) ls labels ∷ cs) st))
+            (some (faulted st)))))))
   predict read bs stack ls = pick (get_elem? ls (index bs).0)
       (λ v. some (resume (index bs).1 (v ∷ stack) ls))
   predict write bs (v ∷ stack) ls = some (resume (index bs).1 stack (set ls (index bs).0 v))
@@ -443,6 +462,13 @@ agrees (back-if {value = v} {labels = labels} h taken) =
 agrees (out-if {value = v} {labels = labels} h taken) =
     rw ((ltb-eq-true_iff 0 v).1 taken, unsigned h, get_elem?-eq-none labels (le_refl _)) refl
 agrees (invoke-step h (callee t sig code) _) = rw (unsigned h) (rw t (rw sig (rw code refl)))
+agrees (call-indirect {s = s} ty table sig slot (callee fn actual code) _) =
+    rw (unsigned ty) (rw (unsigned table) (rw slot (rw sig (rw fn
+      (rw actual (rw code (rw (sig-self s) refl)))))))
+agrees (indirect-missing _ _ _ slot) = rw slot refl
+agrees (indirect-mismatch {s = s} {actual = a} ty table sig slot (callee fn actual code) bad) =
+    rw (unsigned ty) (rw (unsigned table) (rw slot (rw sig (rw fn
+      (rw actual (rw code (rw (different s a bad) refl)))))))
 agrees (float-literal {bytes} {rest} h _) =
     rw (sym h) (rw (drop_left bytes rest) (rw (take_left bytes rest) refl))
 agrees (constant64 h) = rw (literal64 h) refl

@@ -1,0 +1,116 @@
+-- Deliver the job at its position in the queue. Other slots may have
+-- run while the sender waited. The child reads the current memory.
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌%◌, ◌^◌, ◌<◌
+from RattleWasm.Execution use zeros
+from RattleWasm.Machine use Config, Run, Store, active, frame
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, shared, History, Ticket, Publication, sent, started, published,
+    start-child, wake-slot, round-trip, halves, unpack, WorkerPath, WorkerMove, dispatching, point,
+    moving, advance, resting, project, slot-path
+from RattleWasm.Module use Module, Code
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.Sections use Registers, initial-values
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation, linked, enter
+from RattleWasmOutput.WorkerEntry use body
+from RattleWasmOutput.WorkerSteps use lift, walk
+from RattleWasmOutput.WorkerTurn use Turns, Shared
+from native.List use length
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev Words : Type 0
+Words = List ℕ
+
+mod _ (file : Image) (site : Site) (entry target : ℕ) (p : Path file site entry target)
+    (address base bytes : ℕ) where
+  abbrev guest : Module
+  guest = p.image.guest
+  abbrev imports : List Import
+  imports = p.image.imports
+  abbrev code : Code
+  code = implementation p.image target
+  abbrev wrapper : Code
+  wrapper = body site.imm
+  abbrev args : Words
+  args = [ entry, address, base, bytes ]
+
+  abbrev initial : Words → Words → ℕ → Config
+  initial ram gs ptr = active (frame 0 wrapper.code [] [ entry, ptr, base, bytes ] []) []
+      (record { globals = gs; memory = ram })
+
+  abbrev pub inside : Words → ℕ → Config
+  inside ram heap = active (frame 0 code.code [] (address ∷ zeros code.locals) [])
+      [ frame 0 site.rest [] args [] ]
+      (record { globals = [ (base + bytes) % 2 ^ 32, heap, (base + site.room) % 2 ^ 32, base ];
+        memory = ram })
+
+  pub run : (ram gs : Words) (regs : Registers gs) →
+      Run guest 13 (initial ram gs address) (inside ram regs.heap)
+  run ram gs regs =
+      subst (λ xs. Run guest 13 (initial ram xs address) (inside ram regs.heap))
+        (sym regs.layout)
+        (enter file site entry target p address base bytes ram
+          regs.stack regs.heap regs.limit regs.tls).full
+
+  -- A collected worker reuses the globals of the same instance. Its
+  -- previous snapshot of memory may differ from the current shared page.
+  pub collected : (before after : List Config) (sh : Shared)
+      (old : Store) (regs : Registers old.globals) →
+      WorkerPath guest imports
+        (resting (project before after sh
+          (initial sh.memory old.globals (unpack (halves address)))))
+        (resting (project before after sh (inside sh.memory regs.heap)))
+  collected before after sh old regs =
+      let steps = subst
+            (λ ptr. Run guest 13 (initial sh.memory old.globals ptr) (inside sh.memory regs.heap))
+            (sym (round-trip address)) (run sh.memory old.globals regs) in
+      slot-path guest imports before after (lift sh steps)
+
+  mod _ (origin sys : WorkerSystem) (pending : List Ticket)
+      (before after : List Publication) (owner slot : ℕ) where
+    abbrev ram : Words
+    ram = sys.shared-memory
+    abbrev prior : Publication → Type 0
+    prior row = History guest imports origin sys pending (before ++ (row ∷ after))
+    abbrev queued : Config → Type 0
+    queued cfg = prior (started owner slot args cfg)
+
+    pub record Entered (row : Publication) (waiting : prior row) (heap : ℕ) : Type 0 where
+      pub last : queued (inside ram heap)
+      pub path : WorkerPath guest imports (dispatching (point waiting)) (dispatching (point last))
+
+    receive : (row : Publication) (waiting : prior row) (gs : Words) (regs : Registers gs)
+        (ptr : ℕ) (same : ptr ≡ address)
+        (ready : queued (initial ram gs ptr)) →
+        WorkerMove guest imports (dispatching (point waiting)) (dispatching (point ready)) →
+        Entered row waiting regs.heap
+    receive row waiting gs regs ptr same ready move =
+        let first = initial ram gs ptr in
+        let last = inside ram regs.heap in
+        let steps : Run guest 13 first last =
+              subst (λ arg. Run guest 13 (initial ram gs arg) last) (sym same) (run ram gs regs) in
+        let turns : Turns guest imports (suc slot) (shared sys) first (shared sys) last =
+              lift (shared sys) steps in
+        let taken = walk slot owner pending before after args sys first last (shared sys) ready turns in
+        record { last = taken.0; path = moving move taken.1 }
+
+    pub fresh : (waiting : prior (sent owner slot args)) →
+        length sys.workers + length before ≡ suc slot → slot < 16 →
+        Entered (sent owner slot args) waiting p.image.initial.heap
+    fresh waiting next inside-pool =
+        let target-code = linked file p.image p.decoded site entry target code p.route in
+        let child = start-child sys pending before after owner slot args p.image.dispatch wrapper
+              waiting next inside-pool target-code.exported target-code.wrapper in
+        receive (sent owner slot args) waiting (initial-values guest.globals) p.image.initial
+            address refl child (advance child)
+
+    pub reuse : (old : Store) (regs : Registers old.globals)
+        (waiting : prior (published owner slot args old)) →
+        Entered (published owner slot args old) waiting regs.heap
+    reuse old regs waiting =
+        let target-code = linked file p.image p.decoded site entry target code p.route in
+        let child = wake-slot sys pending before after owner slot old entry address base bytes
+              p.image.dispatch wrapper waiting target-code.exported target-code.wrapper in
+        receive (published owner slot args old) waiting old.globals regs
+            (unpack (halves address)) (round-trip address) child (advance child)

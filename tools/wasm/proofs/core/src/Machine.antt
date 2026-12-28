@@ -105,6 +105,12 @@ pub data Callee (m : Module) : ℕ → Signature → Code → Type 0 where
       → get_elem? m.codes i ≡ some c
       → Callee m i s c
 
+-- Table zero has a null first entry. The worker module initializes the
+-- remaining slots once for the worker entry sequence.
+abbrev pub element : Module → ℕ → Option ℕ
+element _ zero = none
+element m (suc slot) = get_elem? m.callbacks slot
+
 pub data Step (m : Module) : Config → Config → Type 0 where
   plain : {r : ℕ} {code code' stack stack' ls ls' : List ℕ} {labels : List Label} {cs : List Frame}
       {st : Store}
@@ -265,6 +271,43 @@ pub data Step (m : Module) : Config → Config → Type 0 where
               (reverse (take (length s.parameters) stack) ++ zeros c.locals)
               [])
             (frame r rest (drop (length s.parameters) stack) ls labels ∷ cs) st)
+  -- Read both immediates from the instruction. Leaving the slot on the
+  -- stack would pass it to the callee in place of its last argument.
+  call-indirect :
+      {r slot t i : ℕ} {s : Signature} {c : Code} {bytes table rest stack ls : List ℕ}
+      {labels : List Label} {cs : List Frame} {st : Store}
+      → Unsigned 5 bytes t table
+      → Unsigned 5 table 0 rest
+      → get_elem? m.types t ≡ some s
+      → element m slot ≡ some i
+      → Callee m i s c
+      → length s.parameters ≤ length stack
+      → Step m (active (frame r (17 ∷ bytes) (slot ∷ stack) ls labels) cs st) (
+          active
+            (frame
+              (length s.results)
+              c.code []
+              (reverse (take (length s.parameters) stack) ++ zeros c.locals)
+              [])
+            (frame r rest (drop (length s.parameters) stack) ls labels ∷ cs) st)
+  indirect-missing :
+      {r slot t : ℕ} {s : Signature} {bytes table rest stack ls : List ℕ}
+      {labels : List Label} {cs : List Frame} {st : Store}
+      → Unsigned 5 bytes t table
+      → Unsigned 5 table 0 rest
+      → get_elem? m.types t ≡ some s
+      → element m slot ≡ none
+      → Step m (active (frame r (17 ∷ bytes) (slot ∷ stack) ls labels) cs st) (faulted st)
+  indirect-mismatch :
+      {r slot t i : ℕ} {s actual : Signature} {c : Code} {bytes table rest stack ls : List ℕ}
+      {labels : List Label} {cs : List Frame} {st : Store}
+      → Unsigned 5 bytes t table
+      → Unsigned 5 table 0 rest
+      → get_elem? m.types t ≡ some s
+      → element m slot ≡ some i
+      → Callee m i actual c
+      → (s ≡ actual → ⊥)
+      → Step m (active (frame r (17 ∷ bytes) (slot ∷ stack) ls labels) cs st) (faulted st)
   float-literal :
       {r : ℕ} {bytes rest stack ls : List ℕ} {labels : List Label} {cs : List Frame}
       {st : Store}

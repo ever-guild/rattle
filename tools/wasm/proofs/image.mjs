@@ -38,6 +38,7 @@ export function split(bytes) {
     const signatures = []
     const bodies = []
     let header
+    let elementsAt
     let segments = Buffer.alloc(0)
     while (pos < bytes.length) {
         if (header && bytes[pos] !== 11) break
@@ -56,6 +57,7 @@ export function split(bytes) {
             for (let n = count(); n; n--) signatures.push(types[count()])
             assert.equal(pos, end)
         }
+        if (id === 9) elementsAt = pos
         if (id === 10) {
             const n = count()
             header = bytes.subarray(0, pos)
@@ -83,7 +85,7 @@ export function split(bytes) {
     const image = `(record { header = ${list(header)}; bodies = ${chunks(bodies)};
         data-section = ${segments.length ? list(segments) : '[]'}; names = ${chunks(tail)} })`
     const sections = WebAssembly.Module.customSections(module, 'name')
-    const parts = { header, bodies, segments, tail }
+    const parts = { header, elementsAt, bodies, segments, tail }
     if (!sections.length) return { image, names: [], definitions, parts }
     assert.equal(sections.length, 1)
     bytes = Buffer.from(sections[0])

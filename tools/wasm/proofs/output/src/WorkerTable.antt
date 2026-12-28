@@ -1,7 +1,7 @@
 -- A null table entry has no function index. Every other slot in the
 -- initial table comes from the same active element segment.
 from Prim.Native.Nat use ℕ, suc, zero, ◌≤◌, ◌<◌, ◌-◌
-from RattleWasm.Machine use Callee
+from RattleWasm.Machine use Callee, element
 from RattleWasm.Module use Code
 from RattleWasmOutput.CoreLookup use Declared, resolve
 from RattleWasmOutput.CounterImage use Image, size
@@ -12,15 +12,14 @@ from native.Bool use ltb, ltb-eq-true_iff
 from native.List use get_elem?, length
 from std.Bool use Bool, true, ◌&&◌, and-eq-true_iff
 from std.List use List, [], ◌∷◌
-from std.Option use Option, some, none
+from std.Option use Option, some
 from std.Path use ◌≡◌
 
 abbrev pub read : Image → Option WorkerImage
 read file = worker-image file.header file.bodies (size file.bodies)
 
 abbrev pub lookup : WorkerImage → ℕ → Option ℕ
-lookup _ zero = none
-lookup h (suc n) = get_elem? h.callbacks n
+lookup h = element h.guest
 
 abbrev pub above : ℕ → List ℕ → Bool
 above _ [] = true
@@ -39,11 +38,11 @@ local-slot lo (x ∷ xs) ok (suc i) j hit =
 
 pub record Decoded (file : Image) (h : WorkerImage) : Type 0 where
   pub same : read file ≡ some h
-  pub bound : above (length h.imports) h.callbacks ≡ true
+  pub bound : above (length h.imports) h.guest.callbacks ≡ true
 
 mod _ (file : Image) (h : WorkerImage) (d : Decoded file h) where
   abbrev pub table : CallbackTable h.guest (length h.imports)
-  table = record { slots = h.callbacks; local-only = local-slot (length h.imports) h.callbacks d.bound }
+  table = record { slots = h.guest.callbacks; local-only = local-slot (length h.imports) h.guest.callbacks d.bound }
 
   pub determined : (other : WorkerImage) → Decoded file other → h ≡ other
   determined _ another = cc (d.same, another.same)

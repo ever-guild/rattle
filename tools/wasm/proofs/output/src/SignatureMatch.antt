@@ -1,0 +1,80 @@
+-- Compare every parameter and result, even if the functions occupy
+-- different rows of the type section.
+from RattleWasm.Typing use Signature
+from RattleWasm.Numeric use Scalar, i32, i64, f32, f64
+from std.Bool use Bool, true, false, ◌&&◌, and-eq-true_iff, false≢true
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+abbrev scalar-eq : Scalar → Scalar → Bool
+scalar-eq i32 i32 = true
+scalar-eq i64 i64 = true
+scalar-eq f32 f32 = true
+scalar-eq f64 f64 = true
+scalar-eq _ _ = false
+
+abbrev scalars-eq : List Scalar → List Scalar → Bool
+scalars-eq [] [] = true
+scalars-eq (x ∷ xs) (y ∷ ys) = scalar-eq x y && scalars-eq xs ys
+scalars-eq _ _ = false
+
+abbrev pub sig-eq : Signature → Signature → Bool
+sig-eq a b = scalars-eq a.parameters b.parameters && scalars-eq a.results b.results
+
+scalar-same : (s : Scalar) → scalar-eq s s ≡ true
+scalar-same i32 = refl
+scalar-same i64 = refl
+scalar-same f32 = refl
+scalar-same f64 = refl
+
+scalars-self : (xs : List Scalar) → scalars-eq xs xs ≡ true
+scalars-self [] = refl
+scalars-self (x ∷ xs) =
+    (and-eq-true_iff (scalar-eq x x) (scalars-eq xs xs)).1
+      (scalar-same x, scalars-self xs)
+
+scalar-sound : (a b : Scalar) → scalar-eq a b ≡ true → a ≡ b
+scalar-sound i32 i32 _ = refl
+scalar-sound i32 i64 h = absurd (false≢true h)
+scalar-sound i32 f32 h = absurd (false≢true h)
+scalar-sound i32 f64 h = absurd (false≢true h)
+scalar-sound i64 i32 h = absurd (false≢true h)
+scalar-sound i64 i64 _ = refl
+scalar-sound i64 f32 h = absurd (false≢true h)
+scalar-sound i64 f64 h = absurd (false≢true h)
+scalar-sound f32 i32 h = absurd (false≢true h)
+scalar-sound f32 i64 h = absurd (false≢true h)
+scalar-sound f32 f32 _ = refl
+scalar-sound f32 f64 h = absurd (false≢true h)
+scalar-sound f64 i32 h = absurd (false≢true h)
+scalar-sound f64 i64 h = absurd (false≢true h)
+scalar-sound f64 f32 h = absurd (false≢true h)
+scalar-sound f64 f64 _ = refl
+
+scalars-sound : (xs ys : List Scalar) → scalars-eq xs ys ≡ true → xs ≡ ys
+scalars-sound [] [] _ = refl
+scalars-sound [] (_ ∷ _) h = absurd (false≢true h)
+scalars-sound (_ ∷ _) [] h = absurd (false≢true h)
+scalars-sound (x ∷ xs) (y ∷ ys) ok = step (scalars-sound xs ys) (scalar-eq x y) refl
+  where
+    step : (scalars-eq xs ys ≡ true → xs ≡ ys) → (same : Bool) → scalar-eq x y ≡ same → (x ∷ xs) ≡ (y ∷ ys)
+    step _ false h = absurd (false≢true (rw h at ok))
+    step rest true h = λ i. scalar-sound x y h i ∷ rest (rw h at ok) i
+
+pub same : (s : Signature) → sig-eq s s ≡ true
+same s =
+    (and-eq-true_iff (scalars-eq s.parameters s.parameters) (scalars-eq s.results s.results)).1
+      (scalars-self s.parameters, scalars-self s.results)
+
+pub sound : (a b : Signature) → sig-eq a b ≡ true → a ≡ b
+sound a b ok = λ i. record {
+    parameters = scalars-sound a.parameters b.parameters ((and-eq-true_iff _ _).0 ok).0 i;
+    results = scalars-sound a.results b.results ((and-eq-true_iff _ _).0 ok).1 i
+  }
+
+pub apart : (a b : Signature) → (a ≡ b → ⊥) → sig-eq a b ≡ false
+apart a b ne = decide (sig-eq a b) refl
+  where
+    decide : (v : Bool) → sig-eq a b ≡ v → sig-eq a b ≡ false
+    decide false h = h
+    decide true h = absurd (ne (sound a b h))

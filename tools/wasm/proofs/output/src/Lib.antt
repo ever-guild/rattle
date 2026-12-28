@@ -37,6 +37,10 @@ pub mod WorkerTable
 pub mod WorkerEntry
 pub mod WorkerDispatch
 pub mod WorkerStart
+pub mod SignatureMatch
+pub mod WorkerSteps
+pub mod WorkerDelivery
+pub mod WorkerFault
 pub mod EffectLoop
 pub mod EntrySimulation
 pub mod CreditSimulation

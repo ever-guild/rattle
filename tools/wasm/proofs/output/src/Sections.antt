@@ -5,7 +5,7 @@ from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌%◌
 from native.Bool use eqb, ltb
 from native.List use take, drop, length, get_elem?
 from std.Bool use Bool, cond, true, false, ◌&&◌
-from std.List use List, [], ◌∷◌, ◌++◌
+from std.List use List, [], ◌∷◌, ◌++◌, map
 from std.Option use Option, some, none
 from std.Path use ◌≡◌, refl
 use RattleWasmOutput.IndexBytes
@@ -471,7 +471,7 @@ guest-module callbacks file = decode file >>= λ image.
       types = ts; functions = links image.imports ++ image.functions;
       memory = some (record { minimum = size.0; maximum = size.1 });
       globals = image.globals; exports = es;
-      codes = placeholders image.imports ++ code; segments = []
+      codes = placeholders image.imports ++ code; callbacks = []; segments = []
     })
 
 -- Pin the complete rt.map_pages body, including its local declarations.
@@ -515,7 +515,7 @@ echo-module file = decode file >>= λ image.
         types = ts; functions = links image.imports ++ image.functions;
         memory = some (record { minimum = limits.0; maximum = limits.1 });
         globals = image.globals; exports = exports;
-        codes = [ imported, imported, imported, imported ] ++ code; segments = [];
+        codes = [ imported, imported, imported, imported ] ++ code; callbacks = []; segments = [];
       })) none
 
 abbrev active-segment : Reader (ℕ × Bytes)
@@ -642,9 +642,20 @@ shared-imports bs = u32 bs >>= λ count.
           (some (calls.0, shared.1)) none)
       none
 
-abbrev worker-globals : Bytes → Option (List Global)
+pub record Registers (values : Bytes) : Type 0 where
+    pub stack : ℕ
+    pub heap : ℕ
+    pub limit : ℕ
+    pub tls : ℕ
+    pub layout : values ≡ [ stack, heap, limit, tls ]
+
+abbrev pub initial-values : List Global → Bytes
+initial-values gs = map (λ g. g.value) gs
+
+abbrev worker-globals : Bytes → Option ((gs : List Global) × Registers (initial-values gs))
 worker-globals [ stack, heap, limit, tls ] =
-    some [ mutable-global stack, mutable-global heap, mutable-global limit, mutable-global tls ]
+    some ([ mutable-global stack, mutable-global heap, mutable-global limit, mutable-global tls ],
+      record { stack = stack; heap = heap; limit = limit; tls = tls; layout = refl })
 worker-globals _ = none
 
 -- Each row retains its own size prefix. The consumer checks the size of
@@ -657,8 +668,8 @@ worker-bodies (row ∷ rest) =
 pub record WorkerImage : Type 0 where
     pub guest : Module
     pub imports : List HostImport
-    pub callbacks : Bytes
     pub dispatch : ℕ
+    pub initial : Registers (initial-values guest.globals)
 
 abbrev worker-name : Bytes
 worker-name = [ 114, 97, 116, 116, 108, 101, 95, 116, 104, 114, 101, 97, 100 ]
@@ -688,10 +699,12 @@ worker-image file rows extent =
         && table-fits tables.0 callbacks.0
         && locals-only (length imports) count (entry ∷ callbacks.0))
       (worker-bodies rows >>= λ bodies. some (record {
-        imports = imports; callbacks = callbacks.0; dispatch = entry;
+        imports = imports; dispatch = entry;
         guest = record {
           types = types; functions = links raw.0 ++ funcs.0; exports = bound;
-          globals = values; codes = placeholders raw.0 ++ bodies; segments = [];
+          globals = values.0; codes = placeholders raw.0 ++ bodies;
+          callbacks = callbacks.0; segments = [];
           memory = some (record { minimum = 1; maximum = 4096 })
-        }
+        };
+        initial = values.1
       })) none

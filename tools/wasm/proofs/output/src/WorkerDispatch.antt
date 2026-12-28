@@ -1,13 +1,15 @@
 -- Resolve the indirect call in the emitted worker entry. The table and
 -- both signatures come from the file. The concrete instance of a generic
 -- MIR function still needs its own source link.
-from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌%◌, ◌^◌, ◌≤◌
 from RattleLanguage.Value use Callee as Origin
-from RattleWasm.Binary use Signed32, Unsigned
+from RattleWasm.Binary use Signed32, Unsigned, byte
 from RattleWasm.Execution use zeros
 from RattleWasm.Machine use
-    Config, Store, Callee, Run, Step, Exported, active, frame, call
-from RattleWasm.Module use Code
+    Config, Store, Callee, Run, Step, Exported, active, frame, call-indirect, next, halt
+from RattleWasm.Module use Code, Module
+from RattleWasmOutput.MemoryStep use unsigned
+from RattleWasmOutput.Predict use Exact, exact
 from RattleWasmOutput.CoreLookup use Declared, find, located, resolve
 from RattleWasmOutput.CounterImage use Image
 from RattleWasmOutput.Sections use WorkerImage
@@ -44,19 +46,17 @@ pub record Route (h : WorkerImage) (site : Site) (slot target : ℕ) (code : Cod
   pub selected : lookup h slot ≡ some target
   pub worker : Declared h.guest target signature code
 
+-- Keep the entire execution and show that the last instruction has
+-- exactly one successor, including its caller and return address.
+pub record Entry (m : Module) (begin at last : Config) : Type 0 where
+  pub prefix : Run m 12 begin at
+  pub invoke : Exact m at last
+  pub full : Run m 13 begin last
 
--- Resolve the slot in the initial table. The wrapper only changes
--- globals before the call. A reused instance needs the same table.
-pub data Indirect (h : WorkerImage) : Config → Config → Type 0 where
-  through : {slot target t : ℕ} {ty rest encoded args : Words} {address : ℕ}
-      {st : Store} {dst : Config} {code : Code}
-      → Unsigned 5 ty t (0 ∷ rest)
-      → get_elem? h.guest.types t ≡ some signature
-      → lookup h slot ≡ some target
-      → Callee h.guest target signature code
-      → Unsigned 5 encoded target rest
-      → Step h.guest (active (frame 0 (16 ∷ encoded) [ address ] args []) [] st) dst
-      → Indirect h (active (frame 0 (17 ∷ ty) [ slot, address ] args []) [] st) dst
+extend : {m : Module} {x y z : Config} {n : ℕ} →
+    Run m n x y → Step m y z → Run m (suc n) x z
+extend halt step = next step halt
+extend (next first rest) step = next first (extend rest step)
 
 mod _ (file : Image) (h : WorkerImage) (decoded : Decoded file h)
     (site : Site) (slot target : ℕ) (code : Code) (route : Route h site slot target code) where
@@ -100,19 +100,21 @@ mod _ (file : Image) (h : WorkerImage) (decoded : Decoded file h)
     abbrev args : Words
     args = [ slot, address, base, bytes ]
 
-    -- Replace the resolved table lookup by the corresponding direct call.
     -- The argument below the table index becomes the first worker local.
     abbrev entered : Config
     entered = active (frame 0 code.code [] (address ∷ zeros code.locals) [])
         [ frame 0 site.rest [] args [] ] store
 
-    pub dispatch : (encoded : Words) → Unsigned 5 encoded target site.rest →
-        Target × Run h.guest 12 from-entry at-call × Indirect h at-call entered
-    dispatch encoded instruction =
-        (linked, WorkerEntry.prepare slot address base bytes ram heap h.guest stack limit tls
-          site.room site.imm site.ty site.space,
-          through site.operand route.expected route.selected linked.worker instruction
-            (call instruction linked.worker omega))
+    pub dispatch : Target × Entry h.guest from-entry at-call entered
+    dispatch =
+        let prefix = WorkerEntry.prepare slot address base bytes ram heap h.guest stack limit tls
+              site.room site.imm site.ty site.space in
+        let move : Step h.guest at-call entered =
+              call-indirect site.operand (byte omega) route.expected route.selected linked.worker omega in
+        let fixed : Exact h.guest at-call entered =
+              exact move (rw (unsigned site.operand) (rw route.selected (rw route.expected
+                (rw route.worker.0 (rw route.worker.1 (rw route.worker.2 refl)))))) in
+        (linked, record { prefix = prefix; invoke = fixed; full = extend prefix move })
 
 -- The checker reads the body at the proposed index. A missing row still
 -- has to satisfy Declared, which requires an actual body at that index.
@@ -125,7 +127,7 @@ implementation h index = elim (get_elem? h.guest.codes index) [
 abbrev checked : Site → ℕ → ℕ → Option WorkerImage → Type 0
 checked _ _ _ none = ⊥
 checked site slot target (some h) =
-    (above (length h.imports) h.callbacks ≡ true)
+    (above (length h.imports) h.guest.callbacks ≡ true)
     × Route h site slot target (implementation h target)
 
 abbrev pub Check : Image → Site → ℕ → ℕ → Type 0
@@ -158,14 +160,11 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (p : Path file site slot 
       let registers = [ (base + bytes) % 2 ^ 32, heap, (base + site.room) % 2 ^ 32, base ] in
       let caller = frame 0 site.rest [] [ slot, address, base, bytes ] [] in
       let child = frame 0 body.code [] (address ∷ zeros body.locals) [] in
-      Run p.image.guest 12 begin at ×
-        Indirect p.image at (active child [ caller ] (record { globals = registers; memory = ram }))
+      Entry p.image.guest begin at (active child [ caller ] (record { globals = registers; memory = ram }))
 
-  pub enter : (encoded : Words) → Unsigned 5 encoded target site.rest → execution
-  enter encoded ok =
-      let walk = dispatch file p.image p.decoded site slot target (implementation p.image target) p.route
-          address base bytes ram stack heap limit tls encoded ok in
-      (walk.1, walk.2)
+  pub enter : execution
+  enter = (dispatch file p.image p.decoded site slot target (implementation p.image target) p.route
+      address base bytes ram stack heap limit tls).1
 
 pub unique : (file : Image) (s t : Site) (slot a b : ℕ) →
     Check file s slot a → Check file t slot b → a ≡ b

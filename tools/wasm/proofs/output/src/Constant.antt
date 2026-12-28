@@ -53,6 +53,7 @@ constant-module name value = record {
   globals = [];
   exports = [ record { name = [ name ]; target = function 0 } ];
   codes = [ record { locals = declared-locals; code = code value } ];
+  callbacks = [];
   segments = [];
 }
 

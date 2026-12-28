@@ -5,7 +5,6 @@ from RattleDenotation.Program use Program
 from RattleLanguage.Value use Callee
 from RattleMachine.Fairness use MayHang
 from RattleMachine.Thread use Caller, Computation
-from RattleWasm.Binary use Unsigned
 from RattleWasm.Module use Module, Code
 from RattleWasmOutput.ConcurrencySimulation use PoolState, WorkerMove
 from RattleWasmOutput.CounterImage use Image
@@ -56,14 +55,13 @@ mod _ (file : Image) (site : Site) (job : Input) (index : ℕ)
 
     pub start : Ready p hang before id child job next cs guest imports x y
           move tls default base callbacks names index code →
-        site.room ≡ (tls + 15) / 16 * 16 → site.room < bytes →
-        (encoded : List ℕ) → Unsigned 5 encoded index site.rest → Started
-    start ready aligned fits encoded ok =
+        site.room ≡ (tls + 15) / 16 * 16 → site.room < bytes → Started
+    start ready aligned fits =
         record {
           send = ready.sent;
           source = launch p hang before id child job next cs guest imports x y
               move tls default base callbacks names index code ready;
           aligned = aligned; fits = fits;
           target = enter file site job.entry index path job.job.address base bytes
-              ram stack heap limit old-tls encoded ok
+              ram stack heap limit old-tls
         }

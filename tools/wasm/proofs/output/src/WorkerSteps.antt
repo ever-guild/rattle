@@ -1,0 +1,46 @@
+-- A worker takes its first step from the current shared memory. Every
+-- later turn sees the memory of the preceding instruction in this run.
+from Prim.Native.Nat use ℕ, suc
+from RattleWasm.Machine use Config, Step, Run, active, finished, faulted, halt, next
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, shared, observed, History, Ticket, Publication, started,
+    slot-turn, WorkerPath, stationary, moving, advance, dispatching, point
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.Must use store-of
+from RattleWasmOutput.WorkerTurn use Shared, Turn, Turns, core, pause, continue
+from std.List use List, ◌∷◌, ◌++◌
+
+abbrev Words : Type 0
+Words = List ℕ
+
+mod _ {m : Module} {imports : List Import} {id : ℕ} (sh : Shared) where
+  abbrev at : Config → Shared
+  at c = record sh { memory = (store-of c).memory }
+
+  single : {a b : Config} → Step m a b → Turn m imports id (at a) a (at b) b
+  single {a = active fr cs st} step = core (at (active fr cs st)) step
+  single {a = finished _ _} step = elim step [ ]
+  single {a = faulted _} step = elim step [ ]
+
+  pub lift : {budget : ℕ} {a b : Config} →
+      Run m budget a b → Turns m imports id (at a) a (at b) b
+  lift halt = pause
+  lift (next step rest) = continue (single step) (lift rest)
+
+-- Keep the history index of each turn. The path starts at the same
+-- publication, including every sender still waiting on another slot.
+mod _ {m : Module} {imports : List Import} {origin : WorkerSystem}
+    (slot owner : ℕ) (pending : List Ticket) (before after : List Publication)
+    (args : Words) where
+  pub walk : (sys : WorkerSystem) (a b : Config) (sh : Shared) →
+      (prev : History m imports origin sys pending (before ++ (started owner slot args a ∷ after))) →
+      (turns : Turns m imports (suc slot) (shared sys) a sh b) →
+      (last : History m imports origin (observed sys sh) pending
+          (before ++ (started owner slot args b ∷ after))) ×
+      WorkerPath m imports (dispatching (point prev)) (dispatching (point last))
+  walk _ _ _ _ prev pause = (prev, stationary)
+  walk sys a b sh prev (continue {b = mid} {t = now} first rest) =
+      let h = slot-turn sys pending before after owner slot args a mid now prev first in
+      let tail = walk (observed sys now) mid b sh h rest in
+      (tail.0, moving (advance h) tail.1)

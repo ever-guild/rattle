@@ -100,7 +100,11 @@ The [spawn proof](proofs/output/src/SpawnAdvance.antt) assigns the next MIR thre
 
 The [launch proof](proofs/output/src/WorkerLaunch.antt) follows a posted job back to its checked spawn import. It needs an awake caller, a free slot, the function table, the map to MIR functions and an allocation within the 32-bit address space. The stack request must fit the 1 GiB limit. With that table and map, the [four words](proofs/output/src/WorkerCall.antt) determine the function and job address. The original request and pointer provenance come from MIR
 
-The [host test](tests/worker-launch.antt) supplies the table and map. The [nested workers](tests/worker-dispatch.mjs) use the table, types and code in the emitted module. AnTT [runs the entry](proofs/output/src/WorkerEntry.antt) up to `call_indirect` and [resolves the call](proofs/output/src/WorkerDispatch.antt) to a local function. A reused instance needs the same table. The engine validates the binary first
+The [host test](tests/worker-launch.antt) supplies the table and map. The [nested workers](tests/worker-dispatch.mjs) use the table, types and code in the emitted module. The engine validates the binary first
+
+AnTT [executes the worker entry](proofs/output/src/WorkerDispatch.antt) through `call_indirect`. A null slot, an index past the table or a different result type [traps](proofs/output/src/WorkerFault.antt) before the callback runs
+
+The [delivery proof](proofs/output/src/WorkerDelivery.antt) gives one schedule from a queued job into the callback. A new worker reads the four globals from the module. A reused worker keeps its own globals and reads the current shared memory. The table must stay unchanged
 
 [Starting a worker](proofs/output/src/WorkerStart.antt) still assumes the association with MIR functions and a successful allocation. The check stops at the first instruction of the selected function. It does not cover allocation, the worker body or cleanup
 

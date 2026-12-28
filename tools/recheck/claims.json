@@ -384,15 +384,27 @@
       "RattleWasmOutput.WorkerEntry.prepare": "e67dcb4e8de6c691c47e03b33d385063ad977bea260da9ced48e7ef5ec571a0e",
       "RattleWasmOutput.WorkerDispatch.bind": "2db58df41ef4ed5f1105e2e9ae01cd8e127437b495d27d575015de599741c4ce",
       "RattleWasmOutput.WorkerDispatch.linked": "3bf87b5077f66c59980b3988c8a710bcf57bb6fde44e765e51c450b9af77d840",
-      "RattleWasmOutput.WorkerDispatch.dispatch": "791833ffa1036ab1e09ceb6e478dcc0a5801988c40e0f30df10cea9f5176086a",
+      "RattleWasmOutput.WorkerDispatch.dispatch": "8168e144ddfd9d7cc4501f64d5144cc5b759fb7bddb9ec292a1bd2fa3c6342a0",
       "RattleWasmOutput.WorkerDispatch.inspect": "04a0336c1267fe1cdaf6fa49c84579502113544aaadb00352208585b7f04de1c",
-      "RattleWasmOutput.WorkerDispatch.enter": "4d6221c23269ab17d6072ba706319ccc80fbd8b7d3e8e09cc1260a5f1c87938d",
+      "RattleWasmOutput.WorkerDispatch.enter": "77d928af46df633d8d1bce193d783da27d5e999b8afebeb200d8dc078f4c02bf",
       "RattleWasmOutput.WorkerDispatch.unique": "6b23145d1d01a56008fe03bb5ad2b7faae4e3be52f48dec6048559af628f31d1",
       "RattleWasmOutput.WorkerDispatch.nonzero": "5fe6f22f56a01e180514c6ff2d93c9e24589136cc2c53bcfc340dcf72b629b94",
       "RattleWasmOutput.WorkerStart.entry": "da8f39c2dbff62192273c2464390fe6a32bc8b67e4aeaccac09ceafadccaeebd",
-      "RattleWasmOutput.WorkerStart.start": "bf4d2cfc3d1cb353cfb20f9914c43f1af470e0212dfe9f8f5d92d02bcd4800fd"
+      "RattleWasmOutput.WorkerStart.start": "26c3195312e41470e90a6d3883a5c7caaa5135652e4acd31773e65f85be961fe",
+      "RattleWasmOutput.SignatureMatch.same": "db4ba5269fd9712003f40ab30791465b70fc3e5c124d3588caf2073feb324905",
+      "RattleWasmOutput.SignatureMatch.sound": "2e1e8a3dd75ef9e11e7df91a7268137775d25b4e974a7db8be4306b0ea7f7e7d",
+      "RattleWasmOutput.SignatureMatch.apart": "ab29d07f09d5bf0eec672379b756f6ff351f4378bdfa7f81322752c1139c6012",
+      "RattleWasmOutput.Predict.agrees": "1cdede26793e5e15c4912599b7cd9ed7c89f0efd4659aeba9f4bd62dae2f7175",
+      "RattleWasmOutput.WorkerSteps.lift": "140b8aca99b7fcc709fe1919c2d311eaec7164b370299c5a4167b4c3560ce1a8",
+      "RattleWasmOutput.WorkerSteps.walk": "89470aa31d478aafea2527d3c1a76a3f0fe6651a254d5682541ff208235e9b03",
+      "RattleWasmOutput.WorkerDelivery.run": "16eb19f5bd745b22d0b4a76016be229433eacc50f22ef528793a7c8838c0d8a1",
+      "RattleWasmOutput.WorkerDelivery.fresh": "5b61c9854d5d48bd05a3f9c4cd88d01517564692f3d8d19ae40dd2b520c9474d",
+      "RattleWasmOutput.WorkerDelivery.reuse": "c4e5f386db7720fb3b1bb23d0cea83259f2f43a3d5bb9445073e2af0a159cc51",
+      "RattleWasmOutput.WorkerFault.missing": "bbf6f7633003bdf56092b97f73995315660dc81a8c57959c5e24b5a0f70785a0",
+      "RattleWasmOutput.WorkerFault.mismatch": "0b4984b70e5543fbe392b8e1e3952d88837db8c485e11b2436bac755f55413c1",
+      "RattleWasmOutput.WorkerDelivery.collected": "dd695a151f8861db45924d116e31799092f6761bc002c643c5b5495c618db3bd"
     },
-    "closure": "9dc49dbe88fe8ccc5c67b2c18e8e344fcf8b37e0fec1ed1d0d97ddc38614c080"
+    "closure": "6db9fed04b9097772fe1b5b1c9e22b10908737d656cc3f3296def88f1e7f9d05"
   },
   "contracts": {
     "native": [

@@ -200,7 +200,11 @@ Reject a null entry, a different function or signature, a truncated address and 
 
 Compile the [nested workers](../tools/wasm/tests/workers.mjs) that print 42. The two instances of `std::thread::run` have the same display name. [Read the table](../tools/wasm/proofs/output/src/WorkerTable.antt) from the emitted module. The outer worker uses slot 4 and the inner worker uses slot 5. Count the six function imports when locating their bodies. Shared memory takes no function index
 
-[Check the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Resolve `call_indirect` through table zero with the type `(i64) → ()`. The [test](../tools/wasm/tests/worker-dispatch.mjs) must reject slot zero and the inner function at slot 4
+[Run the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Execute [`call_indirect`](https://webassembly.github.io/spec/core/exec/instructions.html#exec-call-indirect) through table zero with the type `(i64) → ()`. The [Core step](../tools/wasm/proofs/core/src/Machine.antt) must place the address in the first local and save the return point after both immediates
+
+[Follow the job](../tools/wasm/proofs/output/src/WorkerDelivery.antt) into a new worker or an idle one. Preserve the other slots, the output and the shared memory. Check the same path after the supervisor collects the worker
+
+The [test](../tools/wasm/tests/worker-dispatch.mjs) must reject the inner function at slot 4. Check three traps in the engine and in [AnTT](../tools/wasm/proofs/output/src/WorkerFault.antt). Slot 0 is null. Slot 7 is past the table. Replacing the function in slot 1 with `rt.map_pages` adds an unexpected `i64` result
 
 The [store test](../tools/wasm/tests/effect-progress.antt) writes 42 at address 4. For an aligned [atomic store](../tools/wasm/proofs/output/src/AtomicAdvance.antt) at age zero, AnTT checks the four bytes against MIR memory. The old bytes fail the same check
 

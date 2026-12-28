@@ -61,7 +61,7 @@ abbrev guest : Module
 guest = record {
     types = [ stdout-import.sig, record { parameters = spawn-import.sig.parameters; results = [] } ];
     functions = [ 0, 1 ]; memory = some (record { minimum = 1; maximum = 1 });
-    globals = []; segments = [];
+    globals = []; callbacks = []; segments = [];
     exports = [ record { name = [ 114, 97, 116, 116, 108, 101, 95, 116, 104, 114, 101, 97, 100 ]; target = function 1 } ];
     codes = [ record { code = []; locals = [] }, body ];
 }
