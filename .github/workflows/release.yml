@@ -949,6 +949,10 @@ jobs:
           path: source
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
       - name: Publish the tested archives
         env:
           GH_TOKEN: ${{ github.token }}
@@ -967,6 +971,60 @@ jobs:
           if [[ $TAG == 1.0.0-alpha.2 ]]; then
             gh release view 1.0.0-alpha.1 --json isDraft --jq '.isDraft' | grep -Fx false
           fi
+          repo="$GITHUB_SERVER_URL/$GH_REPO"
+          url="$repo/blob/$GITHUB_SHA"
+          previous=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          (cd source && node .github/scripts/release-credits.mjs "$previous") > release-notes.md <<NOTES
+          Build the [deposit rule]($url/tools/wasm/README.md#share-a-rule-across-applications) once and call the same WebAssembly module from JavaScript, Go, Rust, Swift or C++
+
+          [Install the research build]($url/docs/index.md#install-the-release) on Linux x86-64 with AVX2 and Node.js 24
+
+          \`\`\`bash
+          curl -fsSL https://ever-guild.github.io/rattle/install | bash -s -- --tag $TAG
+          \`\`\`
+
+          ## What you can run
+
+          - Run a trusted program in Node.js 24, [Chromium or Firefox]($url/tools/wasm/README.md#run-the-same-program-in-a-browser) with workers and shared memory
+          - Build a [WASI command]($url/tools/wasm/README.md#choose-the-wasi-version) and choose which files and environment variables the guest can read
+          - [Replay a saved TON account]($url/tools/tolk/README.md#compare-a-saved-ton-account) and find the first bit or reference that differs in storage
+          - From a source checkout, [compare TVM steps]($url/tvm-model/README.md#compare-individual-steps) in Fift, the interpreter and AnTT
+
+          ## What the proof covers
+
+          A WASM build reports \`proof: unchecked\`
+
+          Use \`rattle-wasm prove\` and \`rattle-wasm verify\` to check the [property named in the certificate]($url/tools/wasm/README.md#read-the-evidence)
+
+          The [order example]($url/tools/wasm/README.md#check-an-order-when-memory-runs-out) covers 77 allocator paths and 69 distinct MIR traces
+
+          On two logical CPUs of a Ryzen 7 3700X with Node.js 24.21.0 and an empty cache for each run, \`prove --from-mir\` took 9 min 41 s and \`verify --from-mir --emit-antt review\` took 10 min 14 s
+
+          The [general translation proof]($repo/issues/62), [independent proof checks]($repo/issues/82) and [cross-account reconciliation]($repo/issues/47) remain open for [alpha.4]($repo/milestone/2)
+
+          ## Known limits
+
+          [AnTT]($url/docs/index.md#check-an-antt-library) can accept a false statement or miss an assumption
+
+          The compiler can select the wrong method, and a stale cache, an inferred axiom or an edit during a build can change what a check means
+
+          Read the [threat model]($url/rattle/docs/THREAT_MODEL.md), check the contract and test the linked program before relying on a result
+
+          The [AnTT record]($url/antt/docs/soundness-record.md) groups the open findings below by cause
+
+          $open_rows
+
+          ## Release checks
+
+          All [41 WASM cases]($repo/releases/download/$TAG/wasm-summary.json) and [20 Tolk checks]($repo/releases/download/$TAG/verification-summary.json) passed without skips
+
+          [Release workflow]($repo/actions/runs/$GITHUB_RUN_ID) · [Artifact attestation]($PROVENANCE)
+
+          [Report a result]($repo/issues/new) with the tag, host, command, expected result and the smallest example you can share
+
+          [Changelog]($url/CHANGELOG.md) · [Security limits]($url/SECURITY.md)
+          NOTES
+          test -s release-notes.md
           ref="repos/$GH_REPO/git/ref/tags/$TAG"
           if ! gh api "$ref" --silent 2>/dev/null; then
             gh api "repos/$GH_REPO/git/refs" --method POST -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent || {
@@ -978,35 +1036,7 @@ jobs:
             echo "::error::Refusing to publish a tag that does not point to the tested commit"
             exit 1
           fi
-          url="https://github.com/$GH_REPO/blob/$GITHUB_SHA"
           gh release create "$TAG" rattle-linux-x86_64.tar.gz SHA256SUMS \
             rattle-tolk-linux-x86_64.tar.gz SHA256SUMS.tolk verification-summary.json rattle-wasm-linux-x86_64.tar.gz SHA256SUMS.wasm wasm-summary.json \
             --verify-tag --title "Rattle $TAG" --latest --prerelease=false \
-            --notes "Research build for Linux x86-64 with AVX2
-
-          Build the [deposit rule]($url/tools/wasm/README.md#share-a-rule-across-applications) once and call the same WASM module from JavaScript, Go, Rust, Swift or C++
-
-          Run a trusted program in Node.js 24, Chromium or Firefox with optional workers and shared memory, or build a [WASI command]($url/tools/wasm/README.md#choose-the-wasi-version)
-
-          [Replay a TON account]($url/tools/tolk/README.md#compare-a-saved-ton-account) and locate the first storage difference. From the source checkout, [compare TVM steps]($url/tvm-model/README.md#compare-individual-steps) in Fift, the interpreter and AnTT
-
-          [Report a result](https://github.com/$GH_REPO/issues/new) with the tag, host, command, expected result and the smallest example you can share
-
-          A WASM build reports \`proof: unchecked\`. Run \`rattle-wasm prove\` and \`verify\` for the [property named in the certificate]($url/tools/wasm/README.md#read-the-evidence)
-
-          The [order example]($url/tools/wasm/README.md#check-an-order-when-memory-runs-out) covers 77 allocator paths and 69 distinct MIR traces. On two logical CPUs of a Ryzen 7 3700X with Node.js 24.21.0, \`prove --from-mir\` took 9 min 41 s and \`verify --from-mir --emit-antt review\` took 10 min 14 s. Each run started with an empty cache
-
-          The [translation theorem](https://github.com/$GH_REPO/issues/62), [independent proof checks](https://github.com/$GH_REPO/issues/82) and [cross-account reconciliation](https://github.com/$GH_REPO/issues/47) remain open for [alpha.4](https://github.com/$GH_REPO/milestone/2)
-
-          AnTT can still accept a false statement or miss an assumption. Check the [threat model]($url/rattle/docs/THREAT_MODEL.md) before relying on a result. The front end can select the wrong method. A stale cache, an inferred axiom or an edit during the build can change what a check means. Read the contract and check the linked program
-
-          The [AnTT record]($url/antt/docs/soundness-record.md) groups related failures by cause. The list below includes every row marked open in this revision
-
-          $open_rows
-
-          [Release workflow]($GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID) · [Artifact attestation]($PROVENANCE)
-
-          [Install Rattle]($url/docs/index.md#install-the-release) · [Run WebAssembly]($url/tools/wasm/README.md) · [Check a proof with AnTT]($url/docs/index.md#check-an-antt-library) · [Check Tolk contracts]($url/tools/tolk/README.md)
-
-          [Changelog]($url/CHANGELOG.md) · [Security limits]($url/SECURITY.md)" \
-            --generate-notes
+            --notes-file release-notes.md

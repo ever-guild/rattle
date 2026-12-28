@@ -29,6 +29,7 @@ _FILES = {
         "spec/k.spec.md",
     ],
     "notes": [
+        ".github/scripts/release-credits.mjs",
         ".github/scripts/release.test.mjs",
         ".github/scripts/open-antt.awk",
     ],

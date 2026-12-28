@@ -17,19 +17,25 @@ Follow the [project setup](docs/llms.txt) for the release pin and prebuilt tools
 
 Only [build the toolchain from source](rattle/README.md#building-from-source) on request and check for `rattle/build/rattle` first as a full bootstrap takes hours
 
+## Planning a release
+
+Use the [roadmap](https://github.com/orgs/ever-guild/projects/4) to show users where Rattle is heading
+
+Update it after each release and whenever you set or revise the scope of the current release
+
+- Define what users can do, which issues the release covers and which checks must pass before publication
+- Keep the specification, milestone and release checks in sync
+- Write milestone descriptions in plain text
+- Plan the next release around deferred work, new findings and feedback
+- Mark tentative goals and change the longer-term plans when priorities shift
+
+[Credit contributors](CONTRIBUTING.md#release-notes) once per release, including coauthors and the original authors of imported commits in the release range
+
 ## Working while CI runs
 
 Check the current PR head and the failing jobs with a single `gh pr checks <number>` snapshot. Keep working on independent changes and tests while CodeQL Rust runs. A longer runtime than a previous scan alone does not establish a failure or a stalled runner. Check the current step, logs and timeout before diagnosing a stall
 
 Report pending checks explicitly with a link to the run. Wait when the user requests monitoring or the next operation requires the result. Respect required checks and approvals. Do not retry, cancel or bypass a scan solely because it is slow
-
-## Planning a release
-
-Use the [roadmap](https://github.com/orgs/ever-guild/projects/4) to show users where Rattle is heading. Update it after every release and whenever you set or revise the scope of the current release
-
-State what users will be able to do in the current release, which issues it covers and how to check that it is ready to ship. Keep the specification, milestone and release checks in sync. Write milestone descriptions in plain text
-
-Use deferred work, new findings and user feedback to propose the next release. Say which goals and checks are still tentative. Revise the longer-term plans when priorities change
 
 ## Preparing a release
 
