@@ -243,7 +243,7 @@
       "RattleWasm.Numeric.boundaries": "63964b775468563699530b0ef73cd29a122433fb09daf26345f81cdb96f9b0c2",
       "RattleWasm.Numeric.ties": "ed756c7fc8a68c3d849a5063e2dadbd8ff8e66de86a0226afb00581e02f8dd84"
     },
-    "closure": "896c1b1c8abc9e4bea7fdd6fc0c84c839331cf357b763bac87f021c18cdd65da"
+    "closure": "1127fd5d6fcb18789973d77f2bb2c5a4ab7de123fc1c88fde2983947252f12d2"
   },
   "wasm-shared": {
     "native": [
