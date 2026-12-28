@@ -1,0 +1,93 @@
+-- Match any finite sequence of pool turns, including a prefix that
+-- stops after a request. Each row uses the slot assignment at that turn.
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Platform use Event
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use MayHang
+from RattleMachine.Machine use State, Steps, first_step, no_steps, Starts, MayHaveTrace
+from RattleMemory.Memory use Memory
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use events, Tick, Phase
+from RattleWasmOutput.EffectProgress use At, Transition, Match
+from RattleWasmOutput.EffectStep use Snapshot, source, step
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.SlotTrace use Row, raw
+from RattleWasmOutput.SlotTurn use Cursor, Next, phase, tick
+from RattleWasmOutput.WorkerEvents use payload, same
+from std.List use List
+from std.Option use Option
+from std.Path use ◌≡◌
+
+mod _ (p : Program) where
+  pub join : {a b c : State} → Steps p a b → Steps p b c → Steps p a c
+  join (no_steps _) tail = tail
+  join (first_step act rest) tail = first_step act (join rest tail)
+
+mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (imports : List Import) where
+  pub data Ticks : Phase → Phase → Type 0 where
+    still : {a : Phase} → Ticks a a
+    then-tick : {a b c : Phase} → Tick m imports a b → Ticks b c → Ticks a c
+
+  pub data Segment : Snapshot → Cursor m imports → List Event →
+      Snapshot → Cursor m imports → List Event → Type 0 where
+    empty : {a : Snapshot} {x : Cursor m imports} {xs : List Event} → Segment a x xs a x xs
+    turn : {a b c : Snapshot} {x y z : Cursor m imports} {xs ys zs : List Event} →
+        (move : Next m imports x y) → Row m imports a.bind move xs ys →
+        Transition libs p hang m imports a b x y move xs ys →
+        Segment b y ys c z zs → Segment a x xs c z zs
+
+  -- After reuse, the two logs can already have different thread IDs.
+  -- A silent instruction must preserve that earlier attribution.
+  pub record Quiet (a b : Snapshot) (x y : Cursor m imports) (move : Next m imports x y) : Type 0 where
+    pub row : (seen : List Event) → Row m imports a.bind move seen seen
+    pub carries : (seen : List Event) → At libs (source a) (phase m imports x) seen →
+        At libs (source b) (phase m imports y) seen
+
+  pub keep : {a b : Snapshot} {x y : Cursor m imports} → (move : Next m imports x y) →
+      Match libs p hang m imports a b x y move → Quiet a b x y move →
+      (seen : List Event) → Transition libs p hang m imports a b x y move seen seen
+  keep _ link quiet seen = record {
+      preserve = quiet.carries seen; covers = link.covers; change = link.change; turn = link.turn
+    }
+
+  pub silent : {a b : Snapshot} {x y : Cursor m imports} → (move : Next m imports x y) →
+      Match libs p hang m imports a b x y move → Quiet a b x y move →
+      (seen : List Event) → Segment a x seen b y seen
+  silent move link quiet seen = turn move (quiet.row seen) (keep move link quiet seen) empty
+
+  pub ticks : {a b : Snapshot} {x y : Cursor m imports} {xs ys : List Event} →
+      Segment a x xs b y ys → Ticks (phase m imports x) (phase m imports y)
+  ticks empty = still
+  ticks (turn move _ _ rest) = then-tick (tick m imports move) (ticks rest)
+
+  pub steps : {a b : Snapshot} {x y : Cursor m imports} {xs ys : List Event} →
+      Segment a x xs b y ys → Steps p (source a) (source b)
+  steps empty = no_steps _
+  steps (turn _ _ proof rest) = first_step (step hang p proof.turn) (steps rest)
+
+  pub follow : {a b : Snapshot} {x y : Cursor m imports} {xs ys : List Event} →
+      Segment a x xs b y ys →
+      At libs (source a) (phase m imports x) xs → At libs (source b) (phase m imports y) ys
+  follow empty before = before
+  follow (turn _ _ proof rest) before = follow rest (proof.preserve before)
+
+  pub intact : {a b : Snapshot} {x y : Cursor m imports} {xs ys : List Event} →
+      Segment a x xs b y ys →
+      payload xs ≡ payload (events (phase m imports x)) →
+      payload ys ≡ payload (events (phase m imports y))
+  intact empty prior = prior
+  intact (turn move row _ rest) prior =
+      intact rest (same m imports move row (raw m imports move) prior)
+
+  pub append : {a b : Snapshot} {x y : Cursor m imports} {xs ys : List Event} →
+      {c : Snapshot} {z : Cursor m imports} {zs : List Event} →
+      Segment a x xs b y ys → Segment b y ys c z zs → Segment a x xs c z zs
+  append empty tail = tail
+  append (turn move row proof rest) tail = turn move row proof (append rest tail)
+
+  pub observed : {a b : Snapshot} {x y : Cursor m imports} {xs ys : List Event} →
+      (main : Invocation) (s : State) →
+      Starts p main s → Steps p s (source a) → At libs (source a) (phase m imports x) xs →
+      Segment a x xs b y ys → MayHaveTrace p main ys
+  observed {b = b} main s starts path before run =
+      (s, source b, starts, join p path (steps run), (follow run before).history)

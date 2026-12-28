@@ -1,24 +1,31 @@
 -- Worker 1 wrote byte 41 for thread 1. Its next job writes byte 42 for
--- thread 2. Renaming every event with the last binding loses thread 1.
+-- thread 2 and stores the result over the buffer. Renaming every event
+-- with the last binding loses thread 1.
 from Prim.Native.Nat use ℕ, zero, suc
-from RattleDenotation.Operations use system_call, await_reply
-from RattleDenotation.Platform use OpenCall
+from RattleDenotation.Operations use system_call, await_reply, Request, atomic, atomic_store, on_world
+from RattleDenotation.Platform use OpenCall, Event
 from RattleDenotation.Program use Program
 from RattleIntegers.Integer use ℤ, pos
-from RattleLanguage.Bytes use range, Bytes
-from RattleLanguage.Syntax use i64, u64
-from RattleLanguage.Value use Value, Byte, no_provenance, byte, uninit
+from RattleLanguage.Bytes use range, Bytes, digits
+from RattleLanguage.Syntax use i64, u64, seq_cst
+from RattleLanguage.Value use Value, Byte, Provenance, no_provenance, byte, uninit
 from RattleMachine.Thread use Computation, at_node
 from RattleMachine.World use World, start_call, perform
 from RattleMachineTests.Linux use linux, fallible, transfer, counts
 from RattleMemory.Memory use Memory, pages, pointer_into, new_block
-from RattleMemory.Result use Result, done
+from RattleMemory.Result use Result, done, undefined
+from RattleMemory.Proofs.Memory use Disjoint
 from RattleTrees.Node use op, ret
+from RattleTrees.Tree use node
+from RattleTrees.Proofs.Tree use root-node
 from RattleWasm.Binary use terminal
-from RattleWasm.Machine use finished
+from RattleWasm.Machine use finished, active, frame
 from RattleWasm.Module use Module
 from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, running-pool, resting, shared, observed,
     WorkerMove, host-worker, run-worker
+use RattleWasmOutput.AtomicAdvance
+from RattleWasmOutput.EffectPrefix use Segment, turn, empty, append, silent, follow, intact
+from RattleWasmOutput.WorkerEvents use payload
 from RattleWasmOutput.EffectProgress use Covered, At
 from RattleWasmOutput.EffectStep use Snapshot, source
 from RattleWasmOutput.Host use Site, calling, returned-to
@@ -26,41 +33,58 @@ from RattleWasmOutput.MemorySimulation use BacksMemory
 from RattleWasmOutput.MirInitial use world, native as native-program
 from RattleWasmOutput.Output use start, exchange, Write
 from RattleWasmOutput.SlotTrace use Row, unique-row
-from RattleWasmOutput.SlotTurn use issue, receive
+from RattleWasmOutput.SlotTurn use free, issue, receive
 from native.List use drop
-from RattleWasmOutput.WorkerTurn use output-import, emit, write, printed
-from RattleWasmOutput.WriteAdvance use advance, Linked, changed
+from RattleWasmOutput.WorkerTurn use output-import, emit, write, printed as wrote
+from RattleWasmOutput.WriteAdvance use advance, Linked, changed, result
 from RattleWasmOutput.WriteWorld use args, Initialized
-from std.Bool use false, true
+from native.Bool use eqb, eqb-eq-true_iff
+from std.Bool use Bool, cond, false, true
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Logic use inl
 from std.Option use some, none
 from std.Path use refl, ◌≡◌, ap, sym
 
+abbrev cell : Bool → Byte
+cell on = cond on (byte 42 no_provenance) uninit
+
 abbrev ram : Memory
-ram = [ new_block pages (range 4 1) (λ _. byte 42 no_provenance) ]
+ram = [ new_block pages (range 4 4) (λ addr. cell (eqb addr 4)) ]
+
+at-four : (flag : Bool) (n : ℕ) (pr : Provenance) →
+    cell flag ≡ byte n pr → (flag ≡ true) × (n ≡ 42)
+at-four true _ _ valid = (refl, cc valid)
+at-four false _ _ valid = absurd (cc valid)
+
+separate : Disjoint ram
+separate zero zero _ _ _ = refl
+separate (suc _) _ _ bad _ = absurd (cc bad)
+separate _ (suc _) _ _ bad = absurd (cc bad)
 
 abbrev bytes : List ℕ
-bytes = [ 0, 0, 0, 0, 42 ]
+bytes = [ 0, 0, 0, 0, 42, 0, 0, 0 ]
 
 backs : BacksMemory bytes ram
 backs zero b found =
-    let same : b ≡ new_block pages (range 4 1) (λ _. byte 42 no_provenance) = cc found in
-    rw same (λ _. (omega, omega), λ addr n pr inside value.
-        let location : addr ≡ 4 = grind_qf only inside in
-        let actual : n ≡ 42 = cc value in
-        rw (location, actual) refl)
+    let same : b ≡ new_block pages (range 4 4) (λ addr. cell (eqb addr 4)) = cc found in
+    rw same (λ _. (omega, omega), λ addr n pr _ value.
+        let hit = at-four (eqb addr 4) n pr value in
+        let location = (eqb-eq-true_iff addr 4).0 hit.0 in
+        rw (location, hit.1) refl)
 backs (suc _) _ bad = absurd (cc bad)
 
 abbrev site : Site
-site = record { arity = 0; bytes = [ 0, 26, 11 ]; tail = [ 26, 11 ]; stack = [];
+site = record { arity = 0; bytes = [ 0, 254, 23, 2, 0, 11 ]; tail = [ 254, 23, 2, 0, 11 ]; stack = [ 4 ];
     locals = []; labels = []; callers = []; store = record { globals = []; memory = bytes } }
 
 abbrev prior : Write
 prior = record { thread = 1; bytes = [ 41 ] }
 
 abbrev earlier : Site
-earlier = record site { store = record site.store { memory = [ 0, 0, 0, 0, 41 ] } }
+earlier = record site {
+    bytes = [ 0, 26, 11 ]; tail = [ 26, 11 ]; stack = [];
+    store = record site.store { memory = [ 0, 0, 0, 0, 41, 0, 0, 0 ] }
+  }
 
 abbrev initial : WorkerSystem
 initial = record {
@@ -78,13 +102,21 @@ pub printed-before : (m : Module) →
 printed-before m = host-worker (run-worker initial 1 refl
     (write (shared initial) earlier 4 1
         (0, terminal omega omega (λ _. omega), refl, (omega, (omega, (omega, tt))))
-        omega omega refl omega)) (printed prior)
+        omega omega refl omega)) (wrote prior)
+
+abbrev save : Site
+save = record site { tail = [ 11 ]; stack = [] }
+
+abbrev put : Request
+put = atomic seq_cst (atomic_store (digits 1 no_provenance)) (pointer_into 0 4) 4
 
 -- Start the next job with the first output intact. The spawn and wake
 -- steps have their own fixture in worker-run.antt.
 abbrev pool : WorkerSystem
 pool = record previous {
-    workers = [ finished [] site.store, calling site [ 1, 4, 1 ] ];
+    workers = [ active
+        (frame save.arity (254 ∷ 23 ∷ 2 ∷ 0 ∷ save.tail) (1 ∷ 4 ∷ save.stack) save.locals save.labels)
+        save.callers save.store, calling site [ 1, 4, 1 ] ];
     shared-memory = bytes
   }
 
@@ -96,7 +128,10 @@ abbrev get : {A : Type 0} → A → Result A → A
 get _ (done v) = v
 get other _ = other
 
-mod _ (p : Program) (m : Module) (k : ℤ → Computation) (value : Value) where
+mod _ (p : Program) (m : Module) (next : Unit {0} → Computation) (value : Value) where
+  abbrev k : ℤ → Computation
+  k _ = node (op (inl (on_world put)) next)
+
   abbrev unused : OpenCall
   unused = record {
       row = fallible (transfer true) (λ _ e. counts e.request.sent);
@@ -107,7 +142,7 @@ mod _ (p : Program) (m : Module) (k : ℤ → Computation) (value : Value) where
 
   abbrev a : Snapshot
   a = record {
-      threads = [ at_node (ret value) [], at_node (ret value) [],
+      threads = [ at_node (op (inl (on_world put)) next) [], at_node (ret value) [],
           at_node (op (inl (system_call "write" (args i64 u64 (pointer_into 0 4) 1))) k) [] ];
       world = record (world ram) { trace = exchange prior }; credit = λ _. 0;
       bind = λ slot. elim slot [ zero ↦ some 0 | suc j ↦ elim j [ zero ↦ some 2 | suc _ ↦ none ] ]
@@ -175,6 +210,81 @@ mod _ (p : Program) (m : Module) (k : ℤ → Computation) (value : Value) where
           unique-row m [ output-import ] {bind = a.bind} {xs = ask.1.trace}
               (receive {w = w} {move = written.move} {out = written.wrote}) row written.reply-row in
       cc same
+
+  abbrev sent : Snapshot
+  sent = result prog (λ _. false) m [ output-import ] a pool 2 1 site i64 u64
+      (pointer_into 0 4) 1 (λ _. 0) k [] ask.0 ask.1 final
+
+  abbrev printed : WorkerSystem
+  printed = changed prog (λ _. false) m [ output-import ] a pool 2 1 site i64 u64
+      (pointer_into 0 4) 1 (λ _. 0) k [] ask.0 ask.1 final
+
+  abbrev tr : List Event
+  tr = exchange prior ++ exchange (record { thread = 2; bytes = [ 42 ] })
+
+  pub output : Segment none prog (λ _. false) m [ output-import ]
+      a (free (resting pool)) (exchange prior) sent (free (resting printed)) tr
+  output = turn (issue w written.move written.wrote) written.request-row written.send
+      (turn receive written.reply-row written.respond empty)
+
+  -- Thread 0 can store first. After thread 2 reads the buffer for
+  -- stdout, the same access by thread 0 races with that read.
+  abbrev early : World
+  early = (get (tt, a.world) (perform prog.declarations.target 0 put 0 a.world)).1
+
+  pub first : AtomicAdvance.Linked prog (λ _. false) m [ output-import ] a pool 0 0 save seq_cst
+      (pointer_into 0 4) 1 no_provenance next [] early
+  first = AtomicAdvance.advance prog (λ _. false) m [ output-import ] a pool 0 0 save seq_cst
+      (pointer_into 0 4) 1 no_provenance next [] early
+      covers refl refl refl refl refl refl omega separate seen
+
+  pub race : perform prog.declarations.target 0 put 0 final ≡ undefined
+  race = refl
+
+  -- Thread 2 can store the byte count at the address it just read.
+  abbrev stored : World
+  stored = (get (tt, final) (perform prog.declarations.target 2 put 0 final)).1
+
+  occupied : Covered (λ _. false) sent
+  occupied zero _ = (0, refl)
+  occupied (suc zero) bad = absurd (cc bad)
+  occupied (suc (suc zero)) _ = (1, refl)
+  occupied (suc (suc (suc _))) bad = absurd (cc bad)
+
+  pub replace : AtomicAdvance.Linked prog (λ _. false) m [ output-import ] sent printed 2 1 save seq_cst
+      (pointer_into 0 4) 1 no_provenance next [] stored
+  replace = AtomicAdvance.advance prog (λ _. false) m [ output-import ] sent printed 2 1 save seq_cst
+      (pointer_into 0 4) 1 no_provenance next [] stored
+      occupied refl (rw (root-node (op (inl (on_world put)) next)) refl) refl refl refl refl omega separate
+      (follow none prog (λ _. false) m [ output-import ] output seen)
+
+  abbrev later : Snapshot
+  later = AtomicAdvance.result prog (λ _. false) m [ output-import ] sent printed 2 1 save seq_cst
+      (pointer_into 0 4) 1 no_provenance next [] stored
+
+  abbrev changed-pool : WorkerSystem
+  changed-pool = AtomicAdvance.changed prog (λ _. false) m [ output-import ] sent printed 2 1 save seq_cst
+      (pointer_into 0 4) 1 no_provenance next [] stored
+
+  pub sequence : Segment none prog (λ _. false) m [ output-import ]
+      a (free (resting pool)) (exchange prior) later (free (resting changed-pool)) tr
+  sequence = append none prog (λ _. false) m [ output-import ] output
+      (silent none prog (λ _. false) m [ output-import ] replace.move replace.link replace.quiet tr)
+
+  pub kept : stored.trace ≡ tr
+  kept = (follow none prog (λ _. false) m [ output-import ] sequence seen).history
+
+  pub overwritten : BacksMemory [ 0, 0, 0, 0, 1, 0, 0, 0 ] stored.memory
+  overwritten = (follow none prog (λ _. false) m [ output-import ] sequence seen).bytes
+
+  pub preserved : payload tr ≡ payload changed-pool.trace
+  preserved = intact none prog (λ _. false) m [ output-import ] sequence refl
+
+  pub no-new-byte : stored.trace ≡ exchange prior ++ exchange (record { thread = 2; bytes = [ 1 ] }) → ⊥
+  no-new-byte bad = cc bad
+
+  pub no-physical : At none (source sent) (running-pool (resting printed)) printed.trace → ⊥
+  no-physical bad = cc bad.history
 
 pub no-junk : Initialized (λ _. uninit) 1 → ⊥
 no-junk init =

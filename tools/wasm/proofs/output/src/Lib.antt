@@ -20,10 +20,12 @@ pub mod SlotService
 pub mod SlotTurn
 pub mod SlotWriter
 pub mod SlotTrace
+pub mod WorkerEvents
 pub mod WriteWorld
 pub mod WriteAdvance
 pub mod EffectStep
 pub mod EffectProgress
+pub mod EffectPrefix
 pub mod AtomicStore
 pub mod AtomicAdvance
 pub mod SpawnAdvance

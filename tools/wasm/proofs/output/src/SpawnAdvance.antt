@@ -11,6 +11,7 @@ from RattleTrees.Node use op
 from RattleTrees.Tree use root
 from RattleWasm.Module use Module
 from RattleWasmOutput.ConcurrencySimulation use PoolState, WorkerMove
+from RattleWasmOutput.EffectPrefix use Quiet
 from RattleWasmOutput.EffectProgress use Covered, Match
 from RattleWasmOutput.EffectStep use Snapshot, Turn, work, step, Free, Update
 from RattleWasmOutput.Host use Import
@@ -63,6 +64,7 @@ mod _ (p : Program) (hang : MayHang) (a : Snapshot) (id child : ℕ)
     pub record Linked : Type 0 where
       pub move : Next m imports (free x) (free y)
       pub link : Match none p hang m imports a result (free x) (free y) move
+      pub quiet : Quiet none p hang m imports a result (free x) (free y) move
       pub fresh : missed_writes (step hang p link.turn) ≡ []
 
     pub advance : (move : WorkerMove m imports x y) →
@@ -86,6 +88,10 @@ mod _ (p : Program) (hang : MayHang) (a : Snapshot) (id child : ℕ)
             covers = covers;
             change = subst (Update hang a result) (sym sends) (update vacant);
             turn = chosen.0
+          };
+          quiet = record {
+            row = λ _. refl;
+            carries = λ _ prior. record { history = prior.history; bytes = rw info.3 prior.bytes }
           };
           fresh = chosen.1
         }

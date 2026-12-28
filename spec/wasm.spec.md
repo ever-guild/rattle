@@ -202,6 +202,10 @@ Worker 1 writes byte 41. The [write test](../tools/wasm/tests/worker-write.antt)
 
 For a successful [stdout write](../tools/wasm/proofs/output/src/WriteAdvance.antt), check the initialized MIR buffer against the same range in WASM memory. Follow the request and its reply separately. Both steps must keep memory intact
 
+Thread 2 then stores the byte count at address 4. Memory holds 1. The log still shows that thread 2 sent 42. Thread 0 can store at that address before the write. After thread 2 reads the buffer, the same store by thread 0 without synchronization gives `undefined` in MIR
+
+Follow the [request, reply and store](../tools/wasm/proofs/output/src/EffectPrefix.antt) in sequence. Check the MIR thread on each request and reply. Compare the [event contents](../tools/wasm/proofs/output/src/WorkerEvents.antt) with the host at every prefix. Only the thread labels may differ
+
 The spawn check starts with a MIR invocation. Linking it to the caller's arguments and matching every transition of a compiled threaded program remain open
 
 The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution across shared writes and host calls for every supported program

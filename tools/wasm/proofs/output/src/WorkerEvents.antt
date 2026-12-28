@@ -1,0 +1,45 @@
+-- A thread label can change when a physical worker runs a new job.
+-- Keep every request, reply and refusal in the order the host saw.
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleDenotation.Platform use Event, requested, replied, map_refused, spawn_refused
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use events
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.Output use exchange
+from RattleWasmOutput.SlotTrace use Row, Transcript, label, raw
+from RattleWasmOutput.SlotTurn use Cursor, Next, keep, issue, receive, phase
+from native.List use take, drop
+from std.List use List, map, map-append, ◌++◌
+from std.Option use Option
+from std.Path use ◌≡◌, ap, sym, ◌∙◌
+
+abbrev clear : Event → Event
+clear (requested _ req) = requested 0 req
+clear (replied _ answer) = replied 0 answer
+clear (map_refused n) = map_refused n
+clear (spawn_refused n) = spawn_refused n
+
+abbrev pub payload : List Event → List Event
+payload = map clear
+
+mod _ (m : Module) (imports : List Import) where
+  pub same : {a b : Cursor m imports} {left right : ℕ → Option ℕ}
+      {xs ys us vs : List Event} → (step : Next m imports a b) →
+      Row m imports left step xs ys → Row m imports right step us vs →
+      payload xs ≡ payload us → payload ys ≡ payload vs
+  same (keep _ _) a b prior = ap payload a ∙ prior ∙ sym (ap payload b)
+  same {xs = xs} {us = us} (issue w _ _) a b prior =
+      ap payload a.2 ∙ map-append clear xs (take 1 (exchange (label w a.0)))
+        ∙ ap (λ events. events ++ payload (take 1 (exchange w))) prior
+        ∙ sym (map-append clear us (take 1 (exchange (label w b.0)))) ∙ sym (ap payload b.2)
+  same {xs = xs} {us = us} (receive {w = w}) a b prior =
+      ap payload a.2 ∙ map-append clear xs (drop 1 (exchange (label w a.0)))
+        ∙ ap (λ events. events ++ payload (drop 1 (exchange w))) prior
+        ∙ sym (map-append clear us (drop 1 (exchange (label w b.0)))) ∙ sym (ap payload b.2)
+
+  mod _ (pool : ℕ → Cursor m imports)
+      (moves : (n : ℕ) → Next m imports (pool n) (pool (suc n)))
+      (bind : ℕ → ℕ → Option ℕ) (tr : Transcript m imports pool moves bind) where
+    pub prefix : (n : ℕ) → payload (tr.seen n) ≡ payload (events (phase m imports (pool n)))
+    prefix zero = ap payload tr.start
+    prefix (suc n) = same (moves n) (tr.row n) (raw m imports (moves n)) (prefix n)

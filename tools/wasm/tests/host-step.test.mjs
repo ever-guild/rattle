@@ -8,7 +8,7 @@ import { verifyTerm } from '../proofs/entry.mjs'
 const source = readFileSync(new URL('./host-step.antt', import.meta.url), 'utf8')
 test('Check the host transitions and their exact successors', () => verifyTerm(source))
 
-test('Send byte 42 for the current thread and keep its identity through the reply', () => {
+test('Keep byte 42 and its writer in the log after the buffer changes', () => {
     verifyTerm(readFileSync(new URL('./worker-write.antt', import.meta.url), 'utf8'))
 })
 

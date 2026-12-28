@@ -19,6 +19,7 @@ from RattleWasmOutput.Scheduler use Weak, Local
 from RattleWasmOutput.SlotService use
     owner, assigned, selected, served, Assignment, service, awake as ready
 from RattleWasmOutput.SlotTrace use Transcript
+from RattleWasmOutput.WorkerEvents use payload, prefix as same-events
 from RattleWasmOutput.SlotTurn use Cursor, Next, slots, tick, phase
 from std.Bool use Bool
 from std.List use List
@@ -88,6 +89,10 @@ mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (import
   history physical n = events (target n)
   history (logical transcript) n = transcript.seen n
 
+  pub labels : (names : Names) (n : ℕ) → payload (history names n) ≡ payload (events (target n))
+  labels physical _ = refl
+  labels (logical tr) n = same-events m imports pool moves bind tr n
+
   abbrev pub aligned : Names → ℕ → Type 0
   aligned names n = At libs (source (snap n)) (target n) (history names n)
 
@@ -141,6 +146,11 @@ mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (import
             × backed libs (execution.run.state (execution.offset + n)) (memory (target n))
         pub prefix : (n : ℕ) → MayHaveTrace p main (history names n)
         pub progress : Terminates p main (IsFair hang) → ⊥
+
+      pub output : (proof : Refinement) (n : ℕ) →
+          payload (trace_of (proof.execution.run.state (proof.execution.offset + n)))
+            ≡ payload (events (target n))
+      output proof n = ap payload (proof.observations n).1 ∙ labels names n
 
       pub refine : plan → Retired (missed run) → Starts p main s →
           Steps p s (source (snap 0)) → aligned names 0 → Refinement

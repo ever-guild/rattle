@@ -2,6 +2,7 @@
 -- The slot can belong to a different MIR thread on the next job.
 from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌
 from RattleDenotation.Operations use Request, atomic, atomic_store, on_world
+from RattleDenotation.Platform use Event
 from RattleDenotation.Program use Program
 from RattleLanguage.Bytes use digits
 from RattleLanguage.Syntax use Ordering
@@ -19,7 +20,8 @@ from RattleWasm.Module use Module
 from RattleWasmOutput.AtomicStore use written
 from RattleWasmOutput.ConcurrencySimulation use
     WorkerSystem, shared, resting, running-pool, run-worker, host-worker, atomic-age0-no-missed
-from RattleWasmOutput.EffectProgress use Agrees, Covered, Match
+from RattleWasmOutput.EffectPrefix use Quiet
+from RattleWasmOutput.EffectProgress use At, Covered, Match
 from RattleWasmOutput.EffectStep use Snapshot, source, Turn, work, step
 from RattleWasmOutput.Host use Import, Site, returned-to
 from RattleWasmOutput.MemoryWrite use transfer, update
@@ -61,10 +63,11 @@ mod _ (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
   pub record Linked : Type 0 where
     pub move : Next m imports (free (resting sys)) (free (resting changed))
     pub link : Match none p hang m imports a result (free (resting sys)) (free (resting changed)) move
+    pub quiet : Quiet none p hang m imports a result (free (resting sys)) (free (resting changed)) move
     pub fresh : missed_writes (step hang p link.turn) ≡ []
     pub separate : Disjoint after.memory
 
-  pub advance : Covered hang a → a.bind slot ≡ some id →
+  pub advance : {seen : List Event} → Covered hang a → a.bind slot ≡ some id →
       get_elem? a.threads id ≡ some (at_node (op (inl (on_world request)) next) cs) →
       is_asleep a.world id ≡ false →
       perform p.declarations.target id request 0 a.world ≡ done (tt, after) →
@@ -72,7 +75,7 @@ mod _ (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
         (frame s.arity (254 ∷ 23 ∷ 2 ∷ 0 ∷ s.tail) (v ∷ ptr.address ∷ s.stack) s.locals s.labels)
         s.callers s.store) →
       ptr.address % 4 ≡ 0 → v < 4294967296 →
-      Disjoint a.world.memory → Agrees none (source a) (running-pool (resting sys)) → Linked
+      Disjoint a.world.memory → At none (source a) (running-pool (resting sys)) seen → Linked
   advance covers bound at up ok current aligned small separate before =
       let effect = written p.declarations.target id ptr 4 (digits v pr) a.world after order ok in
       let saved = transfer a.world.memory after.memory sys.shared-memory ptr 4 4 v pr
@@ -89,6 +92,10 @@ mod _ (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
           covers = covers;
           change = record { same = λ _ _. refl; spawn = λ _ bad. absurd (cc bad) };
           turn = chosen.0
+        };
+        quiet = record {
+          row = λ _. refl;
+          carries = λ _ prior. record { history = effect.1 ∙ prior.history; bytes = saved.backs }
         };
         fresh = chosen.1;
         separate = saved.disjoint
