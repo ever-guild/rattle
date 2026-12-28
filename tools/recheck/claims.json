@@ -407,9 +407,17 @@
       "RattleWasmOutput.WorkerHandoff.reuse": "2703b114c69246614740f513785a57b8361ab03f3f79acfc4261290aa6a2271c",
       "RattleWasmOutput.WorkerPost.inspect": "b079c99ab5fd5e4b5f08cb5ccc64e6df76569451f3e59d3d88c168364a9a0e70",
       "RattleWasmOutput.WorkerPost.fresh": "eed9c618f9ec7fd584ba575d1539ba1f4799a6321b01af9280e56d72424c42ea",
-      "RattleWasmOutput.WorkerPost.reuse": "f7288a708da9f69952409a3a2fefc7c7068b0507b8d6ef9ef9fa4994b99aff38"
+      "RattleWasmOutput.WorkerPost.reuse": "f7288a708da9f69952409a3a2fefc7c7068b0507b8d6ef9ef9fa4994b99aff38",
+      "RattleWasmOutput.WorkerScan.no-idle-before": "4f66e317bf5c0c45b109c44bef8146890a248e9816fcb34f99521f0c8088139e",
+      "RattleWasmOutput.WorkerScan.reach": "1a325dc377cfd115af7f179fa37b69b223b456b6a0a812d9cfb49a7d10ffc928",
+      "RattleWasmOutput.WorkerScan.full": "e4bb32ea5a274c270644578097470bd7e84269f448eb7b241b67899754fe4117",
+      "RattleWasmOutput.WorkerHandoff.fresh-at": "ffefa08e7c2bf9a7b89471aa0b58bb53a6b50e4bb638379f359886c3566bec55",
+      "RattleWasmOutput.WorkerHandoff.reuse-at": "d9172c5827291cb3610bcdbfda5d80450acd0ff048e491f350b7304ec1d50f08",
+      "RattleWasmOutput.WorkerPost.grow": "b025e8b4c041f88f29bf5aaf029a1167ef860724b2837d63bce5666cbcf8904c",
+      "RattleWasmOutput.WorkerPost.wake": "f733bdc9828a50842e77ef5c11eb9f5cb1a4991629ac1b300461dffd502e0c99",
+      "RattleWasmOutput.WorkerPost.exhausted": "7dbacbbcd10df12a49f143af0eb36b2b92589ddd26012f8655642bb667c4ca59"
     },
-    "closure": "0a28d9a98a3cd1164cfec783c32c2cf0afa8ddbf49b4a58a136decf5044866c3"
+    "closure": "e7a85800c96b28256b4c596f111d5fd559fc1edc3d53f70ec5c8d96058381cfa"
   },
   "contracts": {
     "native": [

@@ -316,7 +316,7 @@ test('Join nested workers and stop the process on a child abort', async () => {
                     timeout: 10_000,
                     maxBuffer: 4096
                 }))
-                checkDispatch(module, jobs[0])
+                checkDispatch(module, jobs)
             }
         }
     } finally {

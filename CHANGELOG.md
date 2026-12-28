@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Check a nested worker call](tools/wasm/tests/worker-dispatch.mjs) against the emitted WASM table and [follow the scan](tools/wasm/proofs/output/src/WorkerScan.antt) through reuse, a new worker or a full pool
 - [Reconcile AVM balances](tools/contracts/README.md#reconcile-avm-balances) by account, block and currency and inspect each transfer and economics record
 - [Inspect AVM messages](tools/contracts/README.md#inspect-avm-messages) by ID, account or DApp and replay the saved blocks offline
 - [Compare AVM payment traces](tools/contracts/README.md#compare-the-sdk-router-and-shellnet) and [replay FUEL exhaustion and frozen delivery](tools/contracts/README.md#check-fuel-exhaustion-and-frozen-delivery) from Shellnet blocks

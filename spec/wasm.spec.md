@@ -206,13 +206,32 @@ Compile the [nested workers](../tools/wasm/tests/workers.mjs) that print 42. The
 
 [Record both requests](../tools/wasm/tests/worker-observe.mjs) from the nested program in a separate run that calls each worker synchronously in its own instance with shared memory
 
-Use the first request to [check the sender](../tools/wasm/proofs/output/src/WorkerPost.antt) and the worker against the same module, starting after allocation
+Check the two calls in separate pool states after allocation
 
-In AnTT, [deliver the job](../tools/wasm/proofs/output/src/WorkerHandoff.antt) to pool slot 0 and enter the callback at table index 4, once with an empty pool and once with an idle worker
+Read the four operands and the [call to the host](../tools/wasm/proofs/output/src/WorkerPost.antt) from the same module as the callback
 
-Both schedules return 1 to the parent and put the job address in the first local of the callback
+The root has index 0 in the model and host slot `i` has index `i + 1`
 
-Keep the idle child's heap pointer and read the current shared memory even when its previous snapshot differs
+| Caller | Pool before the call | Expected result |
+|---|---|---|
+| Root | Empty | Start the first child at table entry 4 |
+| Root | One idle child | Reuse that child at table entry 4 |
+| First child | No other children | Pass its own busy slot and start a child at table entry 5 |
+| First child | Two idle children follow it | Reuse the first idle child at table entry 5 and leave the other unchanged |
+| Second child | First child idle | Reuse the earlier slot and return to the second child |
+| First child | All 16 children busy | Stop the supervisor with `worker-limit` before returning to the caller |
+
+For a [stable pool](../tools/wasm/proofs/output/src/WorkerScan.antt), check each earlier slot and rule out skipping an idle child
+
+Each [successful call](../tools/wasm/proofs/output/src/WorkerHandoff.antt) returns 1 and puts the job address in the first local of the callback
+
+A new worker starts with the module globals and a reused worker keeps its heap pointer
+
+Both read the current shared memory
+
+The recording supplies the arguments for both calls
+
+Connecting the two states still requires the intervening callback code and allocation
 
 Swap the region base and size in the helper and check that AnTT rejects the changed module even though both operands have type `i32`
 

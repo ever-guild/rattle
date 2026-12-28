@@ -19,11 +19,11 @@ ${name}-call arg base size ram sp hp lo tls =
 `
 }
 
-// Replay the first recorded job in two model schedules after allocation
-// Pool slot zero runs the callback at table index four in both schedules
-function handoff(spawn, body, target, job) {
-    const [slot, address, base, size] = job
-    assert.equal(slot, 4)
+// Check the two calls separately after allocation
+// The recording host supplies the operands and AnTT checks each model schedule
+function handoff(spawn, body, target, inner, jobs) {
+    assert.deepEqual(jobs.map(([slot]) => slot), [4, 5])
+    const [[, address, base, size], [, ptr, region, bytes]] = jobs
     // One size byte followed by a group of two i32 locals
     assert.deepEqual(body.subarray(0, 4), Buffer.from([body.length - 1, 1, 2, 127]))
     // AnTT checks the four local.get instructions, the call and its result branch
@@ -31,6 +31,8 @@ function handoff(spawn, body, target, job) {
     const setup = body.subarray(4, -27)
     const operand = body.subarray(-18)
     const cleanup = body.subarray(-11)
+    const second = `image site 5 ${inner} inner-path ${ptr} request ${region} ${bytes}
+        sender [] globals shared 5 ${spawn} setup operand cleanup`
     const actual = `image site 4 ${target} outer-path ${address} request ${base} ${size}
         sender [] globals shared 5 ${spawn} setup operand cleanup`
     return `
@@ -78,6 +80,68 @@ mod _ (request : ℕ) (globals previous : List ℕ) (shared : Shared) where
   next-job =
       let ok = WorkerPost.inspect ${actual} accepted in
       (WorkerPost.reuse ${actual} ok old regs).path
+
+  -- Model index 0 is the root and index 1 is the worker requesting a child
+  -- The sender skips its own busy slot before it can claim another
+  abbrev nested : WorkerPost.Check ${second}
+  nested = record { function = (refl, refl, refl); instruction = byte omega; binding = refl;
+      fits = (omega, (omega, (omega, (omega, tt)))) }
+
+  abbrev posted : Config
+  posted = WorkerPost.offer ${second}
+
+  abbrev answer : Config
+  answer = active (frame 1 [ 11 ] [ 1, 99 ] [] []) []
+      (record { globals = globals; memory = shared.memory })
+
+  abbrev callback : ℕ → Config
+  callback heap =
+      let code = implementation inner-path.image ${inner} in
+      let wrapper = frame 0 rest [] [ 5, ${ptr}, ${region}, ${bytes} ] [] in
+      active (frame 0 code.code [] (${ptr} ∷ zeros code.locals) []) [ wrapper ]
+        (record { globals = [ ${region + bytes}, heap, ${region + 240}, ${region} ]; memory = shared.memory })
+
+  mod _ (root : Config) where
+    pub nested-job : WorkerPath inner-path.image.guest inner-path.image.imports
+        (resting (WorkerPost.pending ${second} [ root, posted ] 1))
+        (resting (project [ root, answer ] [] shared (callback inner-path.image.initial.heap)))
+    nested-job =
+        let ok = WorkerPost.inspect ${second} nested in
+        (WorkerPost.grow ${second} ok [ root, posted ] 1 1 refl refl omega refl).path
+
+    abbrev spare : Config
+    spare = finished [] (record old { globals = [ 1, 57, 3, 4 ] })
+
+    abbrev two-idle : List Config
+    two-idle = [ root, posted, finished [] old, spare ]
+
+    pub first-idle : WorkerPath inner-path.image.guest inner-path.image.imports
+        (resting (WorkerPost.pending ${second} two-idle 1))
+        (resting (project [ root, answer ] [ spare ] shared (callback 23)))
+    first-idle =
+        let ok = WorkerPost.inspect ${second} nested in
+        (WorkerPost.wake ${second} ok two-idle 1 1 refl omega refl old regs refl).path
+
+    pub cannot-skip : clear two-idle 2 ≡ true → ⊥
+    cannot-skip bad = no-idle-before two-idle 2 1 bad omega old refl
+
+    pub earlier-slot : WorkerPath inner-path.image.guest inner-path.image.imports
+        (resting (WorkerPost.pending ${second} [ root, finished [] old, posted ] 2))
+        (resting (project [ root ] [ answer ] shared (callback 23)))
+    earlier-slot =
+        let ok = WorkerPost.inspect ${second} nested in
+        (WorkerPost.wake ${second} ok [ root, finished [] old, posted ] 2 0 refl omega refl old regs refl).path
+
+    abbrev busy : Config
+    busy = active sender [] old
+
+    abbrev occupied : List Config
+    occupied = [ root, posted, ${Array(15).fill('busy').join(', ')} ]
+
+    pub at-limit : WorkerPost.Exhausted ${second} occupied 1
+    at-limit =
+        let ok = WorkerPost.inspect ${second} nested in
+        WorkerPost.exhausted ${second} ok occupied 1 refl refl refl
 `
 }
 
@@ -111,7 +175,7 @@ function traps(bytes, slot) {
 
 // Both monomorphizations print as std::thread::run. The active element
 // segment decides which function gets the job at each slot.
-export function checkDispatch(bytes, job) {
+export function checkDispatch(bytes, jobs) {
     const { image, names, definitions, parts } = split(bytes)
     const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes))
     assert.equal(imports.at(-1).kind, 'memory')
@@ -166,14 +230,17 @@ ${checks}`
     const spawn = labels.indexOf('rt.spawn')
     assert.ok(spawn >= functions)
     const helper = definitions[spawn - functions].body
-    const post = handoff(spawn, helper, outer, job)
+    const post = handoff(spawn, helper, outer, inner, jobs)
     const schedule = `from RattleWasm.Execution use zeros
-from RattleWasm.Machine use Store, Frame, frame, active, finished
+from RattleWasm.Machine use Store, Frame, frame, active, finished, Config
 from RattleWasmOutput.WorkerTurn use Shared
 from RattleWasmOutput.WorkerFault use missing
 from RattleWasmOutput.WorkerDispatch use implementation
 from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, WorkerPath, project, resting
 from RattleWasmOutput.Sections use Registers
+from RattleWasmOutput.WorkerScan use clear, no-idle-before
+from std.Path use ◌≡◌
+from std.Bool use true
 use RattleWasmOutput.WorkerPost
 `
     verifyTerm(proof(image, schedule, `${post}

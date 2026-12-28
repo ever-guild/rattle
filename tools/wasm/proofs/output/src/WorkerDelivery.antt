@@ -35,7 +35,7 @@ mod _ (file : Image) (site : Site) (entry target : ℕ) (p : Path file site entr
   abbrev args : Words
   args = [ entry, address, base, bytes ]
 
-  abbrev initial : Words → Words → ℕ → Config
+  abbrev pub initial : Words → Words → ℕ → Config
   initial ram gs ptr = active (frame 0 wrapper.code [] [ entry, ptr, base, bytes ] []) []
       (record { globals = gs; memory = ram })
 

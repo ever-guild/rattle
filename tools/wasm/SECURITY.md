@@ -110,12 +110,21 @@ After allocation, the [sender](proofs/output/src/WorkerPost.antt) reads the tabl
 
 The [recording host](tests/worker-observe.mjs) runs each callback synchronously in a fresh instance with shared memory
 
-AnTT takes the first recorded job and [checks two schedules](proofs/output/src/WorkerHandoff.antt) for pool slot 0 and callback table entry 4
+AnTT checks [each call](tests/worker-dispatch.mjs) in a separate pool state
 
-- An empty pool starts a worker with the globals from the module
-- A pool with one idle worker reuses its heap pointer and reads the current shared memory
+The root requests table entry 4 and a child requests entry 5
 
-In both schedules the sender returns 1 while the child is at the first instruction of the callback
+The model puts the root at index 0 and the first child at index 1
+
+With the pool held fixed during a [scan](proofs/output/src/WorkerScan.antt), a child skips its own busy slot and cannot pass an idle child
+
+- A [new child](proofs/output/src/WorkerHandoff.antt) starts with the module globals after 16 misses if the counter has room
+- Reuse keeps the idle child's heap pointer and reads current shared memory, even when the child precedes the caller
+- With 16 busy children the supervisor can stop at the import with `worker-limit`
+
+Each successful path returns 1 to the caller and puts the job address in the first local of the callback
+
+The proof assumes the pool state for each call and leaves the code between the two calls open
 
 The [link to MIR](proofs/output/src/WorkerStart.antt) assumes a mapping from function indices to MIR functions and a successful allocation
 

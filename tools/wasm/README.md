@@ -304,7 +304,13 @@ The [join proof](proofs/output/src/WorkerJoin.antt) assumes the child publishes 
 
 Workers take a ticket for each nonempty stdout write. They publish complete writes in ticket order. If a worker stops halfway through a copy, the reader still sees the previous [complete prefix](proofs/output/src/Output.antt)
 
-Each idle worker can run the next job, including jobs started by another worker
+A worker can start another worker
+
+In the [nested example](tests/workers.mjs), the first child starts a second child and waits for it to return 42
+
+When the pool stays fixed during the [scan](proofs/output/src/WorkerScan.antt), the caller reuses the first idle worker
+
+AnTT [checks each call separately](SECURITY.md#check-the-evidence) from the four arguments of `spawn` to the first instruction of the callback
 
 The engine has its own call stack limit, Chromium exhausted it at 6,000 nested calls in the [thread diagnostic](vendor/diagnostic/threads/main.rs)
 

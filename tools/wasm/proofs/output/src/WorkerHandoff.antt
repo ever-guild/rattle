@@ -1,12 +1,12 @@
 -- Start with a parent waiting for spawn and end with the parent
 -- resumed, the queue empty and the child at its first instruction
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+from Prim.Native.Nat use ℕ, suc, ◌<◌, ◌≤◌
 from RattleWasm.Machine use Config, Store, finished
 from RattleWasm.Module use Module
 from RattleWasmOutput.ConcurrencySimulation use
-    WorkerSystem, spawn-import, project, complete-call, Sweep, observe, unallocated, scanned,
-    History, ticket, held, sent, begin-scan, finish-scan, fetch-add, reserve-job, send-job, collect, dispatched, dispatch-path,
-    reused, unpack, halves, reuse-child, advance, collected, WorkerPath, resting, moving
+    WorkerSystem, spawn-import, project, complete-call,
+    History, ticket, held, sent, fetch-add, reserve-job, send-job, collect, dispatched, dispatch-path,
+    reused, unpack, halves, reuse-child, WorkerPath, resting
 from RattleWasmOutput.CounterImage use Image
 from RattleWasmOutput.Host use Import, Site as Caller, Calls, calling, returned-to
 from RattleWasmOutput.Sections use Registers
@@ -14,8 +14,12 @@ from RattleWasmOutput.WorkerDispatch use Site, Path, linked, implementation
 from RattleWasmOutput.WorkerEntry use body
 from RattleWasmOutput.WorkerTurn use Shared
 use RattleWasmOutput.WorkerDelivery
-from std.List use List, [], ◌∷◌
-from std.Path use refl, subst, sym, ◌≡◌
+from RattleWasmOutput.WorkerScan use clear, pool, reach, present, around, append
+from native.List use set, length, length-set, get_elem?
+from std.Bool use true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
 
 mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
     (address base bytes : ℕ) (parent : Caller) (sh : Shared) where
@@ -38,48 +42,63 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site s
   abbrev pub idle : Store → WorkerSystem
   idle old = project [ request ] [] sh (finished [] old)
 
-  -- The parent occupies index zero, so all sixteen probes miss in an empty pool
-  scan : (left seen : ℕ) → seen + left ≡ 16 →
-      Sweep guest sh.memory 0 parent args [ request ] (suc seen) [ request ]
-  scan zero seen end =
-      let at-end : seen ≡ 16 = omega in
-      subst (λ n. Sweep guest sh.memory 0 parent args [ request ] (suc n) [ request ])
-        (sym at-end) (scanned [ request ] refl)
-  scan (suc left) seen end =
-      observe refl (unallocated [ request ] (suc seen) refl) (scan left (suc seen) omega)
+  -- The root or an active worker can start a child after sixteen misses
+  -- if the counter still has room
+  pub fresh-at : (ws : List Config) (id count : ℕ) →
+      get_elem? ws id ≡ some request → Calls imports parent spawn-import args →
+      length ws ≡ suc count → count < 16 → clear ws 16 ≡ true →
+      WorkerPath guest imports (resting (pool sh ws))
+        (resting (pool sh (set ws id resumed ++ [ child route.image.initial.heap ])))
+  fresh-at ws id count here calls size room ok =
+      let origin = pool sh ws in
+      let missed : History guest imports origin origin [ ticket id parent args 17 ] [] =
+            reach origin id parent args here calls omega 16 omega ok in
+      let reserved : History guest imports origin origin [] [ held id parent count args ] =
+            reserve-job origin [] [] id parent slot address base bytes count missed here
+              (fetch-add ws [] count omega) room in
+      let replied = complete-call origin id parent in
+      let posted : History guest imports origin replied [] [ sent id count args ] =
+            send-job origin [] [] [] id parent count args reserved here in
+      let adjacent : length (set ws id resumed) ≡ suc count =
+            omega (length-set ws id resumed) in
+      let arrived = WorkerDelivery.fresh file site slot target route address base bytes
+            origin replied [] [] [] id count posted (omega adjacent) room in
+      let last = collect replied [] [] id count args (child route.image.initial.heap) arrived.last in
+      dispatch-path guest imports (dispatched last)
 
   pub fresh : Calls imports parent spawn-import args →
       WorkerPath guest imports (resting alone) (resting (done route.image.initial.heap))
-  fresh calls =
-      let first : History guest imports alone alone [ ticket 0 parent args 1 ] [] =
-            begin-scan 0 parent args refl calls omega in
-      let missed : History guest imports alone alone [ ticket 0 parent args 17 ] [] =
-            finish-scan alone [] [] 0 parent args 1 [ request ] tt first (scan 16 0 refl) in
-      let reserved : History guest imports alone alone [] [ held 0 parent 0 args ] =
-            reserve-job alone [] [] 0 parent slot address base bytes 0 missed refl
-              (fetch-add [ request ] [] 0 refl) omega in
-      let replied = complete-call alone 0 parent in
-      let posted : History guest imports alone replied [] [ sent 0 0 args ] =
-            send-job alone [] [] [] 0 parent 0 args reserved refl in
-      let arrived = WorkerDelivery.fresh file site slot target route address base bytes
-            alone replied [] [] [] 0 0 posted refl omega in
-      let last : History guest imports alone (done route.image.initial.heap) [] [] =
-            collect replied [] [] 0 0 args (child route.image.initial.heap) arrived.last in
-      dispatch-path guest imports (dispatched last)
+  fresh calls = fresh-at [ request ] 0 0 refl calls refl omega refl
+
+  -- Only the caller and the first idle child change state
+  pub reuse-at : (ws : List Config) (id misses : ℕ) →
+      get_elem? ws id ≡ some request → Calls imports parent spawn-import args →
+      length ws ≤ 17 → clear ws misses ≡ true →
+      (old : Store) (regs : Registers old.globals) →
+      get_elem? ws (suc misses) ≡ some (finished [] old) →
+      WorkerPath guest imports (resting (pool sh ws))
+        (resting (pool sh (set (set ws id resumed) (suc misses) (child regs.heap))))
+  reuse-at ws id misses here calls size ok old regs found =
+      let origin = pool sh ws in
+      let inside = (present ws (suc misses) (finished [] old) found).0 in
+      let ready : History guest imports origin origin [ ticket id parent args (suc misses) ] [] =
+            reach origin id parent args here calls size misses (omega inside) ok in
+      let link = linked file route.image route.decoded site slot target
+            (implementation route.image target) route.route in
+      let next = reused origin id (suc misses) parent old (body site.imm)
+            [ slot, unpack (halves address), base, bytes ] in
+      let assigned : History guest imports origin next [] [] =
+            reuse-child origin [] [] id (suc misses) parent old slot address base bytes
+              route.image.dispatch (body site.imm) ready here (omega inside) found link.exported link.wrapper in
+      let start = WorkerDelivery.initial file site slot target route address base bytes
+            sh.memory old.globals (unpack (halves address)) in
+      let entered = around {m = guest} {imports = imports} sh (set ws id resumed) (suc misses)
+            start (child regs.heap) (omega (inside, length-set ws id resumed))
+            (λ left right. WorkerDelivery.collected file site slot target route address base bytes
+                left right sh old regs) in
+      append (dispatch-path guest imports (dispatched assigned)) entered
 
   pub reuse : Calls imports parent spawn-import args →
       (old : Store) (regs : Registers old.globals) →
       WorkerPath guest imports (resting (idle old)) (resting (done regs.heap))
-  reuse calls old regs =
-      let first : History guest imports (idle old) (idle old) [ ticket 0 parent args 1 ] [] =
-            begin-scan 0 parent args refl calls omega in
-      let link = linked file route.image route.decoded site slot target
-            (implementation route.image target) route.route in
-      let next = reused (idle old) 0 1 parent old (body site.imm)
-            [ slot, unpack (halves address), base, bytes ] in
-      let assigned : History guest imports (idle old) next [] [] =
-            reuse-child (idle old) [] [] 0 1 parent old slot address base bytes
-              route.image.dispatch (body site.imm) first refl omega refl link.exported link.wrapper in
-      let entered = WorkerDelivery.collected file site slot target route address base bytes
-            [ resumed ] [] sh old regs in
-      moving (advance first) (moving (advance assigned) (moving (collected assigned) entered))
+  reuse calls old regs = reuse-at [ request, finished [] old ] 0 0 refl calls omega refl old regs refl
