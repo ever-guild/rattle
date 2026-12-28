@@ -16,7 +16,7 @@ pub record Write : Type 0 where
     pub thread : ℕ
     pub bytes : Bytes
 
-abbrev request : Write → SystemRequest
+abbrev pub request : Write → SystemRequest
 request w = record { name = "write"; arguments = [ 1, length w.bytes ]; sent = [ w.bytes ] }
 
 abbrev pub exchange : Write → List Event

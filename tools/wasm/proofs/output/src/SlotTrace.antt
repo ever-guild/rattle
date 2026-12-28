@@ -1,0 +1,92 @@
+-- A physical slot can run more than one MIR thread. Read its binding
+-- when the request arrives and keep that thread for the reply.
+from Prim.Native.Nat use ℕ, suc, zero
+from RattleDenotation.Platform use Event
+from RattleMachine.Fairness use MayHang
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use PoolState, WorkerMove, events, system
+from RattleWasmOutput.EffectStep use Snapshot, Update
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.Output use Write, exchange
+from RattleWasmOutput.SlotTurn use Cursor, Next, keep, issue, receive, worker, phase
+from RattleWasmOutput.SlotWriter use attribution
+from native.List use take, drop
+from std.List use List, ◌++◌, append_assoc
+from std.Option use Option, some
+from std.Path use refl, ◌≡◌, ap, sym, subst, ◌∙◌
+
+abbrev pub label : Write → ℕ → Write
+label w id = record w { thread = id }
+
+abbrev sent : List Event → Write → List Event
+sent xs w = xs ++ take 1 (exchange w)
+
+abbrev returned : List Event → Write → List Event
+returned xs w = xs ++ drop 1 (exchange w)
+
+pub whole : (xs : List Event) (w : Write) → returned (sent xs w) w ≡ xs ++ exchange w
+whole xs w = append_assoc xs (take 1 (exchange w)) (drop 1 (exchange w))
+
+mod _ (m : Module) (imports : List Import) where
+  -- A missing binding cannot produce an exchange. Reusing the slot
+  -- later never changes an earlier request.
+  abbrev pub Row : (ℕ → Option ℕ) → {a b : Cursor m imports} →
+      Next m imports a b → List Event → List Event → Type 0
+  Row _ (keep _ _) before after = after ≡ before
+  Row bind (issue w _ _) before after =
+      (id : ℕ) × (bind w.thread ≡ some id) × (after ≡ sent before (label w id))
+  Row bind (receive {w = w}) before after =
+      (id : ℕ) × (bind w.thread ≡ some id) × (after ≡ returned before (label w id))
+
+  pub pair : {hang : MayHang} {s t : Snapshot} {a b : PoolState} {xs ys zs : List Event} →
+      (w : Write) → (step : WorkerMove m imports a b) →
+      (out : (system b).trace ≡ (system a).trace ++ exchange w) →
+      Update hang s t (worker step).child →
+      Row s.bind (issue w step out) xs ys →
+      Row t.bind (receive {w = w} {move = step} {out = out}) ys zs →
+      (id : ℕ) × (s.bind w.thread ≡ some id) × (t.bind w.thread ≡ some id)
+          × (zs ≡ xs ++ exchange (label w id))
+  pair {s = s} {t = t} {xs = xs} {ys = ys} w step out update request reply =
+      let child = (attribution step w out).1 in
+      let stable = update.same w.thread (λ change. cc (child, change)) in
+      let same : reply.0 ≡ request.0 = cc (reply.1, stable, request.1) in
+      (request.0, request.1, stable ∙ request.1,
+        reply.2 ∙ ap (λ i. returned ys (label w i)) same
+          ∙ ap (λ events. returned events (label w request.0)) request.2
+          ∙ whole xs (label w request.0))
+
+  pub unique-row : {bind : ℕ → Option ℕ} {a b : Cursor m imports} {xs ys zs : List Event} →
+      (move : Next m imports a b) → Row bind move xs ys → Row bind move xs zs → ys ≡ zs
+  unique-row (keep _ _) left right = left ∙ sym right
+  unique-row {xs = xs} (issue w _ _) left right =
+      left.2 ∙ ap (λ i. sent xs (label w i)) show ∙ sym right.2
+    where
+      show : left.0 ≡ right.0
+      show = cc (left.1, right.1)
+  unique-row {xs = xs} (receive {w = w}) left right =
+      left.2 ∙ ap (λ i. returned xs (label w i)) show ∙ sym right.2
+    where
+      show : left.0 ≡ right.0
+      show = cc (left.1, right.1)
+
+  pub raw : {a b : Cursor m imports} → (move : Next m imports a b) →
+      Row some move (events (phase m imports a)) (events (phase m imports b))
+  raw (keep _ same) = same
+  raw (issue w _ _) = (w.thread, refl, refl)
+  raw (receive {a = a} {w = w} {out = out}) =
+      (w.thread, refl, out ∙ sym (whole (system a).trace w))
+
+  mod _ (pool : ℕ → Cursor m imports)
+      (moves : (n : ℕ) → Next m imports (pool n) (pool (suc n)))
+      (bind : ℕ → ℕ → Option ℕ) where
+    pub record Transcript : Type 0 where
+      pub seen : ℕ → List Event
+      pub start : seen 0 ≡ events (phase m imports (pool 0))
+      pub row : (n : ℕ) → Row (bind n) (moves n) (seen n) (seen (suc n))
+
+    pub unique : (a b : Transcript) → (n : ℕ) → a.seen n ≡ b.seen n
+    unique a b zero = a.start ∙ sym b.start
+    unique a b (suc n) =
+        unique-row (moves n)
+            (subst (λ xs. Row (bind n) (moves n) xs (a.seen (suc n))) (unique a b n) (a.row n))
+            (b.row n)

@@ -18,6 +18,10 @@ pub mod Coherence
 pub mod FairSuffix
 pub mod SlotService
 pub mod SlotTurn
+pub mod SlotWriter
+pub mod SlotTrace
+pub mod WriteWorld
+pub mod WriteAdvance
 pub mod EffectStep
 pub mod EffectProgress
 pub mod AtomicStore

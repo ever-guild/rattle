@@ -8,6 +8,10 @@ import { verifyTerm } from '../proofs/entry.mjs'
 const source = readFileSync(new URL('./host-step.antt', import.meta.url), 'utf8')
 test('Check the host transitions and their exact successors', () => verifyTerm(source))
 
+test('Send byte 42 for the current thread and keep its identity through the reply', () => {
+    verifyTerm(readFileSync(new URL('./worker-write.antt', import.meta.url), 'utf8'))
+})
+
 const changes = [
     ['after-stop', 'deliver true threaded race c', 'deliver false threaded race c'],
     ['reverse-send', '1 site 15 second-job both-held', '0 site 15 second-job both-held'],

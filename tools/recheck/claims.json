@@ -347,14 +347,22 @@
       "RattleWasmOutput.SlotTurn.tick": "dae64637c0c2e331fbf6528d2a13b01a808da3e6636eb695aed6defb793d5942",
       "RattleWasmOutput.EffectStep.holds": "544d2299bc330a1481b0ee8956e9523f43838d7110f2449a3269ea765db949ca",
       "RattleWasmOutput.EffectStep.charge": "3e253e7d77b1766c234fc737071659de21b79b70dd8be401e094bc1f744528fc",
-      "RattleWasmOutput.EffectProgress.refine": "2ab21a2cff2b3a24bd9fb2e4b62651111d391452a735f8cc3a1c57da256a15f2",
+      "RattleWasmOutput.EffectProgress.refine": "e16a79d7b3d1b5521fb8b8a7637430da0fee165f238ae6a1f2ba42ea4f9ae14e",
       "RattleWasmOutput.AtomicStore.written": "9c358c80044d1e814f912dae8aa0ac99ed49a482e2f30696c5610e60ea00ed0b",
-      "RattleWasmOutput.AtomicAdvance.advance": "676c33387b4e305416150170f79253907f0f936d01e84ba6e19905a12d94e646",
+      "RattleWasmOutput.AtomicAdvance.advance": "a9372152f20ad196911d114d750af71c5493a68ac9d3a55676eab29a30082d62",
       "RattleWasmOutput.SlotTurn.committed": "de4ac455de3c81c25570f4fa07abd89431c74ca5b9f9c4f67ba4eefe15aa48c1",
       "RattleWasmOutput.SpawnAdvance.advance": "e46b9a67e7d0d4b208212bd9a9994d63628eaf1bfea582f96065aeb8485b453e",
-      "RattleWasmOutput.EffectLoop.installed": "9b56b726e0e341e9417a3dd7e79386f0e09c7e8f21ee72ccbdfdc1f4bc1061a9"
+      "RattleWasmOutput.EffectLoop.installed": "9b56b726e0e341e9417a3dd7e79386f0e09c7e8f21ee72ccbdfdc1f4bc1061a9",
+      "RattleWasmOutput.SlotWriter.attribution": "7555b9c60177e663f05f73a53aa29d021af87503be0cfc652803d42990ee3df5",
+      "RattleWasmOutput.SlotTrace.pair": "da427abdb124185fc1b5b568ef263b2f9e4808fbec38babc2a288891e949a9be",
+      "RattleWasmOutput.SlotTrace.unique": "5e33007fc88705bf0a510a707f9d859b0c8f147451c6724d9e3f045aea580491",
+      "RattleWasmOutput.SlotTrace.raw": "a6791fad4b0a4289c268b98fe816a36ccd04fc6f10a94da2ee4a2843288f76e0",
+      "RattleWasmOutput.WriteWorld.contents": "66c421e91de29729723d3f9afb6934709d8513d40e4dbf47978799c12b4ae358",
+      "RattleWasmOutput.WriteWorld.exact": "1c910c14af8888721ac5e9fb00609078bec2d35df511f36d1e6a3965455ec9b5",
+      "RattleWasmOutput.WriteWorld.finish": "cdf5d79af6bd49f808f30ec209834af84db3efc255c02c25451ab327fc7fab04",
+      "RattleWasmOutput.WriteAdvance.advance": "1fdce0eaa290e98117195a6b5977307875dca91b92ac6e15086872f469f6480c"
     },
-    "closure": "33bf2ced20916a9bb9d0cd324d64478ebfbedacd0120fac01d22b82fa705323e"
+    "closure": "657e6c0d3c21b9f1e91268f73ac0bd8ea089372adb1afb42fec5b0f6793ab261"
   },
   "contracts": {
     "native": [

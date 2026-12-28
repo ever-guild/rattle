@@ -198,6 +198,10 @@ The [store test](../tools/wasm/tests/effect-progress.antt) writes 42 at address 
 
 The [progress proof](../tools/wasm/proofs/output/src/EffectProgress.antt) needs a match for each pool move. Each runnable thread must have a slot. A continuously runnable slot must get a turn. Each write must eventually stop being skipped. The [installed loops](../tools/wasm/proofs/output/src/EffectLoop.antt) supply these proofs for the main worker
 
+Worker 1 writes byte 41. The [write test](../tools/wasm/tests/worker-write.antt) starts the next job with that exchange still in the log and worker 1 assigned to thread 2. A write of byte 42 adds a request and a reply for thread 2. The [trace](../tools/wasm/proofs/output/src/SlotTrace.antt) keeps the first exchange under thread 1. The [worker test](../tools/wasm/tests/worker-run.antt) checks the handoff separately
+
+For a successful [stdout write](../tools/wasm/proofs/output/src/WriteAdvance.antt), check the initialized MIR buffer against the same range in WASM memory. Follow the request and its reply separately. Both steps must keep memory intact
+
 The spawn check starts with a MIR invocation. Linking it to the caller's arguments and matching every transition of a compiled threaded program remain open
 
 The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution across shared writes and host calls for every supported program

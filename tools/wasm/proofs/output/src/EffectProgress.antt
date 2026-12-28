@@ -2,6 +2,7 @@
 -- moves. Each turn has its own memory image and its own MIR world.
 from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
 from RattleDenotation.Operations use Invocation
+from RattleDenotation.Platform use Event
 from RattleDenotation.Program use Program
 from RattleMachine.Fairness use Run, IsFair, MayHang, NeverHalts, Terminates, is_runnable
 from RattleMachine.Machine use State, running, halted, Starts, Steps, MayHaveTrace, trace_of
@@ -17,6 +18,7 @@ from RattleWasmOutput.MemorySimulation use BacksMemory
 from RattleWasmOutput.Scheduler use Weak, Local
 from RattleWasmOutput.SlotService use
     owner, assigned, selected, served, Assignment, service, awake as ready
+from RattleWasmOutput.SlotTrace use Transcript
 from RattleWasmOutput.SlotTurn use Cursor, Next, slots, tick, phase
 from std.Bool use Bool
 from std.List use List
@@ -33,19 +35,29 @@ abbrev pub backed : Option Memory → State → List ℕ → Type 0
 backed libs (running _ world) bytes = view libs bytes world.memory
 backed _ (halted _ _) _ = ⊥
 
-pub record Agrees (libs : Option Memory) (s : State) (t : Phase) : Type 0 where
-  pub history : trace_of s ≡ events t
+pub record At (libs : Option Memory) (s : State) (t : Phase) (seen : List Event) : Type 0 where
+  pub history : trace_of s ≡ seen
   pub bytes : backed libs s (memory t)
+
+abbrev pub Agrees : Option Memory → State → Phase → Type 0
+Agrees libs s t = At libs s t (events t)
 
 abbrev pub Covered : MayHang → Snapshot → Type 0
 Covered hang a = (id : ℕ) → awake hang a id → (slot : ℕ) × (a.bind slot ≡ some id)
 
-pub record Match (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
-    (a b : Snapshot) (x y : Cursor m imports) (move : Next m imports x y) : Type 0 where
-  pub preserve : Agrees libs (source a) (phase m imports x) → Agrees libs (source b) (phase m imports y)
+pub record Transition (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
+    (a b : Snapshot) (x y : Cursor m imports) (move : Next m imports x y)
+    (before after : List Event) : Type 0 where
+  pub preserve : At libs (source a) (phase m imports x) before → At libs (source b) (phase m imports y) after
   pub covers : Covered hang a
   pub change : Update hang a b (slots m imports move).child
   pub turn : Turn hang p a (owner a.bind (slots m imports move).actor) b
+
+abbrev pub Match : (libs : Option Memory) → (p : Program) → (hang : MayHang) →
+    (m : Module) → (imports : List Import) → (a b : Snapshot) → (x y : Cursor m imports) →
+    Next m imports x y → Type 0
+Match libs p hang m imports a b x y move = Transition libs p hang m imports a b x y move
+    (events (phase m imports x)) (events (phase m imports y))
 
 mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
     (pool : ℕ → Cursor m imports) (snap : ℕ → Snapshot)
@@ -66,14 +78,25 @@ mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (import
   abbrev pub plan : Type 0
   plan = Weak (assigned active bind) (selected active bind pick)
 
-  abbrev pub aligned : ℕ → Type 0
-  aligned n = Agrees libs (source (snap n)) (target n)
+  -- Compare the raw slot IDs or keep the owner at the time of each
+  -- exchange. A transcript must account for the actual move at every row.
+  pub data Names : Type 0 where
+    physical : Names
+    logical : Transcript m imports pool moves bind → Names
 
-  abbrev pub Link : ℕ → Type 0
-  Link n = Match libs p hang m imports (snap n) (snap (suc n)) (pool n) (pool (suc n)) (moves n)
+  abbrev pub history : Names → ℕ → List Event
+  history physical n = events (target n)
+  history (logical transcript) n = transcript.seen n
 
-  mod _ (links : (n : ℕ) → Link n) where
-    pub follows : aligned 0 → (n : ℕ) → aligned n
+  abbrev pub aligned : Names → ℕ → Type 0
+  aligned names n = At libs (source (snap n)) (target n) (history names n)
+
+  abbrev pub Link : Names → ℕ → Type 0
+  Link names n = Transition libs p hang m imports (snap n) (snap (suc n)) (pool n) (pool (suc n))
+      (moves n) (history names n) (history names (suc n))
+
+  mod _ (names : Names) (links : (n : ℕ) → Link names n) where
+    pub follows : aligned names 0 → (n : ℕ) → aligned names n
     follows initial zero = initial
     follows initial (suc n) = (links n).preserve (follows initial n)
 
@@ -114,13 +137,13 @@ mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (import
         pub served : IsFair hang execution.run
         pub observations : (n : ℕ) →
             (execution.run.state (execution.offset + n) ≡ source (snap n))
-            × (trace_of (execution.run.state (execution.offset + n)) ≡ events (target n))
+            × (trace_of (execution.run.state (execution.offset + n)) ≡ history names n)
             × backed libs (execution.run.state (execution.offset + n)) (memory (target n))
-        pub prefix : (n : ℕ) → MayHaveTrace p main (events (target n))
+        pub prefix : (n : ℕ) → MayHaveTrace p main (history names n)
         pub progress : Terminates p main (IsFair hang) → ⊥
 
       pub refine : plan → Retired (missed run) → Starts p main s →
-          Steps p s (source (snap 0)) → aligned 0 → Refinement
+          Steps p s (source (snap 0)) → aligned names 0 → Refinement
       refine turns ended begin path initial =
           let tail = fair turns ended in
           let combined = extend-late hang run alive tail ended s path in

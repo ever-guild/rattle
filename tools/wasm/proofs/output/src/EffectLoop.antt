@@ -15,7 +15,7 @@ from RattleWasmOutput.MirDecoder use Bytes
 from RattleWasmOutput.MirStartup use Host
 from RattleWasmOutput.Coherence use immediate, missed
 from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, resting, core-worker
-from RattleWasmOutput.EffectProgress use Covered, Match, plan, run, Refinement, refine
+from RattleWasmOutput.EffectProgress use Covered, Match, physical, plan, run, Refinement, refine
 from RattleWasmOutput.EffectStep use Snapshot, Turn, work, silent, step, source, awake
 from RattleWasmOutput.Host use Import
 from RattleWasmOutput.InstalledMemory use With
@@ -88,12 +88,12 @@ mod _ (p : Program) (l : Loaded p) (hang : MayHang) where
     schedule (suc _) n = (0, λ slot. absurd (cc slot.1))
 
     abbrev pub Checked : Type 0
-    Checked = Refinement (some libs) p hang m imports pool snap ticks links entry (source (snap 0))
+    Checked = Refinement (some libs) p hang m imports pool snap ticks physical links entry (source (snap 0))
 
     pub verify : With libs BacksMemory st.memory l.memory → Checked
     verify initial =
-        let execution = run (some libs) p hang m imports pool snap ticks links in
-        refine (some libs) p hang m imports pool snap ticks links entry (source (snap 0))
+        let execution = run (some libs) p hang m imports pool snap ticks physical links in
+        refine (some libs) p hang m imports pool snap ticks physical links entry (source (snap 0))
             schedule (immediate (missed execution) (λ n. (pay (r.turns n)).1))
             (beginning p l m st r) (no_steps _) (record { history = refl; bytes = initial })
 

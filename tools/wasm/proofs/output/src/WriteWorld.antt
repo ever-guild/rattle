@@ -1,0 +1,115 @@
+-- A successful Linux write reads the bytes from the MIR allocation.
+-- Neither half of the exchange changes that allocation.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌<◌
+from RattleDenotation.Operations use await_reply
+from RattleDenotation.Platform use Exchange, Buffer, OpenCall, requested, replied
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.MemoryOp use load
+from RattleLanguage.Syntax use IntTy
+from RattleLanguage.Target use Target, signed_word
+from RattleLanguage.Value use Pointer, Provenance, Value, byte, int, ptr, fits
+from RattleMachine.World use World, perform, perform_plain, sent_numbers, send_buffers, start_call
+from RattleMachineTests.Linux use linux
+from RattleMemory.Memory use load_bytes, perform_memory
+from RattleMemory.Result use done, assume
+from RattleWasmOutput.MemoryRead use Reflects, read as loaded-window, slice, slice-size
+from RattleWasmOutput.MemorySimulation use BacksMemory
+from RattleWasmOutput.MirEvents use Ensures, at, then, yes
+from RattleWasmOutput.Output use request
+from native.List use length
+from std.Bool use false, ◌&&◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use refl, ◌≡◌, sym, ap, ◌∙◌
+
+abbrev pub args : IntTy → IntTy → Pointer → ℕ → List Value
+args f b p n = [ int f (pos 1), ptr p, int b (pos n) ]
+
+mod _ (t : Target) (me : ℕ) (w : World) (p : Pointer) (n : ℕ) where
+  loaded : Ensures (perform_memory t (load p n 1) tt w.memory) λ pair.
+      (load_bytes w.memory p n 1 ≡ done pair.0) × (pair.1 ≡ w.memory)
+  loaded = then (load_bytes w.memory p n 1) _ λ _ eq. yes (eq, refl)
+
+  read : Ensures (perform_plain t me (load p n 1) tt w) λ pair.
+      (load_bytes w.memory p n 1 ≡ done pair.0) × (pair.1.memory ≡ w.memory)
+        × (pair.1.sleepers ≡ w.sleepers)
+  read = then (perform_memory t (load p n 1) tt w.memory) _ λ pair eq.
+      then _ _ λ _ _. let ok = at loaded {a = pair} eq in yes (ok.0, ok.1, refl)
+
+  buffer : (junk : ℕ → ℕ) →
+      Ensures (send_buffers t me junk [ record { start = p; size = n } ] w) λ pair.
+        (bytes : Bytes) × (load_bytes w.memory p n 1 ≡ done bytes)
+          × (pair.0 ≡ [ sent_numbers n bytes (λ i. junk (p.address + i)) ])
+          × (pair.1.memory ≡ w.memory) × (pair.1.sleepers ≡ w.sleepers)
+  buffer junk = then (perform_plain t me (load p n 1) tt w) _ λ got eq.
+      let read-ok = at read {a = got} eq in yes (got.0, read-ok.0, refl, read-ok.1, read-ok.2)
+
+  pub record Sent (junk : ℕ → ℕ) (it : OpenCall) (after : World) : Type 0 where
+    pub bytes : Bytes
+    pub load-ok : load_bytes w.memory p n 1 ≡ done bytes
+    pub arguments : it.request.arguments ≡ [ 1, n ]
+    pub contents : it.request.sent ≡ [ sent_numbers n bytes (λ i. junk (p.address + i)) ]
+    pub output : it.request.name ≡ "write"
+    pub returns : it.row.exits ≡ false
+    pub empty : it.filled ≡ []
+    pub trace : after.trace ≡ w.trace ++ [ requested me it.request ]
+    pub memory : after.memory ≡ w.memory
+    pub sleeping : after.sleepers ≡ w.sleepers
+
+  pub submit : (f b : IntTy) (junk : ℕ → ℕ) →
+      Ensures (start_call t me (linux "write") "write" (args f b p n) junk w) λ pair.
+        Sent junk pair.0 pair.1
+  submit f b junk =
+      then (send_buffers t me junk [ record { start = p; size = n } ] w) _ λ got eq.
+      let (bytes, ok, sent, same, state) = at (buffer junk) {a = got} eq in
+      yes (record { bytes = bytes; load-ok = ok; arguments = refl; contents = sent;
+        output = refl; returns = refl; empty = refl; trace = refl; memory = same; sleeping = state })
+
+pub finish : (t : Target) (me : ℕ) (w : World) (it : OpenCall) (n : ℕ) → it.filled ≡ [] →
+    Ensures (perform t me (await_reply it) ([], pos n) w) λ pair.
+      (pair.1.memory ≡ w.memory) × (pair.1.trace ≡ w.trace ++
+        [ replied me (record { request = it.request; received = []; result = pos n }) ])
+finish t me w it n empty = at-empty it.filled empty
+  where
+    at-empty : (buffers : List Buffer) → buffers ≡ [] →
+        Ensures (perform t me (await_reply (record it { filled = buffers })) ([], pos n) w) λ pair.
+          (pair.1.memory ≡ w.memory) × (pair.1.trace ≡ w.trace ++
+            [ replied me (record { request = it.request; received = []; result = pos n }) ])
+    at-empty [] _ =
+        let reply : Exchange = record { request = it.request; received = []; result = pos n } in
+        then (assume (fits (signed_word t) (pos n) && it.row.allows w.trace reply)) _ λ _ _.
+            yes (refl, refl)
+    at-empty (_ ∷ _) bad = absurd (cc bad)
+
+-- Reading an uninitialized byte lets the MIR machine choose any value.
+-- Only an initialized range fixes the output for every choice of junk.
+abbrev pub Initialized : Bytes → ℕ → Type 0
+Initialized bytes n = (i : ℕ) → i < n →
+    (v : ℕ) × (pr : Provenance) × bytes i ≡ byte v pr
+
+pub contents : (n : ℕ) (bytes : Bytes) (junk : ℕ → ℕ) (xs : List ℕ) →
+    length xs ≡ n → Reflects bytes xs n → Initialized bytes n →
+    sent_numbers n bytes junk ≡ xs
+contents zero _ _ [] _ _ _ = refl
+contents zero _ _ (_ ∷ _) len _ _ = absurd (cc len)
+contents (suc _) _ _ [] len _ _ = absurd (cc len)
+contents (suc n) bytes junk (x ∷ xs) len same init =
+    let (v, pr, first) = init 0 omega in
+    let eq : x ≡ v = cc (same 0 omega v pr first) in
+    let rest = contents n (λ i. bytes (suc i)) (λ i. junk (suc i)) xs (cc len)
+        (λ i bound. same (suc i) omega) (λ i bound. init (suc i) omega) in
+    rw (first, eq, rest) refl
+
+pub exact : (t : Target) (me : ℕ) (w : World) (p : Pointer) (n : ℕ) (junk : ℕ → ℕ)
+    (it : OpenCall) (after : World) (bs : List ℕ) (sent : Sent t me w p n junk it after) →
+    BacksMemory bs w.memory → 0 < n → Initialized sent.bytes n →
+    it.request ≡ request (record { thread = me; bytes = slice bs p.address n })
+exact t me w p n junk it after bs sent backed positive init =
+    let window = loaded-window w.memory bs p n 1 sent.bytes backed positive sent.load-ok in
+    let size = slice-size bs p.address n window.fits in
+    let copied = contents n sent.bytes (λ i. junk (p.address + i)) (slice bs p.address n)
+        size window.bytes init in
+    let payload = sent.contents ∙ ap (λ ys. [ ys ]) copied in
+    let arguments = sent.arguments ∙ ap (λ k. [ 1, k ]) (sym size) in
+    let name = sent.output in
+    rw (sym name, sym arguments, sym payload) refl
