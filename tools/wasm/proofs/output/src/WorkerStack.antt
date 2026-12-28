@@ -1,0 +1,170 @@
+-- Run rt.spawn up to each call to the allocator and from each reply.
+-- Keep the raw request in local 2, even when two sizes round to the same page.
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌^◌, ◌%◌, ◌≤◌, ◌<◌, bit_and
+from RattleWasm.Binary use byte, positive
+from RattleWasm.Execution use
+    zeros, literal, get-local, set-local, tee-local, binary-step, unary-step
+from RattleWasm.Machine use
+    Frame, frame, exit, Store, Config, active, Run, halt, next, plain, call, constant64,
+    if-taken, if-skipped, then-taken, else-taken, else-end, end, back, by-return
+from RattleWasm.Module use Module, Code
+from RattleWasm.Numeric use eqz32, eqz64, extend-u, gt64, add64, and64, wrap
+from RattleWasmOutput.CoreLookup use Declared, resolve
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.WorkerCall use capacity
+from RattleWasmOutput.WorkerStackCode use
+    setup, allocate, taken, take-region, map-pages, standard, custom, default-size,
+    missing, mapped, refused, maximum, padding, mask
+from native.Bits use bit_and-bit_not-two-pow-sub-one
+from native.Bool use eqb-eq-false_iff, ltb-eq-true_iff, ltb-eq-false_iff
+from native.Nat use mod-eq_of_lt
+from std.List use List, [], ◌∷◌
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+abbrev pub bytes : ℕ → ℕ
+bytes = capacity 240 2097152
+
+abbrev aligned : ℕ → ℕ
+aligned n = bit_and ((n + 65775) % 2 ^ 64) 18446744073709486080 % 2 ^ 32
+
+pub size : (n : ℕ) → suc n ≤ 1073741824 → aligned (suc n) ≡ bytes (suc n)
+size n fits =
+    let room : suc n + 65775 < 2 ^ 64 = omega in
+    let mask = bit_and-bit_not-two-pow-sub-one 64 16 (suc n + 65775) room in
+    rw (mod-eq_of_lt room, mask) (omega (fits))
+
+abbrev pub failed : Frame → Frame
+failed (frame arity code stack ls labels) = frame arity code (0 ∷ stack) ls labels
+
+mod _ (m : Module) (slot address : ℕ) (tail : Bytes) (parent : Frame) (cs : List Frame) where
+  abbrev locals : ℕ → ℕ → ℕ → Bytes
+  locals request base count = [ slot, address, request, base, count ]
+
+  abbrev pub initial : ℕ → Store → Config
+  initial request st =
+      active (frame 1 (setup tail) [] (locals request 0 0) []) (parent ∷ cs) st
+
+  abbrev pub ready : ℕ → ℕ → Store → Config
+  ready request base st =
+      active (frame 1 tail [] (locals request base (bytes request)) []) (parent ∷ cs) st
+
+  abbrev pub check : ℕ → ℕ → Store → Config
+  check request base st =
+      active (frame 1 (allocate tail) [] (locals request base (bytes request)) []) (parent ∷ cs) st
+
+  abbrev held : Bytes → Frame
+  held stack = frame 1 (taken (allocate tail)) stack (locals 0 0 2162688) [ exit 0 (allocate tail) 0 ]
+
+  abbrev pub pop : Code → Store → Config
+  pop c st = active (frame 1 c.code [] (zeros c.locals) []) (held [] ∷ parent ∷ cs) st
+
+  abbrev pub popped : ℕ → Store → Config
+  popped base st = active (held [ base ]) (parent ∷ cs) st
+
+  pub lookup : (c : Code) → Declared m 19 take-region c → (st : Store) →
+      Run m 6 (initial 0 st) (pop c st)
+  lookup c fn st =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step eqz64)) (
+      next (then-taken {ty = none} (standard _) (custom _) omega) (
+      next (plain (literal (default-size _))) (
+      next (plain (set-local (byte omega) omega)) (
+      next (call (byte omega) (resolve m 19 take-region c fn) omega) halt)))))
+
+  pub tested : (base : ℕ) (st : Store) → Run m 2 (popped base st) (check 0 base st)
+  tested base st = next (plain (set-local (byte omega) omega)) (next else-end halt)
+
+  pub reuse : (base : ℕ) → 0 < base → (st : Store) →
+      Run m 3 (check 0 base st) (ready 0 base st)
+  reuse base nonzero st =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step eqz32)) (
+      rw ((eqb-eq-false_iff base 0).1 (λ bad. omega)) (next (if-skipped (missing tail)) halt)))
+
+  abbrev waiting : ℕ → Bytes → Frame
+  waiting request stack =
+      frame 1 (mapped tail) stack (locals request 0 (bytes request)) [ exit 0 tail 0 ]
+
+  abbrev pub grow : ℕ → Code → Store → Config
+  grow request c st =
+      active (frame 1 c.code [] (bytes request ∷ zeros c.locals) [])
+        (waiting request [] ∷ parent ∷ cs) st
+
+  abbrev pub grown : ℕ → ℕ → Store → Config
+  grown request result st = active (waiting request [ result ]) (parent ∷ cs) st
+
+  pub pages : (request : ℕ) (c : Code) → Declared m 6 map-pages c → (st : Store) →
+      Run m 6 (check request 0 st) (grow request c st)
+  pages request c fn st =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step eqz32)) (
+      next (if-taken (missing tail) omega) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step extend-u)) (
+      next (call (byte omega) (resolve m 6 map-pages c fn) omega) halt)))))
+
+  pub received : (request base : ℕ) → 0 < base → base < 2 ^ 32 → (st : Store) →
+      Run m 5 (grown request base st) (ready request base st)
+  received request base nonzero fits st =
+      next (plain (unary-step wrap)) (
+      rw (mod-eq_of_lt fits) (
+      next (plain (tee-local (byte omega) omega)) (
+      next (plain (unary-step eqz32)) (
+      rw ((eqb-eq-false_iff base 0).1 (λ bad. omega)) (
+      next (if-skipped (refused _)) (next end halt))))))
+
+  pub rounded : (n : ℕ) → suc n ≤ 1073741824 → (st : Store) →
+      Run m 15 (initial (suc n) st) (check (suc n) 0 st)
+  rounded n fits st =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step eqz64)) (
+      rw ((eqb-eq-false_iff (suc n) 0).1 (λ bad. omega)) (
+      next (else-taken {ty = none} (standard _) (custom _)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (constant64 (maximum _)) (
+      next (plain (binary-step gt64
+          (rw ((ltb-eq-false_iff 1073741824 (suc n)).1 fits) refl))) (
+      next (if-skipped (refused _)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (constant64 (padding _)) (
+      next (plain (binary-step add64 refl)) (
+      next (constant64 (mask _)) (
+      next (plain (binary-step and64 refl)) (
+      next (plain (unary-step wrap)) (
+      rw (size n fits) (
+      next (plain (set-local (byte omega) omega)) (next end halt))))))))))))))))
+
+  pub too-large : (n : ℕ) → 1073741824 < suc n → (st : Store) →
+      Run m 9 (initial (suc n) st) (active (failed parent) cs st)
+  too-large n over st = resume parent
+    where
+      resume : (p : Frame) →
+          Run m 9 (active (frame 1 (setup tail) [] (locals (suc n) 0 0) []) (p ∷ cs) st)
+            (active (failed p) cs st)
+      resume (frame _ _ _ _ _) =
+          next (plain (get-local (byte omega) refl)) (
+          next (plain (unary-step eqz64)) (
+          rw ((eqb-eq-false_iff (suc n) 0).1 (λ bad. omega)) (
+          next (else-taken {ty = none} (standard _) (custom _)) (
+          next (plain (get-local (byte omega) refl)) (
+          next (constant64 (maximum _)) (
+          next (plain (binary-step {z = 1} gt64
+              (rw ((ltb-eq-true_iff 1073741824 (suc n)).1 over) refl))) (
+          next (if-taken (refused _) omega) (
+          next (plain (literal (positive omega omega (λ _. omega)))) (
+          next (back by-return) halt)))))))))
+
+  pub no-pages : (request : ℕ) (st : Store) →
+      Run m 6 (grown request 0 st) (active (failed parent) cs st)
+  no-pages request st = resume parent
+    where
+      resume : (p : Frame) →
+          Run m 6 (active (waiting request [ 0 ]) (p ∷ cs) st) (active (failed p) cs st)
+      resume (frame _ _ _ _ _) =
+          next (plain (unary-step wrap)) (
+          next (plain (tee-local (byte omega) omega)) (
+          next (plain (unary-step eqz32)) (
+          next (if-taken (refused _) omega) (
+          next (plain (literal (positive omega omega (λ _. omega)))) (
+          next (back by-return) halt)))))

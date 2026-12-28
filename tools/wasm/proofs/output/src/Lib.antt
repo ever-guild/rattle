@@ -181,6 +181,9 @@ pub mod WorkerSource
 pub mod WorkerInstances
 pub mod WorkerRecovery
 pub mod WorkerTransfer
+pub mod WorkerStackCode
+pub mod WorkerStack
+pub mod WorkerRegion
 pub mod WordMethod
 pub mod WordCode
 pub mod WrappingSource

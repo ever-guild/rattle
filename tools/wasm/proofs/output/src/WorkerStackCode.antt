@@ -1,0 +1,118 @@
+-- The nested example uses a 2 MiB default stack and 240 bytes of TLS.
+-- Read every immediate in rt.spawn up to the four loads for the host.
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleWasm.Binary use
+    Signed32, Signed64, byte, positive, more, positive64, negative64, more64
+from RattleWasm.Numeric use i32, i64, eqz32, extend-u, gt64, add64, and64, wrap
+from RattleWasm.Typing use
+    Context, Signature, Expression, next, end, get, set, tee, const, const64,
+    binary-op, unary-op, if-then, call, leave
+from RattleWasmOutput.MirDecoder use Bytes
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Path use refl
+
+abbrev pub take-region : Signature
+take-region = record { parameters = []; results = [ i32 ] }
+
+abbrev pub map-pages : Signature
+map-pages = record { parameters = [ i64 ]; results = [ i64 ] }
+
+-- Only these two function types occur in the block rules. Execution
+-- checks each actual callee against the same module as rt.spawn.
+abbrev fill : ℕ → List Signature → List Signature
+fill zero xs = xs
+fill (suc n) xs = take-region ∷ fill n xs
+
+abbrev pub ctx : Context
+ctx = record {
+    functions = fill 6 (map-pages ∷ fill 12 [ take-region ]);
+    locals = [ i32, i64, i64, i32, i32 ]; results = [ i32 ]; globals = []; memory = true
+  }
+
+abbrev pub reject : Bytes → Bytes
+reject tail = 65 ∷ 0 ∷ 15 ∷ 11 ∷ tail
+
+abbrev pub mapped : Bytes → Bytes
+mapped tail = 167 ∷ 34 ∷ 3 ∷ 69 ∷ 4 ∷ 64 ∷ reject (11 ∷ tail)
+
+abbrev pub fresh : Bytes → Bytes
+fresh tail = 32 ∷ 4 ∷ 173 ∷ 16 ∷ 6 ∷ mapped tail
+
+abbrev pub allocate : Bytes → Bytes
+allocate tail = 32 ∷ 3 ∷ 69 ∷ 4 ∷ 64 ∷ fresh tail
+
+abbrev pub round : Bytes → Bytes
+round tail = 32 ∷ 2 ∷ 66 ∷ 239 ∷ 129 ∷ 4 ∷ 124 ∷ 66 ∷ 128 ∷ 128 ∷ 124 ∷ 131 ∷
+    167 ∷ 33 ∷ 4 ∷ 11 ∷ tail
+
+abbrev pub limit : Bytes → Bytes
+limit tail = 32 ∷ 2 ∷ 66 ∷ 128 ∷ 128 ∷ 128 ∷ 128 ∷ 4 ∷ 86 ∷ 4 ∷ 64 ∷ reject (round tail)
+
+abbrev pub taken : Bytes → Bytes
+taken tail = 33 ∷ 3 ∷ 5 ∷ limit tail
+
+abbrev pub usual : Bytes → Bytes
+usual tail = 65 ∷ 128 ∷ 128 ∷ 132 ∷ 1 ∷ 33 ∷ 4 ∷ 16 ∷ 19 ∷ taken tail
+
+abbrev pub setup : Bytes → Bytes
+setup tail = 32 ∷ 2 ∷ 80 ∷ 4 ∷ 64 ∷ usual (allocate tail)
+
+pub default-size : (tail : Bytes) →
+    Signed32 5 (128 ∷ 128 ∷ 132 ∷ 1 ∷ tail) 2162688 tail
+default-size _ =
+    more {left = 5} {high = 16896} omega omega omega (
+    more {left = 4} {high = 132} omega omega omega (
+    more {left = 3} {high = 1} omega omega omega (positive {left = 2} omega omega (λ _. omega))))
+
+pub maximum : (tail : Bytes) →
+    Signed64 10 (128 ∷ 128 ∷ 128 ∷ 128 ∷ 4 ∷ tail) 1073741824 tail
+maximum _ =
+    more64 {left = 10} {high = 8388608} omega omega omega (
+    more64 {left = 9} {high = 65536} omega omega omega (
+    more64 {left = 8} {high = 512} omega omega omega (
+    more64 {left = 7} {high = 4} omega omega omega (positive64 {left = 6} omega omega (λ bad. omega)))))
+
+pub padding : (tail : Bytes) → Signed64 10 (239 ∷ 129 ∷ 4 ∷ tail) 65775 tail
+padding _ =
+    more64 {left = 10} {high = 513} omega omega omega (
+    more64 {left = 9} {high = 4} omega omega omega (positive64 {left = 8} omega omega (λ bad. omega)))
+
+pub mask : (tail : Bytes) → Signed64 10 (128 ∷ 128 ∷ 124 ∷ tail) 18446744073709486080 tail
+mask _ =
+    more64 {left = 10} {high = 18446744073709551104} omega omega omega (
+    more64 {left = 9} {high = 18446744073709551612} omega omega omega (negative64 {left = 8} omega omega omega (λ bad. omega)))
+
+pub refused : (tail : Bytes) → Expression ctx [ [], [], [ i32 ] ] 11 (reject tail) [] [] tail
+refused _ = next (const (positive omega omega (λ _. omega))) (next (leave {before = []}) end)
+
+pub standard : (tail : Bytes) → Expression ctx [ [], [ i32 ] ] 5 (usual tail) [] [] (limit tail)
+standard _ =
+    next (const (default-size _)) (
+    next (set {ty = i32} (byte omega) refl) (
+    next (call {f = take-region} {s = []} (byte omega) refl) (
+    next (set {ty = i32} (byte omega) refl) end)))
+
+pub custom : (tail : Bytes) → Expression ctx [ [], [ i32 ] ] 11 (limit tail) [] [] tail
+custom _ =
+    next (get {ty = i64} (byte omega) refl) (
+    next (const64 (maximum _)) (
+    next (binary-op gt64) (
+    if-then (refused _) (
+    next (get {ty = i64} (byte omega) refl) (
+    next (const64 (padding _)) (
+    next (binary-op add64) (
+    next (const64 (mask _)) (
+    next (binary-op and64) (
+    next (unary-op wrap) (
+    next (set {ty = i32} (byte omega) refl) end))))))))))
+
+pub missing : (tail : Bytes) → Expression ctx [ [], [ i32 ] ] 11 (fresh tail) [] [] tail
+missing _ =
+    next (get {ty = i32} (byte omega) refl) (
+    next (unary-op extend-u) (
+    next (call {f = map-pages} {s = []} (byte omega) refl) (
+    next (unary-op wrap) (
+    next (tee {ty = i32} (byte omega) refl) (
+    next (unary-op eqz32) (
+    if-then (refused _) end))))))

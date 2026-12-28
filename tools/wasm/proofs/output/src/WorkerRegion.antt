@@ -1,0 +1,174 @@
+-- The host sees a page count in bytes. MIR keeps the requested size and
+-- pointer provenance. Run the helper on both sides of each allocator call.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌^◌, ◌≤◌, ◌<◌
+from RattleWasm.Machine use Config, Frame, Store, Run, active, frame, halt, next
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use spawn-import
+from RattleWasmOutput.CoreLookup use Declared
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.Host use Calls
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.Sections use WorkerImage
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation
+from RattleWasmOutput.WorkerPost use Match, helper, operands, caller, offer, call, push
+from RattleWasmOutput.WorkerStack use
+    bytes, initial, ready, pop, popped, grow, grown, failed, lookup, tested, reuse,
+    pages, received, rounded, too-large, no-pages
+from RattleWasmOutput.WorkerStackCode use setup, take-region, map-pages
+from RattleWasmOutput.WorkerTurn use Shared
+from native.Decide use dec_lt
+from native.Nat use add-suc, suc-add
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌
+
+pub record Check (h : WorkerImage) (prefix : Bytes) : Type 0 where
+  pub exact : prefix ≡ setup []
+  pub take : Declared h.guest 19 take-region (implementation h 19)
+  pub map : Declared h.guest 6 map-pages (implementation h 6)
+
+abbrev pub found : Bytes → Option WorkerImage → Type 0
+found prefix (some h) = Check h prefix
+found _ none = ⊥
+
+pub join : {m : Module} {x y z : Config} {i j : ℕ} →
+    Run m i x y → Run m j y z → Run m (i + j) x z
+join {i = i} halt rest = remaining i rest
+  where
+    remaining : (a : ℕ) {m : Module} {b : ℕ} {x y : Config} → Run m b x y → Run m (a + b) x y
+    remaining a halt = halt
+    remaining a {b = suc b} (next first p) = rw (add-suc a b) (next first (remaining a p))
+join {i = suc i} {j} (next first path) rest = rw (suc-add i j) (next first (join path rest))
+
+mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
+    (address : ℕ) (parent : Frame) (cs : List Frame)
+    (port index : ℕ) (prefix operand cleanup : Bytes) where
+  abbrev h : WorkerImage
+  h = route.image
+  abbrev tail : Bytes
+  tail = operands operand
+  abbrev pub args : ℕ → ℕ → Bytes
+  args request base = [ slot, address, base, bytes request ]
+
+  mod _ (request base : ℕ) (gs : Bytes) (sh : Shared) where
+    abbrev st : Store
+    st = record { globals = gs; memory = sh.memory }
+
+    abbrev wire : Config
+    wire = offer file site slot target route address request base (bytes request)
+        parent cs gs sh port index prefix operand cleanup
+
+    pub record Sent : Type 0 where
+      pub checked : Match h (args request base) port index prefix operand cleanup
+      pub registered : Calls h.imports
+          (caller file site slot target route address request base (bytes request)
+              parent cs gs sh port index prefix operand cleanup)
+          spawn-import (args request base)
+      pub loaded : Run h.guest 4 (ready h.guest slot address tail parent cs request base st) wire
+
+    pub send : {previous : Bytes} → Match h previous port index prefix operand cleanup →
+        slot < 64 → address < 2 ^ 64 → request ≤ 1073741824 → base < 2 ^ 32 → Sent
+    send old small valid fits bounded =
+        let proof : Match h (args request base) port index prefix operand cleanup =
+              record { function = old.function; instruction = old.instruction; binding = old.binding;
+                       fits = (omega, (valid, (bounded, (within request fits, tt)))) } in
+        record {
+          checked = proof;
+          registered = call file site slot target route address request base (bytes request)
+              parent cs gs sh port index prefix operand cleanup proof;
+          loaded = push file site slot target route address request base (bytes request)
+              parent cs gs sh port index prefix operand cleanup
+        }
+      where
+        within : (n : ℕ) → n ≤ 1073741824 → bytes n < 2 ^ 32
+        within zero _ = omega
+        within (suc n) fits = omega
+
+  -- The allocator changes the store. Start at its actual return point,
+  -- with the same caller and the address it returned on the operand stack.
+  abbrev next-pages : ℕ → Store → Config
+  next-pages n = grow h.guest slot address tail parent cs n (implementation h 6)
+
+  abbrev declined : Store → Config
+  declined st = active (failed parent) cs st
+
+  pub record Result (request : ℕ) : Type 0 where
+    pub ok : (base : ℕ) → 0 < base → base < 2 ^ 32 → (gs : Bytes) (sh : Shared) →
+        Sent request base gs sh ×
+        Run h.guest 9
+          (grown h.guest slot address tail parent cs request base
+            (record { globals = gs; memory = sh.memory }))
+          (wire request base gs sh)
+    pub empty : (st : Store) →
+        Run h.guest 6 (grown h.guest slot address tail parent cs request 0 st) (declined st)
+
+  pub data Flow (origin : Config) (st : Store) : ℕ → Type 0 where
+    default :
+        Run h.guest 20 origin (pop h.guest slot address tail parent cs (implementation h 19) st) →
+        ((base : ℕ) → 0 < base → base < 2 ^ 32 → (gs : Bytes) (sh : Shared) →
+          Sent 0 base gs sh ×
+          Run h.guest 9 (popped h.guest slot address tail parent cs base
+              (record { globals = gs; memory = sh.memory })) (wire 0 base gs sh)) →
+        ((mid : Store) → Run h.guest 8 (popped h.guest slot address tail parent cs 0 mid)
+          (next-pages 0 mid)) →
+        Result 0 → Flow origin st 0
+    custom : {n : ℕ} → suc n ≤ 1073741824 →
+        Run h.guest 35 origin (next-pages (suc n) st) →
+        Result (suc n) → Flow origin st (suc n)
+    rejected : {n : ℕ} → 1073741824 < suc n →
+        Run h.guest 23 origin (declined st) → Flow origin st (suc n)
+
+  mod _ {previous : Bytes} (proof : Match h previous port index prefix operand cleanup)
+      (code : Check h prefix) (small : slot < 64) (valid : address < 2 ^ 64) where
+    result : (n : ℕ) → n ≤ 1073741824 → Result n
+    result n fits = record {
+        ok = λ base nz room gs sh.
+            let ok = send n base gs sh proof small valid fits room in
+            (ok, join (received h.guest slot address tail parent cs n base nz room _) ok.loaded);
+        empty = no-pages h.guest slot address tail parent cs n
+      }
+
+    plan : (origin : Config) (st : Store) (n : ℕ) →
+        Run h.guest 14 origin (initial h.guest slot address tail parent cs n st) → Flow origin st n
+    plan origin st zero enter =
+        default
+          (join enter (lookup h.guest slot address tail parent cs _ code.take st))
+          (λ base nz room gs sh.
+            let ok = send 0 base gs sh proof small valid omega room in
+            (ok, join (tested h.guest slot address tail parent cs base _)
+                (join (reuse h.guest slot address tail parent cs base nz _) ok.loaded)))
+          (λ mid. join (tested h.guest slot address tail parent cs 0 mid)
+                     (pages h.guest slot address tail parent cs 0 _ code.map mid))
+          (result 0 omega)
+    plan origin st (suc n) enter =
+        elim (dec_lt 1073741824 (suc n)) [
+          | yes over ↦ rejected over
+              (join enter (too-large h.guest slot address tail parent cs n over st))
+          | no fits ↦ custom omega
+              (join enter (join (rounded h.guest slot address tail parent cs n omega st)
+                   (pages h.guest slot address tail parent cs (suc n) _ code.map st)))
+              (result (suc n) omega)
+        ]
+
+    pub prepare : (origin : Config) (st : Store) (n : ℕ) →
+        Run h.guest 14 origin
+          (active (frame 1 (helper prefix operand).code [] [ slot, address, n, 0, 0 ] [])
+             (parent ∷ cs) st) → Flow origin st n
+    prepare origin st n enter = plan origin st n (rw code.exact at enter)
+
+-- The child and parent paths are checked independently. The same file
+-- fixes the declarations used for the sender, the allocator and the host.
+pub route : (file : Image) (site : Site) (slot target : ℕ) (path : Path file site slot target)
+    (address : ℕ) (parent : Frame) (cs : List Frame)
+    (port index : ℕ) (prefix operand cleanup : Bytes)
+    (h : WorkerImage) → h ≡ path.image →
+    {previous : Bytes} → Match h previous port index prefix operand cleanup →
+    Check h prefix → slot < 64 → address < 2 ^ 64 → (origin : Config) (st : Store) (n : ℕ) →
+    Run h.guest 14 origin
+      (active (frame 1 (helper prefix operand).code [] [ slot, address, n, 0, 0 ] [])
+         (parent ∷ cs) st) →
+    Flow file site slot target path address parent cs port index prefix operand cleanup origin st n
+route file site slot target path address parent cs port index prefix operand cleanup h same
+    proof code small valid origin st n enter =
+    prepare file site slot target path address parent cs port index prefix operand cleanup
+        (rw same at proof) (rw same at code) small valid origin st n (rw same at enter)

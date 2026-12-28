@@ -27,8 +27,8 @@ function handoff(spawn, body, target, inner, jobs) {
     const [[, address, base, size], [, ptr, region, bytes]] = jobs
     // One size byte followed by a group of two i32 locals
     assert.deepEqual(body.subarray(0, 4), Buffer.from([body.length - 1, 1, 2, 127]))
-    // AnTT checks the four local.get instructions, the call and its result branch
-    // in the last 27 bytes of the helper
+    // The allocation paths end at the four loads for the host.
+    // The final 27 bytes contain those loads, the call and its two replies.
     const setup = body.subarray(4, -27)
     const operand = body.subarray(-18)
     const cleanup = body.subarray(-11)
@@ -56,8 +56,12 @@ abbrev accepted : WorkerPost.found first-args 5 ${spawn} setup operand cleanup (
 accepted = record { function = (refl, refl, refl); instruction = byte omega; binding = refl;
     fits = (omega, (omega, (omega, (omega, tt)))) }
 
+abbrev region-code : WorkerRegion.found setup (read image)
+region-code = record { exact = refl; take = (refl, refl, refl); map = (refl, refl, refl) }
+
 pub relay : Helper outer-path.image ${spawn}
-relay = attach image outer-path.image outer-path.decoded first-args 5 ${spawn} setup operand cleanup accepted
+relay = attach image outer-path.image outer-path.decoded first-args 5 ${spawn}
+    setup operand cleanup accepted region-code
 
 mod _ (request : ℕ) (globals previous : List ℕ) (shared : Shared) where
   abbrev old : Store
@@ -193,6 +197,58 @@ function replace(bytes, body, original, replacement) {
     return changed
 }
 
+// Expose the two existing helpers in a copy. Only the export indices change.
+// The test calls the original code without scheduling another worker.
+function stackProbe(bytes, labels) {
+    function expose(file, name, original, helper) {
+        const index = labels.indexOf(helper)
+        assert.ok(index >= 0 && index < 128)
+        const entry = target => [...Buffer.from(name), 0, target]
+        return replace(file, file, entry(original), entry(index))
+    }
+    const first = expose(bytes, 'rattle_map', labels.indexOf('rt.map_pages'), 'rt.spawn')
+    const copy = expose(first, 'rattle_thread', labels.indexOf('rattle_thread'), 'rt.region_give')
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 4096, shared: true })
+    function unexpected() {
+        assert.fail('Unexpected import in the stack helper')
+    }
+    const posts = []
+    function spawn(...args) {
+        posts.push(args)
+        return 1
+    }
+    const { exports } = new WebAssembly.Instance(new WebAssembly.Module(copy), {
+        env: { memory },
+        rattle: { abort: unexpected, trap: unexpected, remainder: unexpected, spawn },
+        sys: { write: unexpected, report: unexpected }
+    })
+    exports.rattle_init()
+    const address = 8589934634n
+    function request(n) {
+        assert.equal(exports.rattle_map(4, address, n), 1)
+        assert.equal(posts.length, 1)
+        const [slot, job, base, size] = posts.pop()
+        assert.deepEqual([slot, job], [4, address])
+        assert.ok(base > 0 && base + size <= memory.buffer.byteLength)
+        return { base, size }
+    }
+    const region = request(0n)
+    assert.equal(region.size, 33 * 65536)
+    assert.equal(exports.rattle_thread(region.base), 1)
+    assert.deepEqual(request(0n), region)
+    assert.equal(request(1n).size, 65536)
+    assert.equal(request(65296n).size, 65536)
+    const crossing = request(65297n).size
+
+    // Exactly 1 GiB exceeds this memory's maximum. A larger request
+    // fails the size check before the helper calls the page allocator.
+    for (const n of [1073741824n, 1073741825n, -1n]) {
+        assert.equal(exports.rattle_map(4, address, n), 0)
+        assert.equal(posts.length, 0)
+    }
+    return crossing
+}
+
 // Both monomorphizations print as std::thread::run. The active element
 // segment decides which function gets the job at each slot.
 export function checkDispatch(bytes, observe, app) {
@@ -265,6 +321,7 @@ from RattleWasmOutput.WorkerScan use clear, no-idle-before
 from std.Path use ◌≡◌
 from std.Bool use true
 use RattleWasmOutput.WorkerPost
+use RattleWasmOutput.WorkerRegion
 `
     const link = instances(app, labels, spawn)
     verifyTerm(proof(image, schedule + instanceImports, `${link.source}
@@ -308,6 +365,20 @@ beyond ram heap = missing image site 4 ${outer} outer-path 7 12884901892 0 65536
     const changed = replace(bytes, sender.body, retry(4), retry(5))
     assert.deepEqual(observe(changed), jobs)
     reject(changed)
+
+    // With 240 bytes of TLS, a request for 65,297 bytes needs two pages.
+    // Subtracting one from the padding changes only the boundary case here.
+    assert.equal(stackProbe(bytes, labels), 131072)
+    const padding = low => [66, low, 129, 4, 124]
+    const short = replace(bytes, helper, padding(239), padding(238))
+    assert.deepEqual(observe(short), jobs)
+    assert.equal(stackProbe(short, labels), 65536)
+    const layout = split(short)
+    const damaged = handoff(spawn, layout.definitions[spawn - functions].body, outer, inner, jobs)
+    assert.throws(
+        () => verifyTerm(proof(layout.image, schedule, damaged), undefined, limits),
+        /TypeMismatch: in `region-code`/
+    )
 
     // Both operands are i32, so the engine accepts the size in place of the base
     const at = bytes.indexOf(helper)

@@ -206,6 +206,14 @@ Starting at `_start`, [follow the calls](../tools/wasm/proofs/output/src/WorkerS
 
 At all four sites, assume the callers have reached the matching statements and instructions with the same job address and stack size. [Run both sides](../tools/wasm/proofs/output/src/WorkerTransfer.antt) up to the request before allocation. Check the callback, job address and requested size
 
+[Check the instructions](../tools/wasm/proofs/output/src/WorkerStackCode.antt) of `rt.spawn` and resolve both allocator calls in the same module. For a job address that fits in 64 bits, [follow the helper](../tools/wasm/proofs/output/src/WorkerRegion.antt) up to each allocator call and from each reply. Keep the requested size in local 2. Pass the rounded size in local 4 to the host
+
+- A zero request selects the default 2 MiB stack. Try the region pool first. If it returns zero, request 33 pages
+- For a positive request up to 1 GiB, [round up](../tools/wasm/proofs/output/src/WorkerStack.antt) after adding 240 bytes for thread-local storage
+- For a larger request or a zero reply from `rt.map_pages`, return zero before calling the host
+
+The allocator bodies remain open. On success assume a nonzero 32-bit base. The host sees the capacity and cannot recover the original request
+
 [Run the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Execute [`call_indirect`](https://webassembly.github.io/spec/core/exec/instructions.html#exec-call-indirect) through table zero with the type `(i64) → ()`. The [Core step](../tools/wasm/proofs/core/src/Machine.antt) must place the address in the first local and save the return point after both immediates
 
 [Follow the job](../tools/wasm/proofs/output/src/WorkerDelivery.antt) into a new or idle worker and preserve the other slots, output and shared memory
@@ -242,6 +250,8 @@ Connecting the two states still requires the intervening callback code and alloc
 [Change the MIR](../tools/wasm/tests/worker-instances.mjs) to call the other closure or pass a different pointer of the same type. Each change must fail the call site check
 
 Redirect a WASM call to the other wrapper with the same name and signature. Then change only the outer retry from slot 4 to slot 5. Reject both modules even when the retry stays idle and the program still prints 42
+
+Run the helper with requests of 65,296 and 65,297 bytes. Check that the first uses one page and the second uses two. Reduce the padding by one byte. The nested example still prints 42, but the second request now gets only one page. AnTT must reject the change
 
 Swap the region base and size in the helper and check that AnTT rejects the changed module even though both operands have type `i32`
 

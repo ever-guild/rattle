@@ -427,9 +427,21 @@
       "RattleWasmOutput.WorkerRecovery.callbacks": "18c09c57e91f00ab63f57a82bd39ac4101d6c466b2e8c9eca63157d3564685a1",
       "RattleWasmOutput.WorkerSource.execute": "543cff73ef16a57da99633bc538aed241d602d097205d3dba479962078ef7b58",
       "RattleWasmOutput.WorkerOperands.run": "6df8e321d8c1ff9e33b7400750464bd4a02521d408e6a044f5e82784068d139f",
-      "RattleWasmOutput.WorkerTransfer.connect": "775fe4c6d9eb9f072c4897125c085d0f2fafafa5fc6b64f9b3e60cb32aad7357"
+      "RattleWasmOutput.WorkerTransfer.connect": "775fe4c6d9eb9f072c4897125c085d0f2fafafa5fc6b64f9b3e60cb32aad7357",
+      "RattleWasmOutput.WorkerStack.size": "35c8eff9da71e38ad5c91729fd7a911762c0605931717341588cd8fdef663a0b",
+      "RattleWasmOutput.WorkerStack.lookup": "4d4ab4d78c5a9331d3c9d343794eb2caa791ec4b19a53463dabc4b4efef2ad04",
+      "RattleWasmOutput.WorkerStack.tested": "43ca9d5b70d16763fef9a49bbf85e50546555a31ef3302ca579b36fc09e14d89",
+      "RattleWasmOutput.WorkerStack.reuse": "43c1069a9abf1dd51fa5bd3cbbeb1a10428e332d5e23a22dc168700360218ede",
+      "RattleWasmOutput.WorkerStack.pages": "69ea28c93974109a4cc5d46c8e88db56b06aceb1367512b3b35bc69d25df26c6",
+      "RattleWasmOutput.WorkerStack.received": "d9080ec3dc7c20b6a32f9ec77e832f31c3916e3edfd967e6be20d5c741ef815d",
+      "RattleWasmOutput.WorkerStack.rounded": "86606ef23b884f7b6f53dabbf37dd5ed583afd8a2d032dc970557bd8f3aff907",
+      "RattleWasmOutput.WorkerStack.too-large": "ed2501ed4e0f458f7a7df49790e9cc98e60c66bd21050949049d88ef90f533da",
+      "RattleWasmOutput.WorkerStack.no-pages": "8d69f17bf1e336614cf447005e31f1f2c18b239692b9164b2efac6922f2672b9",
+      "RattleWasmOutput.WorkerRegion.send": "c8f8470e4a7fa249f8b003f4ef3ab362d24476c046bcb410b9cbe1b8a22f492a",
+      "RattleWasmOutput.WorkerRegion.prepare": "15cc9f2e3eaf9217dc98a839511310e54beba8d4ae232631c38a563c3b1ec420",
+      "RattleWasmOutput.WorkerRegion.route": "f3f33e000e3907cc4b3c7dc60f7493222788b452e94ce29006d4344c6088e030"
     },
-    "closure": "ee70c4c04b6fcb3ddc2928f84d9e6593614176e9830c4265f2bc40071c078a88"
+    "closure": "ff2b19ce37d8f938b2de4a9bed9ffcf127c6f20230e35ba23d41d904fce7271c"
   },
   "contracts": {
     "native": [

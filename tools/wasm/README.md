@@ -312,7 +312,9 @@ Both workers appear as `std::thread::run` in the module. AnTT [resolves the stat
 
 When the pool stays fixed during the [scan](proofs/output/src/WorkerScan.antt), the caller reuses the first idle worker
 
-AnTT [checks the two requests separately](SECURITY.md#check-the-evidence). The proof leaves stack allocation and execution between the calls open
+AnTT [checks the stack size](proofs/output/src/WorkerStack.antt) for each request. With 240 bytes of thread-local storage, 65,296 bytes fit in one page. One more byte needs two pages
+
+The [proof](SECURITY.md#check-the-evidence) assumes the allocator replies and leaves execution between the calls open
 
 The engine has its own call stack limit, Chromium exhausted it at 6,000 nested calls in the [thread diagnostic](vendor/diagnostic/threads/main.rs)
 

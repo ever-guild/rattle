@@ -41,7 +41,7 @@ context = record { functions = []; locals = [ i32, i64, i64, i32, i32 ];
 abbrev reply : Words → Words
 reply cleanup = 4 ∷ 64 ∷ 65 ∷ 1 ∷ 15 ∷ 11 ∷ cleanup
 
-abbrev operands : Words → Words
+abbrev pub operands : Words → Words
 operands operand = 32 ∷ 0 ∷ 32 ∷ 1 ∷ 32 ∷ 3 ∷ 32 ∷ 4 ∷ 16 ∷ operand
 
 abbrev pub helper : Words → Words → Code
@@ -79,7 +79,7 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site s
   store = record { globals = gs; memory = sh.memory }
   abbrev ls : Words
   ls = [ slot, address, request, base, bytes ]
-  abbrev caller : Caller
+  abbrev pub caller : Caller
   caller = record {
       arity = 1; bytes = operand; tail = reply cleanup; stack = []; locals = ls;
       labels = []; callers = parent ∷ cs; store = store
@@ -94,7 +94,7 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site s
   pub inspect : Check → Checked
   inspect accepted = rw route.decoded.same at accepted
 
-  call : Checked → Calls imports caller spawn-import args
+  pub call : Checked → Calls imports caller spawn-import args
   call h = (port, h.instruction, h.binding, h.fits)
 
   abbrev begin : Config
@@ -103,7 +103,7 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site s
   abbrev answer : Config
   answer = active (returned parent) cs store
 
-  push : Run guest 4 begin (calling caller args)
+  pub push : Run guest 4 begin (calling caller args)
   push =
       next (plain (get-local (byte omega) refl)) (
       next (plain (get-local (byte omega) refl)) (
