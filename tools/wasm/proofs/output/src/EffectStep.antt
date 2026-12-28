@@ -1,0 +1,114 @@
+-- Account for one MIR step per target turn. A guest may change the
+-- world, start a thread or make a call. A silent turn consumes credit.
+from Prim.Native.Nat use ℕ, suc, ◌<◌, ◌≤◌
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use MayHang, mover, is_runnable
+from RattleMachine.Machine use
+    State, running, Step, StepBy, schedules, wakes_up, pauses, is_asleep, awaken, has_ended
+from RattleMachine.Thread use Thread
+from RattleMachine.World use World
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff
+from native.List use get_elem?, length
+from std.Bool use Bool, true, false
+from std.List use List
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, subst
+
+pub record Snapshot : Type 0 where
+  pub threads : List Thread
+  pub world : World
+  pub credit : ℕ → ℕ
+  pub bind : ℕ → Option ℕ
+
+abbrev pub source : Snapshot → State
+source a = running a.threads a.world
+
+-- A blocked thread can wake up later. Only a slot without a binding or
+-- one whose previous thread has returned is free for a new job.
+abbrev pub Free : Snapshot → ℕ → Type 0
+Free a slot = (id : ℕ) → a.bind slot ≡ some id →
+    (t : Thread) × (get_elem? a.threads id ≡ some t) × (is_asleep a.world id ≡ false)
+        × (has_ended id t ≡ true)
+
+mod _ (hang : MayHang) where
+  abbrev pub awake : Snapshot → ℕ → Type 0
+  awake a id = is_runnable hang (source a) id ≡ true
+
+  pub occupied : (a : Snapshot) (slot id : ℕ) → Free a slot →
+      a.bind slot ≡ some id → awake a id → ⊥
+  occupied a slot id free before on =
+      let old = free id before in
+      decide (hang old.0) refl old.1 old.2 old.3
+    where
+      decide : {t : Thread} (may : Bool) → hang t ≡ may →
+          get_elem? a.threads id ≡ some t → is_asleep a.world id ≡ false →
+          has_ended id t ≡ true → ⊥
+      decide false off hit up ended = absurd (cc (hit, up, off, ended, on))
+      decide true allowed hit up ended = absurd (cc (hit, up, allowed, ended, on))
+
+  -- A replacement gets the new MIR thread number. A reservation, a
+  -- delayed delivery or a reply cannot reassign any physical slot.
+  pub record Update (a b : Snapshot) (child : Option ℕ) : Type 0 where
+    pub same : (slot : ℕ) → child ≢ some slot → b.bind slot ≡ a.bind slot
+    pub spawn : (slot : ℕ) → child ≡ some slot →
+        (b.bind slot ≡ some (length a.threads))
+        × (length b.threads ≡ suc (length a.threads))
+        × Free a slot
+
+  pub holds : {a b : Snapshot} {child : Option ℕ} → Update a b child →
+      (slot id : ℕ) → a.bind slot ≡ some id → awake a id → b.bind slot ≡ some id
+  holds {a} {b} {child = none} u slot id before _ = rw (u.same slot (λ bad. absurd (cc bad))) before
+  holds {a} {b} {child = some fresh} u slot id before alive = decide (eqb fresh slot) refl
+    where
+      decide : (bit : Bool) → eqb fresh slot ≡ bit → b.bind slot ≡ some id
+      decide true equal =
+          let same = (eqb-eq-true_iff fresh slot).0 equal in
+          absurd (occupied a slot id (u.spawn slot (cc same)).2 before alive)
+      decide false apart =
+          let other = (eqb-eq-false_iff fresh slot).0 apart in
+          rw (u.same slot (λ bad. other (cc bad))) before
+
+  abbrev pub Wait : Snapshot → Option ℕ → Snapshot → ℕ → Type 0
+  Wait a picked b id =
+      (b.credit id ≤ a.credit id) × (picked ≡ some id → b.credit id < a.credit id)
+
+  mod _ (p : Program) where
+    pub data Turn : Snapshot → Option ℕ → Snapshot → Type 0 where
+      work : {a b : Snapshot} (id : ℕ) (t : Thread) →
+          get_elem? a.threads id ≡ some t → is_asleep a.world id ≡ false →
+          StepBy p a.threads a.world id t (source b) →
+          ((j : ℕ) → id ≢ j → awake a j → b.credit j ≤ a.credit j) →
+          Turn a (some id) b
+      silent : {a b : Snapshot} {pick : Option ℕ} →
+          source a ≡ source b →
+          ((j : ℕ) → awake a j → Wait a pick b j) → Turn a pick b
+      timeout : {a b : Snapshot} {pick : Option ℕ} (id : ℕ) →
+          is_asleep a.world id ≡ true →
+          running a.threads (awaken id a.world) ≡ source b →
+          ((j : ℕ) → awake a j → Wait a pick b j) → Turn a pick b
+
+    abbrev pub step : {a b : Snapshot} {pick : Option ℕ} → Turn a pick b → Step p (source a) (source b)
+    step {a} (work id t at up run _) = schedules a.threads a.world id t at up run
+    step {a} (silent same _) = subst (Step p (source a)) same (pauses _)
+    step {a} (timeout id sleeping after _) =
+        subst (Step p (source a)) after (wakes_up a.threads a.world id sleeping)
+
+    mod _ {a b : Snapshot} {pick : Option ℕ} (turn : Turn a pick b) where
+      abbrev pub Charge : ℕ → Type 0
+      Charge j = ((t : Thread) × (mover (step turn) ≡ some (j, t))) ⊎ Wait a pick b j
+
+    pub charge : {a b : Snapshot} {pick : Option ℕ} → (turn : Turn a pick b) →
+        (j : ℕ) → awake a j → Charge turn j
+    charge (silent _ spent) j ready = inr (spent j ready)
+    charge (timeout _ _ _ spent) j ready = inr (spent j ready)
+    charge {a} {b} (work id t at up run rest) j ready = decide (eqb id j) refl
+      where
+        Due : ℕ → Type 0
+        Due k = Charge (work {a = a} {b = b} id t at up run rest) k
+
+        decide : (bit : Bool) → eqb id j ≡ bit → Due j
+        decide true equal = subst Due ((eqb-eq-true_iff id j).0 equal) (inl (t, refl))
+        decide false apart =
+            let other = (eqb-eq-false_iff id j).0 apart in
+            inr (rest j other ready, λ same. absurd (other (cc same)))

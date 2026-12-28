@@ -1,0 +1,62 @@
+-- A successful store of age zero writes the supplied bytes. The fences
+-- in a sequentially consistent operation change the history only.
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Operations use atomic, atomic_store
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Syntax use Ordering, seq_cst, acquire_release
+from RattleLanguage.Target use Target
+from RattleLanguage.Value use Pointer
+from RattleMachine.History use message_at_age, messages_at, record_access
+from RattleMachine.World use
+    World, perform, perform_atomic, access_at, before_seq_cst, skips_nothing_fenced
+from RattleMemory.Memory use load_bytes, store_bytes
+from RattleMemory.Proofs.Memory use IfDone, if_done-bind
+from RattleMemory.Result use Result, assume, done, required, ◌>>=◌
+from std.Bool use true, false
+from std.Path use refl, ◌≡◌, subst
+
+record Gives {A : Type 0} (out : Result A) (P : A → Type 0) : Type 0 where
+  check : IfDone out P
+
+pass : {A B : Type 0} {P : B → Type 0} (x : Result A) (f : A → Result B) →
+    ((a : A) → x ≡ done a → Gives (f a) P) → Gives (x >>= f) P
+pass {P = P} x f next = record { check = if_done-bind P x f (λ a ok. (next a ok).check) }
+
+result : {A : Type 0} {x : Result A} {P : A → Type 0} {a : A} →
+    Gives x P → x ≡ done a → P a
+result {P = P} g ok = subst (λ out. IfDone out P) ok g.check
+
+mod _ (target : Target) (id : ℕ) (ptr : Pointer) (size : ℕ) (payload : Bytes) where
+  abbrev pub Writes : World → World → Type 0
+  Writes w after =
+      (store_bytes w.memory ptr size size payload ≡ done after.memory)
+      × (after.trace ≡ w.trace)
+
+  core : (w : World) →
+      Gives (perform_atomic target id (atomic_store payload) ptr size 0 w)
+          (λ pair. Writes w pair.1)
+  core w =
+      pass (load_bytes w.memory ptr size size) _ λ old _.
+        pass (required (access_at ptr size false true)) _ λ read _.
+          pass (message_at_age (w.history.views id) 0 (messages_at read.location old w.history)) _ λ _ _.
+            pass (store_bytes w.memory ptr size size old) _ λ _ _.
+              pass (record_access id (record read { writes = true }) w.history) _ λ _ _.
+                pass (store_bytes w.memory ptr size size payload) _ λ _ ok.
+                  record { check = (ok, refl) }
+
+  checked : (w : World) (order : Ordering) →
+      Gives (perform target id (atomic order (atomic_store payload) ptr size) 0 w)
+          (λ pair. Writes w pair.1)
+  checked w acquire_release =
+      pass (perform_atomic target id (atomic_store payload) ptr size 0 w) _ λ _ ok.
+        record { check = result (core w) ok }
+  checked w seq_cst =
+      let fenced = before_seq_cst target id (atomic_store payload) w in
+      pass (assume (skips_nothing_fenced w ptr size 0)) _ λ _ _.
+        pass (perform_atomic target id (atomic_store payload) ptr size 0 fenced) _ λ _ ok.
+          record { check = result (core fenced) ok }
+
+  pub written : (w after : World) (order : Ordering) →
+      perform target id (atomic order (atomic_store payload) ptr size) 0 w ≡ done (tt, after) →
+      Writes w after
+  written w after order ok = result (checked w order) ok

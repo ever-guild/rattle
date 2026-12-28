@@ -339,9 +339,22 @@
       "RattleWasmOutput.WorkerRoutes.only": "a21c01fde29911647c074220ec0b06ae05bc0e7a0f1a943dc68e31c839cdac33",
       "RattleWasmOutput.WorkerRoutes.cyclic": "90072642100aa281ce0adeeb087157155851759ba4608edfd4589c8c13162191",
       "RattleWasmOutput.LoopTrace.interleave": "798331452378045ed769158224826a910db9cb16ffbea49e2caa38abf28ece45",
-      "RattleWasmOutput.LoopApplication.certify": "7f44b1fe6d81708dc4e4a9a0ba5ed7916aacad027173d86321e82f94ba20c97b"
+      "RattleWasmOutput.LoopApplication.certify": "7f44b1fe6d81708dc4e4a9a0ba5ed7916aacad027173d86321e82f94ba20c97b",
+      "RattleWasmOutput.Coherence.cutoff": "974f75353823c8edf47642fa551b5c58db48fe090859f710cf9aa58962225819",
+      "RattleWasmOutput.Coherence.fair": "790016194c57488b933bc701549b60c08730c57429263e3cb995490a111d90a9",
+      "RattleWasmOutput.FairSuffix.extend-late": "e54249002ab1f3405a2697d762a4a5e255888009c6afbc8a889ed6ca17b9ed6e",
+      "RattleWasmOutput.SlotService.service": "c029ae24de2e68c5988cf17555d479eb3c9431b47c39c018f911b217df5049dc",
+      "RattleWasmOutput.SlotTurn.tick": "dae64637c0c2e331fbf6528d2a13b01a808da3e6636eb695aed6defb793d5942",
+      "RattleWasmOutput.EffectStep.holds": "544d2299bc330a1481b0ee8956e9523f43838d7110f2449a3269ea765db949ca",
+      "RattleWasmOutput.EffectStep.charge": "3e253e7d77b1766c234fc737071659de21b79b70dd8be401e094bc1f744528fc",
+      "RattleWasmOutput.EffectProgress.refine": "2ab21a2cff2b3a24bd9fb2e4b62651111d391452a735f8cc3a1c57da256a15f2",
+      "RattleWasmOutput.AtomicStore.written": "9c358c80044d1e814f912dae8aa0ac99ed49a482e2f30696c5610e60ea00ed0b",
+      "RattleWasmOutput.AtomicAdvance.advance": "676c33387b4e305416150170f79253907f0f936d01e84ba6e19905a12d94e646",
+      "RattleWasmOutput.SlotTurn.committed": "de4ac455de3c81c25570f4fa07abd89431c74ca5b9f9c4f67ba4eefe15aa48c1",
+      "RattleWasmOutput.SpawnAdvance.advance": "e46b9a67e7d0d4b208212bd9a9994d63628eaf1bfea582f96065aeb8485b453e",
+      "RattleWasmOutput.EffectLoop.installed": "9b56b726e0e341e9417a3dd7e79386f0e09c7e8f21ee72ccbdfdc1f4bc1061a9"
     },
-    "closure": "48b5d48c64606ff66d18b6f1f87632d49194aa863e3ae90a46942f44cd9b5c43"
+    "closure": "33bf2ced20916a9bb9d0cd324d64478ebfbedacd0120fac01d22b82fa705323e"
   },
   "contracts": {
     "native": [

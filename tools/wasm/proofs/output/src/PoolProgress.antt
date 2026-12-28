@@ -8,14 +8,14 @@ from RattleMachine.Fairness use
     Run, IsFair, MayHang, NeverHalts, Terminates, is_runnable, mover, missed_writes
 from RattleMachine.Machine use
     State, Step, Starts, Steps, running, schedules, moves, pauses, is_asleep,
-    MayHaveTrace, no_steps, first_step, trace_of
+    MayHaveTrace, trace_of
 from RattleMachine.Thread use Thread
 from RattleMachine.World use World
 from RattleWasm.Machine use Config, Frame, active, Step as Instruction
 from RattleWasm.Module use Module
 from RattleWasmOutput.ConcurrencySimulation use
     WorkerSystem, Phase, running-pool, resting, Tick, core-worker, internal, events, memory
-from RattleWasmOutput.FairSuffix use Joined, extend, fair as joined-fair
+from RattleWasmOutput.FairSuffix use Joined, extend, observed, fair as joined-fair
 from RattleWasmOutput.Host use Import
 from RattleWasmOutput.LoopProgress use Turn, serve, wait
 from RattleWasmOutput.Scheduler use Local, Weak, fair as fair-run
@@ -222,18 +222,7 @@ mod _ (p : Program) (w : World) where
               continues = combined.live;
               served = full;
               observations = λ n. (combined.suffix n, refl, refl);
-              prefix = λ n.
-                let k = combined.offset + n in
-                let witness = reaches combined.run 0 k in
-                let at-zero : 0 + k ≡ k = omega in
-                (combined.run.state 0, combined.run.state k, begins, rw at-zero at witness,
-                 ap trace_of (combined.suffix n));
+              prefix = λ n. observed main combined.run begins (combined.offset + n)
+                  (ap trace_of (combined.suffix n));
               progress = λ total. total combined.run begins full combined.live
             }
-          where
-            reaches : (r : Run p) (n k : ℕ) → Steps p (r.state n) (r.state (n + k))
-            reaches r n zero =
-                let same : n + 0 ≡ n = omega in rw same (no_steps _)
-            reaches r n (suc k) =
-                let same : n + suc k ≡ suc n + k = omega in
-                first_step (r.step n) (rw same (reaches r (suc n) k))

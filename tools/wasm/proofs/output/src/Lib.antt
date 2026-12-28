@@ -14,7 +14,16 @@ pub mod Trace
 pub mod Host
 pub mod Simulation
 pub mod Scheduler
+pub mod Coherence
 pub mod FairSuffix
+pub mod SlotService
+pub mod SlotTurn
+pub mod EffectStep
+pub mod EffectProgress
+pub mod AtomicStore
+pub mod AtomicAdvance
+pub mod SpawnAdvance
+pub mod EffectLoop
 pub mod EntrySimulation
 pub mod CreditSimulation
 pub mod MemorySimulation

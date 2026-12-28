@@ -1,0 +1,141 @@
+-- Derive service and trace inclusion for a stream of concrete pool
+-- moves. Each turn has its own memory image and its own MIR world.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use Run, IsFair, MayHang, NeverHalts, Terminates, is_runnable
+from RattleMachine.Machine use State, running, halted, Starts, Steps, MayHaveTrace, trace_of
+from RattleMemory.Memory use Memory
+from RattleWasm.Module use Module
+from RattleWasmOutput.Coherence use Retired, missed, fair as fair-run
+from RattleWasmOutput.ConcurrencySimulation use Phase, Tick, events, memory
+from RattleWasmOutput.EffectStep use Snapshot, source, awake, Turn, step, charge, Update, holds
+from RattleWasmOutput.FairSuffix use Joined, extend-late, observed, fair as joined-fair
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.InstalledMemory use With
+from RattleWasmOutput.MemorySimulation use BacksMemory
+from RattleWasmOutput.Scheduler use Weak, Local
+from RattleWasmOutput.SlotService use
+    owner, assigned, selected, served, Assignment, service, awake as ready
+from RattleWasmOutput.SlotTurn use Cursor, Next, slots, tick, phase
+from std.Bool use Bool
+from std.List use List
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, ap, subst, ◌∙◌
+
+-- Installed applications have a fixed prefix of private library blocks.
+-- The same prefix must remain hidden throughout the execution.
+abbrev pub view : Option Memory → List ℕ → Memory → Type 0
+view none = BacksMemory
+view (some prefix) = With prefix BacksMemory
+
+abbrev pub backed : Option Memory → State → List ℕ → Type 0
+backed libs (running _ world) bytes = view libs bytes world.memory
+backed _ (halted _ _) _ = ⊥
+
+pub record Agrees (libs : Option Memory) (s : State) (t : Phase) : Type 0 where
+  pub history : trace_of s ≡ events t
+  pub bytes : backed libs s (memory t)
+
+abbrev pub Covered : MayHang → Snapshot → Type 0
+Covered hang a = (id : ℕ) → awake hang a id → (slot : ℕ) × (a.bind slot ≡ some id)
+
+pub record Match (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
+    (a b : Snapshot) (x y : Cursor m imports) (move : Next m imports x y) : Type 0 where
+  pub preserve : Agrees libs (source a) (phase m imports x) → Agrees libs (source b) (phase m imports y)
+  pub covers : Covered hang a
+  pub change : Update hang a b (slots m imports move).child
+  pub turn : Turn hang p a (owner a.bind (slots m imports move).actor) b
+
+mod _ (libs : Option Memory) (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
+    (pool : ℕ → Cursor m imports) (snap : ℕ → Snapshot)
+    (moves : (n : ℕ) → Next m imports (pool n) (pool (suc n))) where
+
+  abbrev pub target : ℕ → Phase
+  target n = phase m imports (pool n)
+
+  abbrev pub pick : ℕ → Option ℕ
+  pick n = (slots m imports (moves n)).actor
+
+  abbrev pub bind : ℕ → ℕ → Option ℕ
+  bind n = (snap n).bind
+
+  abbrev pub active : ℕ → ℕ → Bool
+  active n = is_runnable hang (source (snap n))
+
+  abbrev pub plan : Type 0
+  plan = Weak (assigned active bind) (selected active bind pick)
+
+  abbrev pub aligned : ℕ → Type 0
+  aligned n = Agrees libs (source (snap n)) (target n)
+
+  abbrev pub Link : ℕ → Type 0
+  Link n = Match libs p hang m imports (snap n) (snap (suc n)) (pool n) (pool (suc n)) (moves n)
+
+  mod _ (links : (n : ℕ) → Link n) where
+    pub follows : aligned 0 → (n : ℕ) → aligned n
+    follows initial zero = initial
+    follows initial (suc n) = (links n).preserve (follows initial n)
+
+    abbrev pub run : Run p
+    run = record {
+        state = λ n. source (snap n);
+        step = λ n. step hang p (links n).turn
+      }
+
+    pub alive : NeverHalts run
+    alive n = ((snap n).threads, (snap n).world, refl)
+
+    pub kept : Assignment active bind
+    kept = record {
+        covers = λ id n. (links n).covers id;
+        keeps = λ slot id n. holds hang (links n).change slot id
+      }
+
+    abbrev budget : ℕ → ℕ → ℕ
+    budget id n = (snap n).credit id
+
+    pub local : Local hang run (ready active bind) (served active bind pick) budget
+    local = record {
+        enabled = λ _ _ on. on;
+        tick = λ id n. charge hang p (links n).turn id
+      }
+
+    pub fair : plan → Retired (missed run) → IsFair hang run
+    fair turns = fair-run run hang (ready active bind) (served active bind pick) budget local
+        (service active bind pick kept turns)
+
+    mod _ (main : Invocation) (s : State) where
+      pub record Refinement : Type 0 where
+        pub ticks : (n : ℕ) → Tick m imports (target n) (target (suc n))
+        pub execution : Joined hang run s
+        pub starts : Starts p main (execution.run.state 0)
+        pub continues : NeverHalts execution.run
+        pub served : IsFair hang execution.run
+        pub observations : (n : ℕ) →
+            (execution.run.state (execution.offset + n) ≡ source (snap n))
+            × (trace_of (execution.run.state (execution.offset + n)) ≡ events (target n))
+            × backed libs (execution.run.state (execution.offset + n)) (memory (target n))
+        pub prefix : (n : ℕ) → MayHaveTrace p main (events (target n))
+        pub progress : Terminates p main (IsFair hang) → ⊥
+
+      pub refine : plan → Retired (missed run) → Starts p main s →
+          Steps p s (source (snap 0)) → aligned 0 → Refinement
+      refine turns ended begin path initial =
+          let tail = fair turns ended in
+          let combined = extend-late hang run alive tail ended s path in
+          let starts = subst (Starts p main) combined.start begin in
+          let full = joined-fair hang run combined in
+          record {
+            ticks = λ n. tick m imports (moves n);
+            execution = combined;
+            starts = starts;
+            continues = combined.live;
+            served = full;
+            observations = λ n.
+              (combined.suffix n, ap trace_of (combined.suffix n) ∙ (follows initial n).history,
+               rw (combined.suffix n) (follows initial n).bytes);
+            prefix = λ n. observed main combined.run starts (combined.offset + n)
+                (ap trace_of (combined.suffix n) ∙ (follows initial n).history);
+            progress = λ total. total combined.run starts full combined.live
+          }

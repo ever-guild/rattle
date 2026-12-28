@@ -1,0 +1,157 @@
+-- Store 42 at address 4 and observe the new bytes in the same execution.
+from Prim.Native.Nat use ℕ, zero, suc, ◌≤◌
+from RattleDenotation.Operations use Request, atomic, atomic_store, on_world
+from RattleDenotation.Program use Program
+from RattleLanguage.Bytes use digits, range
+from RattleLanguage.Syntax use seq_cst
+from RattleLanguage.Value use no_provenance, uninit
+from RattleMachine.History use Message
+from RattleMachine.Thread use Computation, at_node
+from RattleMachine.World use World, perform
+from RattleMemory.Memory use Memory, pages, pointer_into, new_block
+from RattleMemory.Proofs.Memory use Disjoint
+from RattleMemory.Result use Result, done
+from RattleTrees.Node use op
+from RattleWasm.Machine use active, frame
+from RattleWasm.Module use Module
+from RattleWasmOutput.AtomicAdvance use advance, Linked
+from RattleWasmOutput.Coherence use Retired, Avoid
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, running-pool, resting
+from RattleWasmOutput.EffectProgress use Covered, Agrees
+from RattleWasmOutput.EffectStep use Snapshot, source, Update, Free, occupied
+from RattleWasmOutput.Host use Site
+from RattleWasmOutput.MemorySimulation use BacksMemory
+from RattleWasmOutput.MirInitial use world
+from native.List use get_elem?, get_or
+from std.Bool use false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, ◌≢◌
+from std.Option use some, none, Option
+from std.Path use refl, ◌≡◌
+
+abbrev ram : Memory
+ram = [ new_block pages (range 4 4) (λ _. uninit) ]
+
+separate : Disjoint ram
+separate zero zero _ _ _ = refl
+separate (suc _) _ _ bad _ = absurd (cc bad)
+separate _ (suc _) _ _ bad = absurd (cc bad)
+
+abbrev before : List ℕ
+before = [ 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+backs : BacksMemory before ram
+backs zero b found =
+    let same : b ≡ new_block pages (range 4 4) (λ _. uninit) = cc found in
+    rw same (λ _. (omega, omega), λ _ _ _ _ bad. absurd (cc bad))
+backs (suc _) _ bad = absurd (cc bad)
+
+abbrev req : Request
+req = atomic seq_cst (atomic_store (digits 42 no_provenance)) (pointer_into 0 4) 4
+
+abbrev finish : Result (Unit {0} × World) → World
+finish (done pair) = pair.1
+finish _ = world []
+
+mod _ (p : Program) (m : Module) (s : Site) (bg : WorkerSystem) (k : Unit {0} → Computation) where
+  abbrev start : Snapshot
+  start = record {
+      threads = [ at_node (op (inl (on_world req)) k) [] ];
+      world = world ram;
+      credit = λ _. 0;
+      bind = λ i. elim i [ zero ↦ some 0 | suc _ ↦ none ]
+    }
+
+  abbrev pool : WorkerSystem
+  pool = record bg {
+      trace = []; shared-memory = before;
+      workers = [ active
+          (frame s.arity (254 ∷ 23 ∷ 2 ∷ 0 ∷ s.tail) (42 ∷ 4 ∷ s.stack) s.locals s.labels)
+          s.callers s.store ]
+    }
+
+  abbrev final : World
+  final = finish (perform p.declarations.target 0 req 0 (world ram))
+
+  covers : Covered (λ _. false) start
+  covers zero _ = (0, refl)
+  covers (suc _) bad = absurd (cc bad)
+
+  prior : Agrees none (source start) (running-pool (resting pool))
+  prior = record { history = refl; bytes = backs }
+
+  pub write : Linked p (λ _. false) m [] start pool 0 0 s seq_cst
+      (pointer_into 0 4) 42 no_provenance k [] final
+  write = advance p (λ _. false) m [] start pool 0 0 s seq_cst
+      (pointer_into 0 4) 42 no_provenance k [] final covers refl refl refl refl refl refl omega separate prior
+
+  pub wrote : BacksMemory [ 0, 0, 0, 0, 42, 0, 0, 0 ] final.memory
+  wrote = (write.link.preserve prior).bytes
+
+  pub stale : BacksMemory before final.memory → ⊥
+  stale claim =
+      let b = get_or final.memory 0 (new_block pages (range 0 0) (λ _. uninit)) in
+      let hit : get_elem? final.memory 0 ≡ some b = refl in
+      let read : get_elem? before 4 ≡ some 42 =
+          (claim 0 b hit).1 4 42 no_provenance refl refl in
+      absurd (cc read)
+
+  pub no-rebinding : Update (λ _. false) start (record start { bind = λ _. some 1 }) none → ⊥
+  no-rebinding change =
+      let same = change.same 0 (λ bad. absurd (cc bad)) in
+      absurd (cc same)
+
+  pub busy : Update (λ _. false) start (record start {
+      threads = start.threads ++ start.threads; bind = λ _. some 1
+    }) (some 0) → ⊥
+  busy change = occupied (λ _. false) start 0 0 (change.spawn 0 refl).2 refl refl
+
+  pub no-stale-owner : Update (λ _. false) start (record start {
+      threads = start.threads ++ start.threads; bind = λ _. some 0
+    }) (some 1) → ⊥
+  no-stale-owner change =
+      let child = (change.spawn 1 refl).0 in
+      absurd (cc child)
+
+  -- The second slot is free. Give it the new thread, keeping the parent.
+  abbrev next : ℕ → Option ℕ
+  next zero = some 0
+  next (suc zero) = some 1
+  next (suc (suc _)) = none
+
+  pub hiring : Update (λ _. false) start (record start {
+      threads = start.threads ++ start.threads;
+      bind = next
+    }) (some 1)
+  hiring = record { same = same; spawn = spawn }
+    where
+      same : (slot : ℕ) → some 1 ≢ some slot → next slot ≡ start.bind slot
+      same zero _ = refl
+      same (suc zero) bad = absurd (bad refl)
+      same (suc (suc _)) _ = refl
+
+      spawn : (slot : ℕ) → some 1 ≡ some slot →
+          (next slot ≡ some 1) × (suc 1 ≡ 2) ×
+          Free start slot
+      spawn slot ok =
+          let chosen : slot ≡ 1 = cc ok in
+          rw chosen (refl, refl, λ _ bad. absurd (cc bad))
+
+-- A different message can be skipped at every turn. A single message
+-- skipped at every turn breaks coherence.
+abbrev msg : ℕ → Message
+msg n = record { access = n; bytes = λ _. uninit; view = λ _. false; is_update = false }
+
+later : (n id : ℕ) → suc id ≤ n → Avoid id [ msg n ]
+later n id past zero w found =
+    let same : w ≡ msg n = cc found in
+    rw same (λ eq. absurd (omega (past, eq)))
+later n id past (suc _) _ bad = absurd (cc bad)
+
+pub changes : Retired (λ n. [ msg n ])
+changes id = (suc id, λ n. later n id)
+
+pub stuck : Retired (λ _. [ msg 0 ]) → ⊥
+stuck assumed =
+    let cut = assumed 0 in
+    cut.1 cut.0 omega 0 (msg 0) refl refl

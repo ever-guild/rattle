@@ -21,14 +21,14 @@ function build(t, text) {
     return { ...result, source, mir: read(join(dir, 'app.rtm')) }
 }
 
-const imports = `from Prim.Native.Nat use ℕ
+function proofImports(profile) {
+    return `from Prim.Native.Nat use ℕ
 from RattleWasm.Machine use here, later, callee
 from RattleWasmOutput.Entry use name as entry-name
-from RattleWasmOutput.MirDecoder use Bytes
 from RattleWasmOutput.MirStartup use startup
 from RattleWasmOutput.GuestStartup use start
 from RattleWasmOutput.LoopApplication use Checked
-from RattleWasmOutput.LoopInstalled use empty, increment
+from RattleWasmOutput.LoopInstalled use ${profile}
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Bool use false
 from std.Option use none
@@ -40,6 +40,7 @@ head [] = 0
 head (x ∷ _) = x
 
 `
+}
 
 function evidence({ source, mir, bytes }, profile, label = 'application') {
     const slots = `(
@@ -63,6 +64,13 @@ function check(app, profile) {
     const methods = profile === 'empty' ? 'tt' : coreMethod
     const claim = `pub mod Proof
 from Application.Proof use application
+from RattleMachine.Fairness use MayHang, IsFair, Terminates
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem
+from RattleWasmOutput.EffectLoop use installed as progress
+from RattleWasmOutput.GuestStartup use fresh
+from RattleWasmOutput.MirBoot use code
+from RattleWasmOutput.MirStartup use Host
+from RattleWasmOutput.Trace use entry
 from RattleWasmOutput.LoopApplication use Certificate, certify
 from RattleWasmOutput.LoopInstalled use ${profile}
 from Application.Kit use joined, booted
@@ -70,14 +78,19 @@ from std.Path use refl
 ${kit.claim}
 pub linked : Certificate ${profile} ${list(app.source)} ${list(app.mir)} ${list(app.bytes)} files
 linked = certify ${profile} application verified joined booted ${methods}
+
+pub never : (h : Host) (bg : WorkerSystem) (hang : MayHang) →
+    Terminates (code files linked.joined.application h) entry (IsFair hang) → ⊥
+never h bg hang =
+    (progress ${profile} linked h fresh linked.application.guest.loaded hang [] bg).progress
 `
-    verifyTerm(imports + evidence(app, profile), claim, { kit: kit.proof })
+    verifyTerm(proofImports(profile) + evidence(app, profile), claim, { kit: kit.proof })
 }
 
 // Rebuild the evidence at each changed input. Merely applying the
 // original certificate at a different type would skip the decoder.
 function reject(app, profile, edits) {
-    let bad = imports
+    let bad = proofImports(profile)
     for (const [reason, patch] of Object.entries(edits))
         bad += evidence({ ...app, ...patch }, profile, 'wrong-' + reason)
     assert.throws(
@@ -105,6 +118,10 @@ function replaceByte(bytes, pattern, index, value) {
     assert.ok(WebAssembly.validate(changed))
     return changed
 }
+
+test('Keep a store of 42 visible and reject a stale binding or a write skipped forever', () => {
+    verifyTerm(read(new URL('./effect-progress.antt', import.meta.url), 'utf8'))
+})
 
 test('Keep the other worker in place and rule out starvation', () => {
     verifyTerm(read(new URL('./worker-routes.antt', import.meta.url), 'utf8'))

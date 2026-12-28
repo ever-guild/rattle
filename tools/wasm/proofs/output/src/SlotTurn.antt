@@ -1,0 +1,105 @@
+-- Both indices refer to physical workers. Look up the MIR thread in
+-- the slot table at this turn. A spawn assigns its child as the parent
+-- returns. Delivery and collection keep that assignment.
+from Prim.Native.Nat use ℕ, suc
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, History, Ticket, Publication, begin-scan, interrupt, probe-slot,
+    finish-scan, reserve-job, send-job, reuse-child, start-child, slot-turn,
+    collected-turn, take-slot, publish-slot, wake-slot, collect,
+    PoolState, WorkerMove, core-worker, host-worker, run-worker, advance, collected,
+    Phase, running-pool, replying, system, Tick, internal, request, reply
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.Output use Write, exchange
+from std.List use List, ◌++◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+pub record Grant : Type 0 where
+  pub actor : Option ℕ
+  pub child : Option ℕ
+
+abbrev give : Option ℕ → Option ℕ → Grant
+give actor child = record { actor = actor; child = child }
+
+abbrev pub dispatch : {m : Module} {imports : List Import} {origin sys : WorkerSystem}
+    {pending : List Ticket} {queue : List Publication} →
+    History m imports origin sys pending queue → Grant
+dispatch (begin-scan _ _ _ _ _ _) = give none none
+dispatch (interrupt _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (probe-slot _ _ _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (finish-scan _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (reserve-job _ _ _ _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (send-job _ _ _ _ parent _ slot _ _ _) = give (some parent) (some (suc slot))
+dispatch (reuse-child _ _ _ parent slot _ _ _ _ _ _ _ _ _ _ _ _ _ _) = give (some parent) (some slot)
+dispatch (start-child _ _ _ _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (slot-turn _ _ _ _ _ slot _ _ _ _ _ _) = give (some (suc slot)) none
+dispatch (collected-turn _ _ _ id _ _ _ _ _) = give (some id) none
+dispatch (take-slot _ _ _ _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (publish-slot _ _ _ _ parent slot _ _ _ _ _ _ _ _) = give (some parent) (some (suc slot))
+dispatch (wake-slot _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _) = give none none
+dispatch (collect _ _ _ _ _ _ _ _) = give none none
+
+abbrev pub worker : {m : Module} {imports : List Import} {a b : PoolState} →
+    WorkerMove m imports a b → Grant
+worker (core-worker id _ _) = give (some id) none
+worker (host-worker (run-worker _ id _ _) _) = give (some id) none
+worker (advance h) = dispatch h
+worker (collected _) = give none none
+
+-- Only three transitions finish a spawn. Read the parent's physical
+-- index and the preserved state from the chosen history itself.
+pub committed : {m : Module} {imports : List Import} {x y : PoolState} {child : ℕ} →
+    (move : WorkerMove m imports x y) → (worker move).child ≡ some child →
+    (parent : ℕ) × ((worker move).actor ≡ some parent)
+      × ((system y).trace ≡ (system x).trace)
+      × ((system y).shared-memory ≡ (system x).shared-memory)
+committed (core-worker _ _ _) bad = absurd (cc bad)
+committed (host-worker (run-worker _ _ _ _) _) bad = absurd (cc bad)
+committed (collected _) bad = absurd (cc bad)
+committed (advance (begin-scan _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (interrupt _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (probe-slot _ _ _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (finish-scan _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (reserve-job _ _ _ _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (send-job _ _ _ _ parent _ slot _ _ _)) _ = (parent, refl, refl, refl)
+committed (advance (reuse-child _ _ _ parent slot _ _ _ _ _ _ _ _ _ _ _ _ _ _)) _ = (parent, refl, refl, refl)
+committed (advance (start-child _ _ _ _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (slot-turn _ _ _ _ _ slot _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (collected-turn _ _ _ id _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (take-slot _ _ _ _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (publish-slot _ _ _ _ parent slot _ _ _ _ _ _ _ _)) _ = (parent, refl, refl, refl)
+committed (advance (wake-slot _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+committed (advance (collect _ _ _ _ _ _ _ _)) bad = absurd (cc bad)
+
+-- Keep the move that issued the request. The reply returns to that
+-- worker, even when a different worker has the same output bytes.
+mod _ (m : Module) (imports : List Import) where
+  pub data Cursor : Type 0 where
+    free : PoolState → Cursor
+    pending : {a b : PoolState} (w : Write) → WorkerMove m imports a b →
+        (system b).trace ≡ (system a).trace ++ exchange w → Cursor
+
+  abbrev pub phase : Cursor → Phase
+  phase (free sys) = running-pool sys
+  phase (pending {a} {b} w _ _) = replying a b w
+
+  pub data Next : Cursor → Cursor → Type 0 where
+    keep : {a b : PoolState} → WorkerMove m imports a b → (system b).trace ≡ (system a).trace →
+        Next (free a) (free b)
+    issue : {a b : PoolState} (w : Write) (move : WorkerMove m imports a b)
+        (out : (system b).trace ≡ (system a).trace ++ exchange w) →
+        Next (free a) (pending w move out)
+    receive : {a b : PoolState} {w : Write} {move : WorkerMove m imports a b}
+        {out : (system b).trace ≡ (system a).trace ++ exchange w} →
+        Next (pending w move out) (free b)
+
+  pub tick : {a b : Cursor} → Next a b → Tick m imports (phase a) (phase b)
+  tick (keep move same) = internal move same
+  tick (issue w move out) = request w move out
+  tick receive = reply
+
+  abbrev pub slots : {a b : Cursor} → Next a b → Grant
+  slots (keep move _) = worker move
+  slots (issue _ move _) = worker move
+  slots (receive {move = move}) = give (worker move).actor none

@@ -192,6 +192,14 @@ After a [finite prefix](../tools/wasm/proofs/output/src/FairSuffix.antt), each a
 
 The [pool proof](../tools/wasm/proofs/output/src/PoolProgress.antt) constructs a fair MIR run for any such schedule while the workers leave shared memory unchanged and make no host calls. The [two-worker test](../tools/wasm/tests/worker-routes.antt) rejects a schedule that always picks the first worker
 
+Look up the MIR thread in the [slot table](../tools/wasm/proofs/output/src/SlotTurn.antt) before each turn. In the [worker test](../tools/wasm/tests/worker-run.antt), thread 1 finishes in worker 16. The parent in worker 3 publishes D and assigns worker 16 to thread 2. Waking D keeps that assignment. A blocked thread can wake up, so its slot stays occupied
+
+The [store test](../tools/wasm/tests/effect-progress.antt) writes 42 at address 4. For an aligned [atomic store](../tools/wasm/proofs/output/src/AtomicAdvance.antt) at age zero, AnTT checks the four bytes against MIR memory. The old bytes fail the same check
+
+The [progress proof](../tools/wasm/proofs/output/src/EffectProgress.antt) needs a match for each pool move. Each runnable thread must have a slot. A continuously runnable slot must get a turn. Each write must eventually stop being skipped. The [installed loops](../tools/wasm/proofs/output/src/EffectLoop.antt) supply these proofs for the main worker
+
+The spawn check starts with a MIR invocation. Linking it to the caller's arguments and matching every transition of a compiled threaded program remain open
+
 The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution across shared writes and host calls for every supported program
 
 At [2f08d7d07](https://github.com/ever-guild/rattle/commit/2f08d7d073ff38d5a2cf9e0d6c4b5eb17649c81a) the local archive used Node.js 24.21.0 and the compiler, generator and libraries from [the untagged build](https://github.com/ever-guild/rattle/actions/runs/51529849966). All 41 case records matched without skips. AnTT checked all 1,543 declarations in the output library without a cache and replayed the worker from the unpacked archive. The [controls](../tools/wasm/tests/host-step.test.mjs) change the store address, slot, argument, output, notification recipient or memory. Each changed claim must fail
