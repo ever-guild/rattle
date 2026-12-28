@@ -28,6 +28,7 @@ from RattleWasmOutput.ConcurrencySimulation use
     start-child, run-slot, claim-slot, collect, capacity, dispatched, Crossed, run-worker, SupervisorStop, worker-limit,
     take-slot, updating, publish-slot, published as ready, wake-slot
 from RattleWasmOutput.Host use Site, calling, returned-to
+from RattleWasmOutput.WorkerPacket use posted
 from RattleWasmOutput.WorkerHistory use Extension, same, later, AtStop, queued
 from RattleWasmOutput.WorkerProgress use Pending, Inspect, stopped
 from RattleWasmOutput.WorkerWait use Notify, choose, parked, selected, empty as nobody, skip, other, none-left
@@ -551,3 +552,20 @@ mod _ (p : Program) (inv : Invocation) (k : Bool → Computation) (value : Value
   pub no-second-spawn : (dispatch won-D).child ≡ none
   unfolding won-D
   no-second-spawn = refl
+
+-- B posts first even though A reserved first. D later takes the slot
+-- without posting a second job when the sleeping worker wakes.
+pub posting-B : posted (advance sent-B) ≡ some B
+unfolding sent-B
+posting-B = refl
+
+pub posting-D : posted (advance posted-D) ≡ some D
+unfolding posted-D
+posting-D = refl
+
+pub no-wake-post : posted (advance won-D) ≡ none
+unfolding won-D
+no-wake-post = refl
+
+pub no-stale-job : posted (advance posted-D) ≡ some B → ⊥
+no-stale-job bad = absurd (cc (posting-D, bad))

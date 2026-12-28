@@ -1,0 +1,39 @@
+-- Read the job from the turn that completes the parent's call. A
+-- reservation, a wakeup or a collection cannot start another MIR thread.
+from Prim.Native.Nat use ℕ, suc
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    PoolState, WorkerMove, Enabled, system, spawn-import, held, updating, advance, send-job, reuse-child, publish-slot
+from RattleWasmOutput.Host use Import, Site, Calls
+from RattleWasmOutput.WorkerOrigin use checked, read
+from RattleWasmOutput.SlotTurn use worker
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+mod _ {m : Module} {imports : List Import} where
+  abbrev pub posted : {x y : PoolState} → WorkerMove m imports x y → Option (List ℕ)
+  posted (advance (send-job _ _ _ _ _ _ _ args _ _)) = some args
+  posted (advance (reuse-child _ _ _ _ _ _ _ e arg base n _ _ _ _ _ _ _ _)) =
+      some [ e, arg, base, n ]
+  posted (advance (publish-slot _ _ _ _ _ _ _ _ e arg base n _ _)) =
+      some [ e, arg, base, n ]
+  posted _ = none
+
+  pub sender : {x y : PoolState} → (move : WorkerMove m imports x y) (msg : List ℕ) → posted move ≡ some msg →
+      (parent : ℕ) × (site : Site) × (child : ℕ)
+      × ((worker move).actor ≡ some parent) × ((worker move).child ≡ some child)
+      × Enabled (system x) parent site msg × Calls imports site spawn-import msg
+  sender (advance (send-job _ _ before after id s slot args prior ready)) msg hit =
+      let same : msg ≡ args = cc hit in
+    let call = read imports before after (held id s slot args) (checked imports prior).1 in
+    (id, s, suc slot, refl, refl, rw same ready, rw same call)
+  sender (advance (reuse-child _ _ _ id slot s _ e arg base n _ _ prior ready _ _ _ _)) msg hit =
+      let same : msg ≡ [ e, arg, base, n ] = cc hit in
+    (id, s, slot, refl, refl, rw same ready, rw same (checked imports prior).0.0)
+  sender (advance (publish-slot _ _ before after id slot s old e arg base n prior ready)) msg hit =
+      let same : msg ≡ [ e, arg, base, n ] = cc hit in
+    let item = updating id s slot [ e, arg, base, n ] old in
+    let call = read imports before after item (checked imports prior).1 in
+    (id, s, suc slot, refl, refl, rw same ready, rw same call)
+  sender _ _ bad = absurd (cc bad)

@@ -29,6 +29,10 @@ pub mod EffectPrefix
 pub mod AtomicStore
 pub mod AtomicAdvance
 pub mod SpawnAdvance
+pub mod WorkerCall
+pub mod WorkerOrigin
+pub mod WorkerPacket
+pub mod WorkerLaunch
 pub mod EffectLoop
 pub mod EntrySimulation
 pub mod CreditSimulation

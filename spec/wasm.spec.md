@@ -194,6 +194,10 @@ The [pool proof](../tools/wasm/proofs/output/src/PoolProgress.antt) constructs a
 
 Look up the MIR thread in the [slot table](../tools/wasm/proofs/output/src/SlotTurn.antt) before each turn. In the [worker test](../tools/wasm/tests/worker-run.antt), thread 1 finishes in worker 16. The parent in worker 3 publishes D and assigns worker 16 to thread 2. Waking D keeps that assignment. A blocked thread can wake up, so its slot stays occupied
 
+In the [spawn test](../tools/wasm/tests/worker-launch.antt), thread 0 asks for 65,536 bytes of stack. One byte of thread-local storage takes the allocation to two pages. The [worker receives](../tools/wasm/proofs/output/src/WorkerPacket.antt) slot 1 in the function table, the full 64-bit job address, base 65,536 and size 131,072. Follow that call back through the [queue](../tools/wasm/proofs/output/src/WorkerOrigin.antt). Check that MIR thread 1 starts with the same function and argument
+
+Reject a null entry, a different function or signature, a truncated address and a missing page. Two different requests can round to the same size. Two pointers can have the same address and refer to different allocations. Keep the original request and pointer in MIR
+
 The [store test](../tools/wasm/tests/effect-progress.antt) writes 42 at address 4. For an aligned [atomic store](../tools/wasm/proofs/output/src/AtomicAdvance.antt) at age zero, AnTT checks the four bytes against MIR memory. The old bytes fail the same check
 
 The [progress proof](../tools/wasm/proofs/output/src/EffectProgress.antt) needs a match for each pool move. Each runnable thread must have a slot. A continuously runnable slot must get a turn. Each write must eventually stop being skipped. The [installed loops](../tools/wasm/proofs/output/src/EffectLoop.antt) supply these proofs for the main worker

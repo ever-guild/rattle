@@ -1,0 +1,170 @@
+-- A finished worker takes a new job. These are inputs to the host model.
+-- The callee table and the MIR identity map are supplied separately.
+from Prim.Native.Nat use ℕ, zero, suc, ◌≤◌
+from RattleDenotation.Operations use spawn
+from RattleDenotation.Program use Program
+from RattleLanguage.Value use Callee, to_block
+from RattleMachine.Thread use Computation, at_node, new_thread
+from RattleTrees.Node use op
+from RattleWasm.Binary use terminal
+from RattleWasm.Machine use Store, finished, here, callee
+from RattleWasm.Module use Module, Code, function
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, spawn-import, reused, ticket, History, begin-scan, reuse-child, advance, dispatching, point
+from RattleWasmOutput.EffectProgress use Covered
+from RattleWasmOutput.EffectStep use Snapshot
+from RattleWasmOutput.FfiSimulation use CallbackTable
+from RattleWasmOutput.Host use Site, calling
+from RattleWasmOutput.MirInitial use world
+from RattleWasmOutput.Output use start
+from RattleWasmOutput.WorkerCall use Input, Mapped, unique, signature, invocation, words, capacity
+from RattleWasmOutput.WorkerPacket use posted
+use RattleWasmOutput.WorkerLaunch
+from native.List use get_elem?
+from std.Bool use Bool, false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev idle : Store
+idle = record { globals = []; memory = [] }
+
+abbrev site : Site
+site = record { arity = 0; bytes = [ 0, 11 ]; tail = [ 11 ]; stack = [];
+  locals = []; labels = []; callers = []; store = idle }
+
+abbrev body : Code
+body = record { locals = []; code = [ 11 ] }
+
+abbrev guest : Module
+guest = record {
+    types = [ spawn-import.sig, record { parameters = spawn-import.sig.parameters; results = [] }, signature ];
+    functions = [ 0, 1, 2 ]; memory = none; globals = []; segments = [];
+    exports = [ record { name = [ 114, 97, 116, 116, 108, 101, 95, 116, 104, 114, 101, 97, 100 ];
+        target = function 1 } ];
+    codes = [ body, body, body ];
+  }
+
+abbrev table : CallbackTable guest 1
+table = record { slots = [ 2 ]; local-only = local }
+  where
+    local : (i j : ℕ) → get_elem? [ 2 ] i ≡ some j → 1 ≤ j
+    local zero j hit = omega (let same : j ≡ 2 = cc hit in same)
+    local (suc _) _ bad = absurd (cc bad)
+
+abbrev worker : Callee
+worker = record { id = 42; generic_args = [] }
+
+abbrev names : ℕ → Option Callee
+names (suc (suc zero)) = some worker
+names _ = none
+
+-- The two halves of the pointer differ. One byte of TLS rounds up to
+-- 16 and pushes a full page of requested stack into a second page.
+abbrev input : Input
+input = record {
+    entry = 1; function = worker;
+    job = record { address = 12884901892; provenance = to_block 7 };
+    request = 65536
+  }
+
+abbrev packet : List ℕ
+packet = [ 1, 12884901892, 65536, 131072 ]
+
+abbrev waiting : WorkerSystem
+waiting = record { workers = [ calling site packet, finished [] idle ]; shared-memory = [];
+    out = start []; trace = []; sleepers = [] }
+
+abbrev prior : History guest [ spawn-import ] waiting waiting [ ticket 0 site packet 1 ] []
+prior = begin-scan 0 site packet refl
+    (0, terminal omega omega (λ _. omega), refl, (omega, (omega, (omega, (omega, tt))))) omega
+
+abbrev delivered : History guest [ spawn-import ] waiting (reused waiting 0 1 site idle body packet) [] []
+delivered = reuse-child waiting [] [] 0 1 site idle 1 12884901892 65536 131072 1 body
+    prior refl omega refl here (callee refl refl refl)
+
+pub assigned : Mapped guest 1 table names input 2 body
+assigned = record { nonzero = omega; slot = refl; named = refl; declared = (refl, refl, refl) }
+
+pub default-size : capacity 1 2097152 0 ≡ 2162688
+default-size = refl
+
+pub actual : posted (advance delivered) ≡ some (words input 1 2097152 65536)
+actual = refl
+
+pub no-scan : posted (advance prior) ≡ none
+no-scan = refl
+
+pub wrong-slot : Mapped guest 1 table names (record input { entry = 0 }) 2 body → ⊥
+wrong-slot h = omega h.nonzero
+
+pub wrong-target : Mapped guest 1 table names input 1 body → ⊥
+wrong-target h = absurd (cc h.slot)
+
+pub wrong-signature : Mapped (record guest { functions = [ 0, 1, 1 ] }) 1
+    (record { slots = [ 2 ]; local-only = table.local-only }) names input 2 body → ⊥
+wrong-signature h = absurd (cc h.declared.1)
+
+pub wrong-name : Mapped guest 1 table (λ _. none) input 2 body → ⊥
+wrong-name h = absurd (cc h.named)
+
+pub truncated : posted (advance delivered) ≡ some [ 1, 4, 65536, 131072 ] → ⊥
+truncated h = absurd (cc h)
+
+pub missing-tls : posted (advance delivered) ≡ some (words input 0 2097152 65536) → ⊥
+missing-tls h =
+    let bad : some packet ≡ some [ 1, 12884901892, 65536, 65536 ] = h in
+    let count : ℕ = 65536 in
+    let same : count ≡ 131072 = cc bad in omega same
+
+-- A different allocation can use the same address. Rounding can hide a
+-- different request too. The packet fixes neither of those facts.
+abbrev other : Input
+other = record input { request = 65537; job = record input.job { provenance = to_block 8 } }
+
+pub alias : words input 1 2097152 65536 ≡ words other 1 2097152 65536
+alias = refl
+
+pub distinct : invocation input ≡ invocation other → ⊥
+distinct h =
+    let bad : to_block 7 ≡ to_block 8 = cc h in
+    absurd (cc bad)
+
+pub same-job : (input.function ≡ other.function) × (input.job.address ≡ other.job.address)
+same-job =
+    let mapped : Mapped guest 1 table names other 2 body =
+        record { nonzero = omega; slot = refl; named = refl; declared = (refl, refl, refl) } in
+    let agreed = unique guest 1 table names input 2 body {b = other} {other = 2} {code = body}
+          1 2097152 65536 1 2097152 65536 assigned mapped alias in
+    (agreed.1, agreed.2)
+
+mod _ (p : Program) (k : Bool → Computation) where
+  abbrev binding : ℕ → Option ℕ
+  binding zero = some 0
+  binding (suc _) = none
+
+  abbrev parent : Snapshot
+  parent = record {
+      threads = [ at_node (op (inl (spawn (invocation input) input.request)) k) [] ];
+      world = world []; credit = λ _. 0; bind = binding
+    }
+
+  covered : Covered (λ _. false) parent
+  covered zero _ = (0, refl)
+  covered (suc _) bad = absurd (cc bad)
+
+  pub launches : WorkerLaunch.Launched p (λ _. false) parent 0 1 input k [] guest [ spawn-import ]
+      (dispatching (point prior)) (dispatching (point delivered)) (advance delivered)
+      1 2097152 65536 table names 2 body
+  launches = WorkerLaunch.launch p (λ _. false) parent 0 1 input k [] guest [ spawn-import ]
+      (dispatching (point prior)) (dispatching (point delivered)) (advance delivered)
+      1 2097152 65536 table names 2 body (record {
+        entry = assigned; stack = omega; allocated = omega; space = omega; fits = omega;
+        sent = actual; slot = refl; parent = refl; covers = covered;
+        vacant = λ _ bad. absurd (cc bad); at = refl; awake = refl
+      })
+
+  pub received : get_elem? (WorkerLaunch.after p (λ _. false) parent 0 1 input k []).threads 1
+      ≡ some (new_thread (invocation input))
+  received = launches.first

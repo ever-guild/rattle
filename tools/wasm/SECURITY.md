@@ -98,6 +98,10 @@ The [progress proof for a changing pool](proofs/output/src/EffectProgress.antt) 
 
 The [spawn proof](proofs/output/src/SpawnAdvance.antt) assigns the next MIR thread number on a successful send, publication or reuse. A previous owner must have returned. It takes the MIR call and its stack size as inputs. The [store proof](proofs/output/src/AtomicAdvance.antt) covers a successful aligned 32-bit store with age zero and disjoint MIR blocks. Both proofs keep the trace intact
 
+The [launch proof](proofs/output/src/WorkerLaunch.antt) follows a posted job back to its checked spawn import. It needs an awake caller, a free slot, the function table, the map to MIR functions and an allocation within the 32-bit address space. The stack request must fit the 1 GiB limit. With that table and map, the [four words](proofs/output/src/WorkerCall.antt) determine the function and job address. The original request and pointer provenance come from MIR
+
+The [test](tests/worker-launch.antt) supplies the table and map. Deriving them from a threaded binary, checking the allocation code and following the indirect call inside `rattle_thread` remain open
+
 A [worker write](proofs/output/src/WriteAdvance.antt) covers a nonempty, initialized buffer, a successful Linux write to stdout and a full reply within the output budget. The [trace](proofs/output/src/SlotTrace.antt) starts with the same events on both sides. Each new request takes the MIR thread assigned to the [physical writer](proofs/output/src/SlotWriter.antt) at that step. The reply keeps that thread even when two workers emit the same bytes. This leaves short writes, failures and the link from guest arguments to each MIR call open
 
 The [prefix check](proofs/output/src/EffectPrefix.antt) needs a match for each turn from the same starting state. Given a path to that state from program entry, it yields a MIR execution with the recorded trace. A silent store or spawn keeps the earlier thread labels. [Comparing the events](proofs/output/src/WorkerEvents.antt) without those labels still checks every request, reply and refusal in order

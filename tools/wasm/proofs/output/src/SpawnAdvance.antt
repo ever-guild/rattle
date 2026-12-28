@@ -95,3 +95,14 @@ mod _ (p : Program) (hang : MayHang) (a : Snapshot) (id child : ℕ)
           };
           fresh = chosen.1
         }
+
+    -- A caller can use the same physical move in a longer trace.
+    pub sent-on : (move : WorkerMove m imports x y) →
+        (sends : (worker move).child ≡ some child) →
+        (parent : owner a.bind (worker move).actor ≡ some id) →
+        (covers : Covered hang a) (vacant : Free a child) →
+        (at : get_elem? a.threads id ≡ some (at_node (op (inl (spawn inv size)) next) cs)) →
+        (up : is_asleep a.world id ≡ false) →
+        (advance move sends parent covers vacant at up).move ≡ keep move (committed move sends).2
+    unfolding advance
+    sent-on _ _ _ _ _ _ _ = refl

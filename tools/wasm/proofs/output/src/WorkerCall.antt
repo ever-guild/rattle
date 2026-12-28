@@ -1,0 +1,78 @@
+-- The MIR intrinsic takes a function pointer, a job pointer and a stack
+-- request. The host sees a table index, the job address and an allocation.
+from Prim.Native.Nat use ℕ, suc, zero, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌≤◌
+from RattleDenotation.Context use Context, performs
+from RattleDenotation.Intrinsics use intrinsic_action
+from RattleDenotation.Operations use Invocation, call, spawn
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use Intrinsic, spawn, unit, u64
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Callee, Pointer, Value, ptr, int, bool, to_function
+from RattleWasm.Machine use Callee as Target
+from RattleWasm.Module use Module, Code
+from RattleWasm.Numeric use i64
+from RattleWasm.Typing use Signature
+from RattleWasmOutput.CoreLookup use Declared, resolve
+from RattleWasmOutput.FfiSimulation use CallbackTable
+from native.Bool use eqb-eq-true_iff
+from native.List use get_elem?
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some
+from std.Path use refl, ◌≡◌
+
+pub record Input : Type 0 where
+  pub entry : ℕ
+  pub function : Callee
+  pub job : Pointer
+  pub request : ℕ
+
+abbrev pub arguments : Input → List Value
+arguments a =
+    [ ptr (record { address = a.entry; provenance = to_function a.entry a.function }),
+      ptr a.job, int u64 (pos a.request) ]
+
+abbrev pub invocation : Input → Invocation
+invocation a = call a.function [ ptr a.job ] (scalar unit)
+
+pub action : (ctx : Context) (a : Input) →
+    intrinsic_action ctx Intrinsic.spawn (arguments a) ≡
+      performs (spawn (invocation a) a.request) (λ started. some (bool started))
+action ctx a = rw ((eqb-eq-true_iff a.entry a.entry).1 refl) refl
+
+-- The generated helper aligns TLS to 16 bytes and the whole region to a
+-- WebAssembly page. A zero request selects the configured default stack.
+abbrev pub capacity : ℕ → ℕ → ℕ → ℕ
+capacity tls default zero = ((default + ((tls + 15) / 16 * 16) + 65535) / 65536) * 65536
+capacity tls _ (suc n) = ((suc n + ((tls + 15) / 16 * 16) + 65535) / 65536) * 65536
+
+abbrev pub words : Input → ℕ → ℕ → ℕ → List ℕ
+words a tls default base = [ a.entry, a.job.address, base, capacity tls default a.request ]
+
+abbrev pub signature : Signature
+signature = record { parameters = [ i64 ]; results = [] }
+
+-- The table starts at one. Use the same function index to look up its
+-- code, signature and MIR identity. Specializations keep separate entries.
+mod _ (m : Module) (imports : ℕ) (table : CallbackTable m imports)
+    (names : ℕ → Option Callee) (a : Input) (index : ℕ) (body : Code) where
+  pub record Mapped : Type 0 where
+    pub nonzero : 0 < a.entry
+    pub slot : get_elem? table.slots (a.entry - 1) ≡ some index
+    pub named : names index ≡ some a.function
+    pub declared : Declared m index signature body
+
+  pub target : Mapped → (imports ≤ index) × Target m index signature body
+  target provided = (table.local-only (a.entry - 1) index provided.slot, resolve m index signature body provided.declared)
+
+  -- Rounding hides the exact request and the host cannot see provenance.
+  -- Every reading of the same words must still call the same function
+  -- with the same job address.
+  pub unique : {b : Input} {other : ℕ} {code : Code}
+      (tls default base tls' default' base' : ℕ) →
+      Mapped → RattleWasmOutput.WorkerCall.Mapped m imports table names b other code →
+      words a tls default base ≡ words b tls' default' base' →
+      (index ≡ other) × (a.function ≡ b.function) × (a.job.address ≡ b.job.address)
+  unique {b = b} {other = other} _ _ _ _ _ _ one two wire =
+      let entry : a.entry ≡ b.entry = cc wire in
+      let same : index ≡ other = cc (one.slot, two.slot, entry) in
+      (same, cc (same, one.named, two.named), cc wire)

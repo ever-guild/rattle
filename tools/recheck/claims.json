@@ -370,9 +370,17 @@
       "RattleWasmOutput.EffectPrefix.intact": "dcf3cb068f58c33bcdf9450bd2ddc0d4fffe936a257807d0506cdb1e8c5f9b4a",
       "RattleWasmOutput.EffectPrefix.append": "5ba34076c12c53e4d071c92f09f5851930e9632d62288c96f611d709dee37e44",
       "RattleWasmOutput.EffectPrefix.observed": "e70d3f364be85bba9c5c43fed87c3560bf03020bcf6d1beac6d09d156d15930a",
-      "RattleWasmOutput.EffectProgress.output": "c639de7de3d83aa02d3bc9e28d9bac563faef4d851ecbfc9b24fe784b80d5310"
+      "RattleWasmOutput.EffectProgress.output": "c639de7de3d83aa02d3bc9e28d9bac563faef4d851ecbfc9b24fe784b80d5310",
+      "RattleWasmOutput.WorkerCall.action": "fb4030cc5fcdd043fe43d50ba26436153695c8e8870e2bf75d4cd362da0414d1",
+      "RattleWasmOutput.WorkerCall.target": "8df42e722581d230636d815d831c7b1e0b7a2bc2e547974aa125d2b4d270f389",
+      "RattleWasmOutput.WorkerCall.unique": "f7102cb532abf4ca53fb0b4750d71ce07c9474e1b4386a4a138b3b75a07dc2a1",
+      "RattleWasmOutput.WorkerOrigin.checked": "ab87f7b291375dd4c924ea1754233ced4f6299f857575290bd7e412f00b3aef4",
+      "RattleWasmOutput.WorkerPacket.sender": "2c901650d65ab669fecba78c7008acd7d16286cd0d9c78cb6329146b9f4f6afc",
+      "RattleWasmOutput.SpawnAdvance.sent-on": "d767b7a4a7e6fde769a17538d4972676c453ad8f53c3d54d5283c498ef3b14f1",
+      "RattleWasmOutput.WorkerLaunch.started": "7c223b5789f6cf0dca7d557d210a278f2f9eec5b5213cb72473705ac486f761e",
+      "RattleWasmOutput.WorkerLaunch.launch": "7fec0ca25eeb66bb1fcd1c906809f8414a1efe60c7a425ce3910b13de11b0526"
     },
-    "closure": "023d5aba973c265b5b227366b5c9dc7ec51c14acedc07ea09a2bd6957c7f4b77"
+    "closure": "6c088c6251da1a86571a322a418f6059174d258ceae8cf32e3963461d4cdc416"
   },
   "contracts": {
     "native": [
