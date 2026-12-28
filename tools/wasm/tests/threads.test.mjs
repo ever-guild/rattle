@@ -5,6 +5,7 @@ import { once } from 'node:events'
 import { execFileSync } from 'node:child_process'
 import { setTimeout as delay } from 'node:timers/promises'
 import { nested, exhausted } from './workers.mjs'
+import { checkDispatch } from './worker-dispatch.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -305,7 +306,10 @@ test('Join nested workers and stop the process on a child abort', async () => {
             build(source, dir, 'threads')
             const result = await run(source, dir, 'threads')
             assert.equal(result.reason, reason)
-            if (reason === 'return') assert.equal(result.stdout.toString(), '42\n')
+            if (reason === 'return') {
+                assert.equal(result.stdout.toString(), '42\n')
+                checkDispatch(readFileSync(join(dir, 'program.wasm')))
+            }
         }
     } finally {
         rmSync(dir, { recursive: true, force: true })

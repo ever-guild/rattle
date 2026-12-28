@@ -1,0 +1,69 @@
+-- Follow one posted job into the worker entry of the same module.
+-- The caller supplies the MIR identity map and a successful allocation.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌<◌
+from RattleDenotation.Program use Program
+from RattleLanguage.Value use Callee
+from RattleMachine.Fairness use MayHang
+from RattleMachine.Thread use Caller, Computation
+from RattleWasm.Binary use Unsigned
+from RattleWasm.Module use Module, Code
+from RattleWasmOutput.ConcurrencySimulation use PoolState, WorkerMove
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.EffectStep use Snapshot
+from RattleWasmOutput.FfiSimulation use CallbackTable
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.WorkerCall use Input, Mapped, capacity, words
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation, bind, execution, enter
+from RattleWasmOutput.WorkerLaunch use Ready, Launched, launch
+from RattleWasmOutput.WorkerPacket use posted
+from RattleWasmOutput.WorkerTable use table
+from native.List use length
+from std.Bool use Bool
+from std.List use List
+from std.Option use Option, some
+from std.Path use refl, ◌≡◌
+
+mod _ (file : Image) (site : Site) (job : Input) (index : ℕ)
+    (path : Path file site job.entry index) (names : ℕ → Option Callee) where
+  abbrev guest : Module
+  guest = path.image.guest
+  abbrev imports : List Import
+  imports = path.image.imports
+  abbrev callbacks : CallbackTable guest (length imports)
+  callbacks = table file path.image path.decoded
+  abbrev code : Code
+  code = implementation path.image index
+
+  pub entry : names index ≡ some job.function →
+      Mapped guest (length imports) callbacks names job index code
+  entry = bind file path.image path.decoded site job.entry index code path.route names job refl
+
+  mod _ (p : Program) (hang : MayHang) (before : Snapshot) (id child : ℕ)
+      (next : Bool → Computation) (cs : List Caller) (x y : PoolState)
+      (move : WorkerMove guest imports x y) (tls default base : ℕ)
+      (ram : List ℕ) (stack heap limit old-tls : ℕ) where
+    abbrev bytes : ℕ
+    bytes = capacity tls default job.request
+
+    pub record Started : Type 0 where
+      pub send : posted move ≡ some (words job tls default base)
+      pub source : Launched p hang before id child job next cs guest imports x y
+          move tls default base callbacks names index code
+      pub aligned : site.room ≡ (tls + 15) / 16 * 16
+      pub fits : site.room < bytes
+      pub target : execution file site job.entry index path job.job.address base bytes
+          ram stack heap limit old-tls
+
+    pub start : Ready p hang before id child job next cs guest imports x y
+          move tls default base callbacks names index code →
+        site.room ≡ (tls + 15) / 16 * 16 → site.room < bytes →
+        (encoded : List ℕ) → Unsigned 5 encoded index site.rest → Started
+    start ready aligned fits encoded ok =
+        record {
+          send = ready.sent;
+          source = launch p hang before id child job next cs guest imports x y
+              move tls default base callbacks names index code ready;
+          aligned = aligned; fits = fits;
+          target = enter file site job.entry index path job.job.address base bytes
+              ram stack heap limit old-tls encoded ok
+        }

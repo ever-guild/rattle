@@ -628,3 +628,70 @@ host-header file =
 
 abbrev pub host-signature : HostHeader → ℕ → Option Sig
 host-signature h i = get_elem? h.functions i >>= get_elem? h.types
+
+-- A worker shares env.memory with its parent. The memory import has no
+-- function index. Slot zero stays null and the active segment starts at one.
+abbrev shared-imports : Reader (List Import)
+shared-imports bs = u32 bs >>= λ count.
+    cond (ltb 0 count.0)
+      (items (pair bytes (pair bytes (tagged 0 u32))) (count.0 - 1) count.1 >>= λ calls.
+        pair bytes (pair bytes (tagged 2 (tagged 3 (pair u32 u32)))) calls.1 >>= λ shared.
+        cond (equal shared.0.0 [ 101, 110, 118 ]
+            && equal shared.0.1.0 [ 109, 101, 109, 111, 114, 121 ]
+            && eqb shared.0.1.1.0 1 && eqb shared.0.1.1.1 4096)
+          (some (calls.0, shared.1)) none)
+      none
+
+abbrev worker-globals : Bytes → Option (List Global)
+worker-globals [ stack, heap, limit, tls ] =
+    some [ mutable-global stack, mutable-global heap, mutable-global limit, mutable-global tls ]
+worker-globals _ = none
+
+-- Each row retains its own size prefix. The consumer checks the size of
+-- the whole section and the number of rows against the function section.
+abbrev worker-bodies : List Bytes → Option (List Code)
+worker-bodies [] = some []
+worker-bodies (row ∷ rest) =
+    counter-code row >>= λ c. worker-bodies rest >>= λ tail. some (c ∷ tail)
+
+pub record WorkerImage : Type 0 where
+    pub guest : Module
+    pub imports : List HostImport
+    pub callbacks : Bytes
+    pub dispatch : ℕ
+
+abbrev worker-name : Bytes
+worker-name = [ 114, 97, 116, 116, 108, 101, 95, 116, 104, 114, 101, 97, 100 ]
+
+-- Project the function space for dispatch. The passive segments and
+-- the shared store belong to the separate initialization proof.
+abbrev pub worker-image : Bytes → List Bytes → ℕ → Option WorkerImage
+worker-image file rows extent =
+    section 1 (vector (tagged 96 (pair bytes bytes))) (drop 8 file) >>= λ ts.
+    signatures ts.0 >>= λ types.
+    section 2 shared-imports ts.1 >>= λ raw.
+    import-table ts.0 raw.0 >>= λ imports.
+    section 3 (vector u32) raw.1 >>= λ funcs.
+    section 4 (vector (tagged 112 (tagged 0 u32))) funcs.1 >>= λ tables.
+    section 6 (vector cursor) tables.1 >>= λ globals.
+    worker-globals globals.0 >>= λ values.
+    section 7 (vector (pair bytes (pair byte u32))) globals.1 >>= λ exports.
+    exported-index worker-name exports.0 >>= λ entry.
+    bindings exports.0 >>= λ bound.
+    section 9 elements exports.1 >>= λ callbacks.
+    section 12 u32 callbacks.1 >>= λ data-count.
+    tagged 10 u32 data-count.1 >>= λ code.
+    end (u32 code.1) >>= λ count.
+    cond (equal (take 8 file) [ 0, 97, 115, 109, 1, 0, 0, 0 ]
+        && eqb count (length funcs.0) && eqb count (length rows)
+        && eqb code.0 (length code.1 + extent)
+        && table-fits tables.0 callbacks.0
+        && locals-only (length imports) count (entry ∷ callbacks.0))
+      (worker-bodies rows >>= λ bodies. some (record {
+        imports = imports; callbacks = callbacks.0; dispatch = entry;
+        guest = record {
+          types = types; functions = links raw.0 ++ funcs.0; exports = bound;
+          globals = values; codes = placeholders raw.0 ++ bodies; segments = [];
+          memory = some (record { minimum = 1; maximum = 4096 })
+        }
+      })) none

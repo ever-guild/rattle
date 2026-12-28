@@ -33,6 +33,10 @@ pub mod WorkerCall
 pub mod WorkerOrigin
 pub mod WorkerPacket
 pub mod WorkerLaunch
+pub mod WorkerTable
+pub mod WorkerEntry
+pub mod WorkerDispatch
+pub mod WorkerStart
 pub mod EffectLoop
 pub mod EntrySimulation
 pub mod CreditSimulation

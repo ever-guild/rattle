@@ -100,7 +100,9 @@ The [spawn proof](proofs/output/src/SpawnAdvance.antt) assigns the next MIR thre
 
 The [launch proof](proofs/output/src/WorkerLaunch.antt) follows a posted job back to its checked spawn import. It needs an awake caller, a free slot, the function table, the map to MIR functions and an allocation within the 32-bit address space. The stack request must fit the 1 GiB limit. With that table and map, the [four words](proofs/output/src/WorkerCall.antt) determine the function and job address. The original request and pointer provenance come from MIR
 
-The [test](tests/worker-launch.antt) supplies the table and map. Deriving them from a threaded binary, checking the allocation code and following the indirect call inside `rattle_thread` remain open
+The [host test](tests/worker-launch.antt) supplies the table and map. The [nested workers](tests/worker-dispatch.mjs) use the table, types and code in the emitted module. AnTT [runs the entry](proofs/output/src/WorkerEntry.antt) up to `call_indirect` and [resolves the call](proofs/output/src/WorkerDispatch.antt) to a local function. A reused instance needs the same table. The engine validates the binary first
+
+[Starting a worker](proofs/output/src/WorkerStart.antt) still assumes the association with MIR functions and a successful allocation. The check stops at the first instruction of the selected function. It does not cover allocation, the worker body or cleanup
 
 A [worker write](proofs/output/src/WriteAdvance.antt) covers a nonempty, initialized buffer, a successful Linux write to stdout and a full reply within the output budget. The [trace](proofs/output/src/SlotTrace.antt) starts with the same events on both sides. Each new request takes the MIR thread assigned to the [physical writer](proofs/output/src/SlotWriter.antt) at that step. The reply keeps that thread even when two workers emit the same bytes. This leaves short writes, failures and the link from guest arguments to each MIR call open
 

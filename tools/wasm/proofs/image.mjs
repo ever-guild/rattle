@@ -96,6 +96,7 @@ export function split(bytes) {
         names.push(vector())
     }
     assert.equal(pos, bytes.length)
-    assert.equal(names.length, bodies.length + WebAssembly.Module.imports(module).length)
+    const importedFunctions = WebAssembly.Module.imports(module).filter(({ kind }) => kind === 'function').length
+    assert.equal(names.length, bodies.length + importedFunctions)
     return { image, names, definitions, parts }
 }

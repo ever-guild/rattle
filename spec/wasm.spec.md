@@ -198,6 +198,10 @@ In the [spawn test](../tools/wasm/tests/worker-launch.antt), thread 0 asks for 6
 
 Reject a null entry, a different function or signature, a truncated address and a missing page. Two different requests can round to the same size. Two pointers can have the same address and refer to different allocations. Keep the original request and pointer in MIR
 
+Compile the [nested workers](../tools/wasm/tests/workers.mjs) that print 42. The two instances of `std::thread::run` have the same display name. [Read the table](../tools/wasm/proofs/output/src/WorkerTable.antt) from the emitted module. The outer worker uses slot 4 and the inner worker uses slot 5. Count the six function imports when locating their bodies. Shared memory takes no function index
+
+[Check the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Resolve `call_indirect` through table zero with the type `(i64) → ()`. The [test](../tools/wasm/tests/worker-dispatch.mjs) must reject slot zero and the inner function at slot 4
+
 The [store test](../tools/wasm/tests/effect-progress.antt) writes 42 at address 4. For an aligned [atomic store](../tools/wasm/proofs/output/src/AtomicAdvance.antt) at age zero, AnTT checks the four bytes against MIR memory. The old bytes fail the same check
 
 The [progress proof](../tools/wasm/proofs/output/src/EffectProgress.antt) needs a match for each pool move. Each runnable thread must have a slot. A continuously runnable slot must get a turn. Each write must eventually stop being skipped. The [installed loops](../tools/wasm/proofs/output/src/EffectLoop.antt) supply these proofs for the main worker
