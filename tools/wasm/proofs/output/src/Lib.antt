@@ -40,6 +40,8 @@ pub mod WorkerStart
 pub mod SignatureMatch
 pub mod WorkerSteps
 pub mod WorkerDelivery
+pub mod WorkerHandoff
+pub mod WorkerPost
 pub mod WorkerFault
 pub mod EffectLoop
 pub mod EntrySimulation

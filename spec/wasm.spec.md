@@ -202,7 +202,19 @@ Compile the [nested workers](../tools/wasm/tests/workers.mjs) that print 42. The
 
 [Run the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Execute [`call_indirect`](https://webassembly.github.io/spec/core/exec/instructions.html#exec-call-indirect) through table zero with the type `(i64) → ()`. The [Core step](../tools/wasm/proofs/core/src/Machine.antt) must place the address in the first local and save the return point after both immediates
 
-[Follow the job](../tools/wasm/proofs/output/src/WorkerDelivery.antt) into a new worker or an idle one. Preserve the other slots, the output and the shared memory. Check the same path after the supervisor collects the worker
+[Follow the job](../tools/wasm/proofs/output/src/WorkerDelivery.antt) into a new or idle worker and preserve the other slots, output and shared memory
+
+[Record both requests](../tools/wasm/tests/worker-observe.mjs) from the nested program in a separate run that calls each worker synchronously in its own instance with shared memory
+
+Use the first request to [check the sender](../tools/wasm/proofs/output/src/WorkerPost.antt) and the worker against the same module, starting after allocation
+
+In AnTT, [deliver the job](../tools/wasm/proofs/output/src/WorkerHandoff.antt) to pool slot 0 and enter the callback at table index 4, once with an empty pool and once with an idle worker
+
+Both schedules return 1 to the parent and put the job address in the first local of the callback
+
+Keep the idle child's heap pointer and read the current shared memory even when its previous snapshot differs
+
+Swap the region base and size in the helper and check that AnTT rejects the changed module even though both operands have type `i32`
 
 The [test](../tools/wasm/tests/worker-dispatch.mjs) must reject the inner function at slot 4. Check three traps in the engine and in [AnTT](../tools/wasm/proofs/output/src/WorkerFault.antt). Slot 0 is null. Slot 7 is past the table. Replacing the function in slot 1 with `rt.map_pages` adds an unexpected `i64` result
 

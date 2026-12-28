@@ -308,7 +308,15 @@ test('Join nested workers and stop the process on a child abort', async () => {
             assert.equal(result.reason, reason)
             if (reason === 'return') {
                 assert.equal(result.stdout.toString(), '42\n')
-                checkDispatch(readFileSync(join(dir, 'program.wasm')))
+                const module = readFileSync(join(dir, 'program.wasm'))
+                const script = join(import.meta.dirname, 'worker-observe.mjs')
+                const jobs = JSON.parse(execFileSync(process.execPath, [script], {
+                    input: module,
+                    encoding: 'utf8',
+                    timeout: 10_000,
+                    maxBuffer: 4096
+                }))
+                checkDispatch(module, jobs[0])
             }
         }
     } finally {

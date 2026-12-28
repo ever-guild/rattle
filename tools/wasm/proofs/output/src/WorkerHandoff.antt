@@ -1,0 +1,85 @@
+-- Start with a parent waiting for spawn and end with the parent
+-- resumed, the queue empty and the child at its first instruction
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+from RattleWasm.Machine use Config, Store, finished
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, spawn-import, project, complete-call, Sweep, observe, unallocated, scanned,
+    History, ticket, held, sent, begin-scan, finish-scan, fetch-add, reserve-job, send-job, collect, dispatched, dispatch-path,
+    reused, unpack, halves, reuse-child, advance, collected, WorkerPath, resting, moving
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.Host use Import, Site as Caller, Calls, calling, returned-to
+from RattleWasmOutput.Sections use Registers
+from RattleWasmOutput.WorkerDispatch use Site, Path, linked, implementation
+from RattleWasmOutput.WorkerEntry use body
+from RattleWasmOutput.WorkerTurn use Shared
+use RattleWasmOutput.WorkerDelivery
+from std.List use List, [], ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
+    (address base bytes : ℕ) (parent : Caller) (sh : Shared) where
+  abbrev guest : Module
+  guest = route.image.guest
+  abbrev imports : List Import
+  imports = route.image.imports
+  abbrev args : List ℕ
+  args = [ slot, address, base, bytes ]
+  abbrev request : Config
+  request = calling parent args
+  abbrev resumed : Config
+  resumed = returned-to parent [ 1 ] sh.memory
+  abbrev child : ℕ → Config
+  child = WorkerDelivery.inside file site slot target route address base bytes sh.memory
+  abbrev pub done : ℕ → WorkerSystem
+  done heap = project [ resumed ] [] sh (child heap)
+  abbrev pub alone : WorkerSystem
+  alone = project [] [] sh request
+  abbrev pub idle : Store → WorkerSystem
+  idle old = project [ request ] [] sh (finished [] old)
+
+  -- The parent occupies index zero, so all sixteen probes miss in an empty pool
+  scan : (left seen : ℕ) → seen + left ≡ 16 →
+      Sweep guest sh.memory 0 parent args [ request ] (suc seen) [ request ]
+  scan zero seen end =
+      let at-end : seen ≡ 16 = omega in
+      subst (λ n. Sweep guest sh.memory 0 parent args [ request ] (suc n) [ request ])
+        (sym at-end) (scanned [ request ] refl)
+  scan (suc left) seen end =
+      observe refl (unallocated [ request ] (suc seen) refl) (scan left (suc seen) omega)
+
+  pub fresh : Calls imports parent spawn-import args →
+      WorkerPath guest imports (resting alone) (resting (done route.image.initial.heap))
+  fresh calls =
+      let first : History guest imports alone alone [ ticket 0 parent args 1 ] [] =
+            begin-scan 0 parent args refl calls omega in
+      let missed : History guest imports alone alone [ ticket 0 parent args 17 ] [] =
+            finish-scan alone [] [] 0 parent args 1 [ request ] tt first (scan 16 0 refl) in
+      let reserved : History guest imports alone alone [] [ held 0 parent 0 args ] =
+            reserve-job alone [] [] 0 parent slot address base bytes 0 missed refl
+              (fetch-add [ request ] [] 0 refl) omega in
+      let replied = complete-call alone 0 parent in
+      let posted : History guest imports alone replied [] [ sent 0 0 args ] =
+            send-job alone [] [] [] 0 parent 0 args reserved refl in
+      let arrived = WorkerDelivery.fresh file site slot target route address base bytes
+            alone replied [] [] [] 0 0 posted refl omega in
+      let last : History guest imports alone (done route.image.initial.heap) [] [] =
+            collect replied [] [] 0 0 args (child route.image.initial.heap) arrived.last in
+      dispatch-path guest imports (dispatched last)
+
+  pub reuse : Calls imports parent spawn-import args →
+      (old : Store) (regs : Registers old.globals) →
+      WorkerPath guest imports (resting (idle old)) (resting (done regs.heap))
+  reuse calls old regs =
+      let first : History guest imports (idle old) (idle old) [ ticket 0 parent args 1 ] [] =
+            begin-scan 0 parent args refl calls omega in
+      let link = linked file route.image route.decoded site slot target
+            (implementation route.image target) route.route in
+      let next = reused (idle old) 0 1 parent old (body site.imm)
+            [ slot, unpack (halves address), base, bytes ] in
+      let assigned : History guest imports (idle old) next [] [] =
+            reuse-child (idle old) [] [] 0 1 parent old slot address base bytes
+              route.image.dispatch (body site.imm) first refl omega refl link.exported link.wrapper in
+      let entered = WorkerDelivery.collected file site slot target route address base bytes
+            [ resumed ] [] sh old regs in
+      moving (advance first) (moving (advance assigned) (moving (collected assigned) entered))

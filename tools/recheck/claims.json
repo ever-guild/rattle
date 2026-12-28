@@ -402,9 +402,14 @@
       "RattleWasmOutput.WorkerDelivery.reuse": "c4e5f386db7720fb3b1bb23d0cea83259f2f43a3d5bb9445073e2af0a159cc51",
       "RattleWasmOutput.WorkerFault.missing": "bbf6f7633003bdf56092b97f73995315660dc81a8c57959c5e24b5a0f70785a0",
       "RattleWasmOutput.WorkerFault.mismatch": "0b4984b70e5543fbe392b8e1e3952d88837db8c485e11b2436bac755f55413c1",
-      "RattleWasmOutput.WorkerDelivery.collected": "dd695a151f8861db45924d116e31799092f6761bc002c643c5b5495c618db3bd"
+      "RattleWasmOutput.WorkerDelivery.collected": "dd695a151f8861db45924d116e31799092f6761bc002c643c5b5495c618db3bd",
+      "RattleWasmOutput.WorkerHandoff.fresh": "42a1a8aab39be50f3a0b83af012a13a05be1ddf419e0bcbd2cc447a49fea7a96",
+      "RattleWasmOutput.WorkerHandoff.reuse": "2703b114c69246614740f513785a57b8361ab03f3f79acfc4261290aa6a2271c",
+      "RattleWasmOutput.WorkerPost.inspect": "b079c99ab5fd5e4b5f08cb5ccc64e6df76569451f3e59d3d88c168364a9a0e70",
+      "RattleWasmOutput.WorkerPost.fresh": "eed9c618f9ec7fd584ba575d1539ba1f4799a6321b01af9280e56d72424c42ea",
+      "RattleWasmOutput.WorkerPost.reuse": "f7288a708da9f69952409a3a2fefc7c7068b0507b8d6ef9ef9fa4994b99aff38"
     },
-    "closure": "6db9fed04b9097772fe1b5b1c9e22b10908737d656cc3f3296def88f1e7f9d05"
+    "closure": "0a28d9a98a3cd1164cfec783c32c2cf0afa8ddbf49b4a58a136decf5044866c3"
   },
   "contracts": {
     "native": [

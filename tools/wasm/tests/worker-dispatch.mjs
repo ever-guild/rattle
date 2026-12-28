@@ -19,6 +19,68 @@ ${name}-call arg base size ram sp hp lo tls =
 `
 }
 
+// Replay the first recorded job in two model schedules after allocation
+// Pool slot zero runs the callback at table index four in both schedules
+function handoff(spawn, body, target, job) {
+    const [slot, address, base, size] = job
+    assert.equal(slot, 4)
+    // One size byte followed by a group of two i32 locals
+    assert.deepEqual(body.subarray(0, 4), Buffer.from([body.length - 1, 1, 2, 127]))
+    // AnTT checks the four local.get instructions, the call and its result branch
+    // in the last 27 bytes of the helper
+    const setup = body.subarray(4, -27)
+    const operand = body.subarray(-18)
+    const cleanup = body.subarray(-11)
+    const actual = `image site 4 ${target} outer-path ${address} request ${base} ${size}
+        sender [] globals shared 5 ${spawn} setup operand cleanup`
+    return `
+abbrev setup : List ℕ
+setup = ${list(setup)}
+
+abbrev operand : List ℕ
+operand = ${list(operand)}
+
+abbrev cleanup : List ℕ
+cleanup = ${list(cleanup)}
+
+abbrev sender : Frame
+sender = frame 1 [ 11 ] [ 99 ] [] []
+
+mod _ (request : ℕ) (globals previous : List ℕ) (shared : Shared) where
+  abbrev old : Store
+  old = record { globals = [ 1, 23, 3, 4 ]; memory = previous }
+
+  abbrev regs : Registers old.globals
+  regs = record { stack = 1; heap = 23; limit = 3; tls = 4; layout = refl }
+
+  abbrev accepted : WorkerPost.Check ${actual}
+  accepted = record { function = (refl, refl, refl); instruction = byte omega; binding = refl;
+      fits = (omega, (omega, (omega, (omega, tt)))) }
+
+  abbrev expected : ℕ → WorkerSystem
+  expected heap =
+      let code = implementation outer-path.image ${target} in
+      let wrapper = frame 0 rest [] [ 4, ${address}, ${base}, ${size} ] [] in
+      let worker = active (frame 0 code.code [] (${address} ∷ zeros code.locals) []) [ wrapper ]
+            (record { globals = [ ${base + size}, heap, ${base + 240}, ${base} ]; memory = shared.memory }) in
+      let parent = active (frame 1 [ 11 ] [ 1, 99 ] [] []) []
+            (record { globals = globals; memory = shared.memory }) in
+      project [ parent ] [] shared worker
+
+  pub first-job : WorkerPath outer-path.image.guest outer-path.image.imports
+      (resting (WorkerPost.before ${actual} [])) (resting (expected outer-path.image.initial.heap))
+  first-job =
+      let ok = WorkerPost.inspect ${actual} accepted in
+      (WorkerPost.fresh ${actual} ok).path
+
+  pub next-job : WorkerPath outer-path.image.guest outer-path.image.imports
+      (resting (WorkerPost.before ${actual} [ finished [] old ])) (resting (expected 23))
+  next-job =
+      let ok = WorkerPost.inspect ${actual} accepted in
+      (WorkerPost.reuse ${actual} ok old regs).path
+`
+}
+
 // The first entry in this fixture is a destructor. Change only its
 // function index. The replacement accepts an i64 and returns an i64.
 function wrongResult(bytes, elementsAt, replacement) {
@@ -49,7 +111,7 @@ function traps(bytes, slot) {
 
 // Both monomorphizations print as std::thread::run. The active element
 // segment decides which function gets the job at each slot.
-export function checkDispatch(bytes) {
+export function checkDispatch(bytes, job) {
     const { image, names, definitions, parts } = split(bytes)
     const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes))
     assert.equal(imports.at(-1).kind, 'memory')
@@ -101,13 +163,40 @@ ${checks}`
     const limits = { stepLimit: 500_000_000 }
     traps(bytes, 0)
     traps(bytes, 7)
-    verifyTerm(proof(image, 'from RattleWasmOutput.WorkerFault use missing\n', `
+    const spawn = labels.indexOf('rt.spawn')
+    assert.ok(spawn >= functions)
+    const helper = definitions[spawn - functions].body
+    const post = handoff(spawn, helper, outer, job)
+    const schedule = `from RattleWasm.Execution use zeros
+from RattleWasm.Machine use Store, Frame, frame, active, finished
+from RattleWasmOutput.WorkerTurn use Shared
+from RattleWasmOutput.WorkerFault use missing
+from RattleWasmOutput.WorkerDispatch use implementation
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, WorkerPath, project, resting
+from RattleWasmOutput.Sections use Registers
+use RattleWasmOutput.WorkerPost
+`
+    verifyTerm(proof(image, schedule, `${post}
 pub empty : (ram : List ℕ) (heap : ℕ) → Trap image site 4 ${outer} outer-path 0 12884901892 0 65536 ram heap
 empty ram heap = missing image site 4 ${outer} outer-path 0 12884901892 0 65536 ram heap refl
 
 pub beyond : (ram : List ℕ) (heap : ℕ) → Trap image site 4 ${outer} outer-path 7 12884901892 0 65536 ram heap
 beyond ram heap = missing image site 4 ${outer} outer-path 7 12884901892 0 65536 ram heap refl
 `), undefined, limits)
+
+    // Both operands are i32, so the engine accepts the size in place of the base
+    const at = bytes.indexOf(helper)
+    assert.ok(at >= 0)
+    assert.equal(bytes.lastIndexOf(helper), at)
+    const swapped = Buffer.from(bytes)
+    const where = at + helper.length - 27
+    assert.deepEqual(swapped.subarray(where + 4, where + 8), Buffer.from([32, 3, 32, 4]))
+    swapped.set([32, 4, 32, 3], where + 4)
+    assert.ok(WebAssembly.validate(swapped))
+    assert.throws(
+        () => verifyTerm(proof(split(swapped).image, schedule, post), undefined, limits),
+        /TypeMismatch: in `accepted`/
+    )
 
     const replacement = labels.indexOf('rt.map_pages')
     const wrong = wrongResult(bytes, parts.elementsAt, replacement)

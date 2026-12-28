@@ -104,9 +104,22 @@ The [host test](tests/worker-launch.antt) supplies the table and map. The [neste
 
 AnTT [executes the worker entry](proofs/output/src/WorkerDispatch.antt) through `call_indirect`. A null slot, an index past the table or a different result type [traps](proofs/output/src/WorkerFault.antt) before the callback runs
 
-The [delivery proof](proofs/output/src/WorkerDelivery.antt) gives one schedule from a queued job into the callback. A new worker reads the four globals from the module. A reused worker keeps its own globals and reads the current shared memory. The table must stay unchanged
+The [delivery proof](proofs/output/src/WorkerDelivery.antt) follows a queued job into the callback while the table stays fixed
 
-[Starting a worker](proofs/output/src/WorkerStart.antt) still assumes the association with MIR functions and a successful allocation. The check stops at the first instruction of the selected function. It does not cover allocation, the worker body or cleanup
+After allocation, the [sender](proofs/output/src/WorkerPost.antt) reads the table slot, job address, region base and size from its locals
+
+The [recording host](tests/worker-observe.mjs) runs each callback synchronously in a fresh instance with shared memory
+
+AnTT takes the first recorded job and [checks two schedules](proofs/output/src/WorkerHandoff.antt) for pool slot 0 and callback table entry 4
+
+- An empty pool starts a worker with the globals from the module
+- A pool with one idle worker reuses its heap pointer and reads the current shared memory
+
+In both schedules the sender returns 1 while the child is at the first instruction of the callback
+
+The [link to MIR](proofs/output/src/WorkerStart.antt) assumes a mapping from function indices to MIR functions and a successful allocation
+
+The proof starts at the four loads in the [spawn helper](vendor/src/runtime.rs) and leaves allocation, the callback body, cleanup and other schedules open
 
 A [worker write](proofs/output/src/WriteAdvance.antt) covers a nonempty, initialized buffer, a successful Linux write to stdout and a full reply within the output budget. The [trace](proofs/output/src/SlotTrace.antt) starts with the same events on both sides. Each new request takes the MIR thread assigned to the [physical writer](proofs/output/src/SlotWriter.antt) at that step. The reply keeps that thread even when two workers emit the same bytes. This leaves short writes, failures and the link from guest arguments to each MIR call open
 
