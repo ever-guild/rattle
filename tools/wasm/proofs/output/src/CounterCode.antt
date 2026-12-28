@@ -153,7 +153,7 @@ simple op bs =
 abbrev pub Table : Type 0
 Table = ℕ → Option (List (Option ℕ))
 
-abbrev instruction : Table → ℕ → Reader Op
+abbrev pub instruction : Table → ℕ → Reader Op
 instruction targets op bs = select (indexed op)
   where
     select : Option (ℕ → Op) → Option (Op × Bytes)

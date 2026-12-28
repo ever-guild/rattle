@@ -308,9 +308,11 @@ A worker can start another worker
 
 In the [nested example](tests/workers.mjs), the first child starts a second child and waits for it to return 42
 
+Both workers appear as `std::thread::run` in the module. AnTT [resolves the static calls](proofs/output/src/WorkerRecovery.antt) from `main` to both closures. It checks which table entry each caller uses on the first attempt and on retry
+
 When the pool stays fixed during the [scan](proofs/output/src/WorkerScan.antt), the caller reuses the first idle worker
 
-AnTT [checks each call separately](SECURITY.md#check-the-evidence) from the four arguments of `spawn` to the first instruction of the callback
+AnTT [checks the two requests separately](SECURITY.md#check-the-evidence). The proof leaves stack allocation and execution between the calls open
 
 The engine has its own call stack limit, Chromium exhausted it at 6,000 nested calls in the [thread diagnostic](vendor/diagnostic/threads/main.rs)
 

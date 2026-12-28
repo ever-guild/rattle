@@ -173,6 +173,14 @@ pub mod LoopSource
 pub mod LoopGuest
 pub mod LoopInstalled
 pub mod MirSelected
+pub mod MirSubset
+pub mod MirInstance
+pub mod WorkerSites
+pub mod WorkerOperands
+pub mod WorkerSource
+pub mod WorkerInstances
+pub mod WorkerRecovery
+pub mod WorkerTransfer
 pub mod WordMethod
 pub mod WordCode
 pub mod WrappingSource

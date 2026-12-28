@@ -8,7 +8,7 @@ const source = readFileSync(new URL('./claims.json', import.meta.url), 'utf8')
 test('Require the named proofs from every release profile', () => {
     const list = profiles(source)
     const expected = Object.values(counts).reduce((total, count) => total + count, 0)
-    assert.equal(expected, 412)
+    assert.equal(expected, 424)
     for (const [name, profile] of Object.entries(list)) {
         const nameOfRoot = Object.keys(profile.roots)[0]
         const changed = structuredClone(list)

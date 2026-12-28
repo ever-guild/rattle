@@ -62,7 +62,7 @@ pub record Match (h : WorkerImage) (args : Words) (port index : ℕ)
   pub binding : get_elem? h.imports port ≡ some spawn-import
   pub fits : Fits spawn-import.sig.parameters args
 
-abbrev found : Words → ℕ → ℕ → Words → Words → Words → Option WorkerImage → Type 0
+abbrev pub found : Words → ℕ → ℕ → Words → Words → Words → Option WorkerImage → Type 0
 found _ _ _ _ _ _ none = ⊥
 found args port index setup operand cleanup (some h) = Match h args port index setup operand cleanup
 

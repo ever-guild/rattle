@@ -1,0 +1,148 @@
+-- Resolve a sequence of function references in a linked program. These
+-- are static call sites. Reaching them is a separate execution obligation.
+from Prim.Native.Nat use ℕ, zero, suc
+from RattleDenotation.Expressions use Locals, read_callee
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use
+    FunctionRef, Function, Body, skip, seq, assign, block, loop, with_storage, call,
+    function_pointer, cast, copy, intrinsic, spawn, usize, int, u64
+from RattleLanguage.Types use instantiate, Environment
+from RattleLanguage.Value use Callee
+from RattleWasmOutput.MirDecoder use ◌>>=◌
+from native.Bool use eqb, eqb-eq-true_iff
+from std.Bool use Bool, cond, true, false, not, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub suffix : ℕ → Body → Body
+suffix zero b = b
+suffix (suc _) skip = skip
+suffix (suc n) (seq _ b) = suffix n b
+
+-- Enter only scopes that preserve the type environment.
+abbrev inside : Body → Body
+inside (seq (block b) _) = b
+inside (seq (loop b) _) = b
+inside (seq (with_storage _ _ b) _) = b
+inside _ = skip
+
+abbrev scope : List ℕ → Body → Body
+scope [] b = b
+scope (n ∷ ns) b = scope ns (inside (suffix n b))
+
+pub data Site : Type 0 where
+  invoke : List ℕ → ℕ → Site
+  post : List ℕ → ℕ → Site
+
+-- The cast of the stack request cannot overwrite the function pointer.
+abbrev posted : Body → Option FunctionRef
+posted (seq (assign fn (function_pointer ref))
+        (seq (assign sz (cast usize (int u64) (copy _)))
+        (seq (assign _ (intrinsic spawn (copy source ∷ copy _ ∷ copy request ∷ []))) _))) =
+    cond (eqb fn source && eqb sz request && not (eqb fn sz)) (some ref) none
+posted _ = none
+
+abbrev pub reference : Site → Body → Option FunctionRef
+reference (post ns n) b = posted (suffix n (scope ns b))
+reference (invoke ns n) b = elim (suffix n (scope ns b)) [
+    | seq (call _ ref _) _ ↦ some ref
+    | _ ↦ none
+  ]
+
+mod _ (p : Program) (start : Callee) where
+  abbrev pub context : Function → Option Environment
+  context f = instantiate p.declarations f.generics start.generic_args
+
+  abbrev pub resolve : Locals → Site → Option Callee
+  resolve locals site =
+      p.functions start.id >>= λ f. context f >>= λ types. reference site f.body >>= λ ref.
+      read_callee (record { declarations = p.declarations; environment = types }) locals ref
+
+  pub record Edge (locals : Locals) (site : Site) (target : Callee) : Type 0 where
+    pub source : Function
+    pub types : Environment
+    pub ref : FunctionRef
+    pub found : p.functions start.id ≡ some source
+    pub instantiated : context source ≡ some types
+    pub selected : reference site source.body ≡ some ref
+    pub called : read_callee (record { declarations = p.declarations; environment = types }) locals ref
+                   ≡ some target
+
+  pub inspect : (locals : Locals) (site : Site) (target : Callee) →
+      resolve locals site ≡ some target → Edge locals site target
+  inspect locals site target ok = body (p.functions start.id) refl
+    where
+      body : (out : Option Function) → p.functions start.id ≡ out → Edge locals site target
+      body none e = absurd (cc (rw e at ok))
+      body (some f) e = arguments (context f) refl
+        where
+          arguments : (out : Option Environment) → context f ≡ out → Edge locals site target
+          arguments none a = absurd (cc (rw (e, a) at ok))
+          arguments (some types) a = choice (reference site f.body) refl
+            where
+              choice : (out : Option FunctionRef) → reference site f.body ≡ out → Edge locals site target
+              choice none b = absurd (cc (rw (e, a, b) at ok))
+              choice (some ref) b = record {
+                  source = f; types = types; ref = ref; found = e; instantiated = a;
+                  selected = b; called = rw (e, a, b) at ok
+                }
+
+abbrev pub Steps : Type 0
+Steps = List (Site × ℕ)
+
+abbrev pub sites : Steps → List Site
+sites [] = []
+sites ((site, _) ∷ rest) = site ∷ sites rest
+
+-- Check the intermediate ID at each step. Carry the concrete type and
+-- witness arguments obtained from the caller into the next instance.
+mod _ (p : Program) (locals : Locals) where
+  abbrev pub follow : Callee → Steps → Option Callee
+  follow c [] = p.functions c.id >>= λ f. context p c f >>= λ _. some c
+  follow c ((site, id) ∷ rest) = resolve p c locals site >>= λ next.
+      cond (eqb next.id id) (follow next rest) none
+
+  pub data Path : Callee → Steps → Callee → Type 0 where
+    arrived : {c : Callee} {f : Function} {types : Environment} →
+        p.functions c.id ≡ some f → context p c f ≡ some types → Path c [] c
+    onward : {c next last : Callee} {site : Site} {rest : Steps} →
+        Edge p c locals site next → Path next rest last → Path c ((site, next.id) ∷ rest) last
+
+  pub trace : (steps : Steps) (c last : Callee) →
+      follow c steps ≡ some last → Path c steps last
+  trace [] c last ok = body (p.functions c.id) refl
+    where
+      body : (out : Option Function) → p.functions c.id ≡ out → Path c [] last
+      body none e = absurd (cc (rw e at ok))
+      body (some f) e = arguments (context p c f) refl
+        where
+          arguments : (out : Option Environment) → context p c f ≡ out → Path c [] last
+          arguments none a = absurd (cc (rw (e, a) at ok))
+          arguments (some types) a =
+              let same : c ≡ last = cc (rw (e, a) at ok) in
+              rw (← same) (arrived e a)
+  trace ((site, id) ∷ rest) c last ok = choose
+      (λ next. trace rest next last) (resolve p c locals site) refl
+    where
+      choose : ((next : Callee) → follow next rest ≡ some last → Path next rest last) →
+          (out : Option Callee) → resolve p c locals site ≡ out → Path c ((site, id) ∷ rest) last
+      choose _ none h = absurd (cc (rw h at ok))
+      choose ih (some next) h = check (eqb next.id id) refl
+        where
+          check : (b : Bool) → eqb next.id id ≡ b → Path c ((site, id) ∷ rest) last
+          check false e = absurd (cc (rw (h, e) at ok))
+          check true e = rw (← (eqb-eq-true_iff next.id id).0 e)
+              (onward (inspect p c locals site next h) (ih next (rw (h, e) at ok)))
+
+  -- Forget the proposed IDs. A checked path still has a unique result
+  -- when the caller and the locations alone are known.
+  abbrev pub chase : Callee → List Site → Option Callee
+  chase c [] = some c
+  chase c (site ∷ rest) = resolve p c locals site >>= λ next. chase next rest
+
+  pub recover : {c last : Callee} {steps : Steps} →
+      Path c steps last → chase c (sites steps) ≡ some last
+  recover (arrived _ _) = refl
+  recover (onward e more) =
+      rw (e.found, e.instantiated, e.selected, e.called) (recover more)

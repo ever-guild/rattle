@@ -1,0 +1,112 @@
+-- At a pair of reached call sites the MIR and WASM requests use the
+-- same callback, address and number of bytes, before stack allocation.
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Program use Program
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Value use Pointer
+from RattleWasm.Machine use Store, Frame, Label
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.CounterLinks use Library
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.MirInstalled use Certified
+from RattleWasmOutput.MirInstance use sites
+from RattleWasmOutput.MirLink use Environment, program
+from RattleWasmOutput.MirPackage use Link, image
+from RattleWasmOutput.MirSubset use Rows
+from RattleWasmOutput.Sections use WorkerImage
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation
+from RattleWasmOutput.WorkerInstances use
+    Task, Pair, plain, job, CheckedAt, Target, Certificate, linked
+from RattleWasmOutput.WorkerPost use Match, found
+from RattleWasmOutput.WorkerRecovery use Both as Mapping, callbacks
+from RattleWasmOutput.WorkerSites use Point, Post, Request, source
+from RattleWasmOutput.WorkerTable use read, Decoded, resolve-slot
+use RattleWasmOutput.WorkerSource
+use RattleWasmOutput.WorkerOperands
+from std.List use List
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+-- Reuse the import and signature checked at the other end of the helper.
+pub record Helper (h : WorkerImage) (index : ℕ) : Type 0 where
+  pub setup : Bytes
+  pub operand : Bytes
+  pub cleanup : Bytes
+  pub args : Bytes
+  pub port : ℕ
+  pub checked : Match h args port index setup operand cleanup
+
+pub attach : (file : Image) (h : WorkerImage) → Decoded file h →
+    (args : Bytes) (port index : ℕ) (setup operand cleanup : Bytes) →
+    found args port index setup operand cleanup (read file) → Helper h index
+attach file h decoded args port index setup operand cleanup ok = record {
+    setup = setup; operand = operand; cleanup = cleanup; args = args; port = port;
+    checked = rw decoded.same at ok
+  }
+
+mod _ (p : Program) (aimed : p.declarations.target ≡ x86_64)
+    (h : WorkerImage) (index : ℕ) (helper : Helper h index)
+    (caller : Point) (t : Task) (loc : Post) (nz : 0 < t.slot)
+    (where-at : Request h.guest t.sender.index loc t.slot index) where
+  abbrev pub Corresponds : Type 0
+  Corresponds = (ptr : Pointer) (size : ℕ) (vs : Locals)
+      (arity : ℕ) (stack ls : Bytes) (labels : List Label) (cs : List Frame) (store : Store)
+      (src : WorkerSource.Inputs vs loc.locals (job t ptr size))
+      (dst : WorkerOperands.Inputs ls ptr.address size) →
+      WorkerSource.Execution p (plain caller) (sites (source t.prepare))
+        loc.statement loc.locals t.instance aimed (job t ptr size) nz (omega (where-at.small)) vs src ×
+      WorkerOperands.Execution h.guest t.sender.index loc t.slot index where-at
+        helper.setup helper.operand arity stack ls labels cs store ptr.address size dst
+
+  pub correspond : CheckedAt p caller t loc → Corresponds
+  correspond ok ptr size vs arity stack ls labels cs store src dst =
+      (WorkerSource.execute p (plain caller) (sites (source t.prepare))
+        loc.statement loc.locals t.instance aimed (job t ptr size) nz (omega (where-at.small)) vs src ok refl,
+       WorkerOperands.run h.guest t.sender.index loc t.slot index where-at
+        helper.setup helper.operand arity stack ls labels cs store ptr.address size dst helper.checked.function)
+
+mod _ (rows : Rows) (file : Image) (site : Site) (pair : Pair)
+    {app : Bytes} {xs : List Library}
+    (installed : Certified app xs none) (joined : Link app xs)
+    (outer : Path file site pair.outer.slot pair.outer.index)
+    (inner : Path file site pair.inner.slot pair.inner.index)
+    (cert : Certificate rows file site pair installed joined outer inner)
+    (helper : Helper outer.image pair.helper)
+    (env : Environment) (aimed : env.target ≡ x86_64) where
+  abbrev p : Program
+  p = program env (image xs joined.application)
+
+  pub nonzero : (t : Task) → Path file site t.slot t.index → 0 < t.slot
+  nonzero t path = (resolve-slot file path.image path.decoded t.slot t.index
+      (implementation path.image t.index) path.route.selected path.route.worker).0
+
+  abbrev checks : (caller : Point) (t : Task) (path : Path file site t.slot t.index) →
+      Target rows file site pair cert.binary.labels caller t outer.image → Type 0
+  checks caller t path ok =
+      Corresponds p aimed outer.image pair.helper helper caller t t.initial (nonzero t path) ok.first ×
+      Corresponds p aimed outer.image pair.helper helper caller t t.retry (nonzero t path) ok.again
+
+  pub record Linked : Type 0 where
+    pub mapped : Mapping rows file site pair installed joined outer inner cert env
+    pub parent : checks pair.root pair.outer outer cert.binary.root
+    pub child : checks pair.outer.closure pair.inner inner cert.binary.nested
+
+  pub connect : Linked
+  connect =
+      let both = linked rows file site pair installed joined outer inner cert env in
+      let root = nonzero pair.outer outer in
+      let nested = nonzero pair.inner inner in
+      record {
+        mapped = callbacks rows file site pair installed joined outer inner cert env;
+        parent = (
+            correspond p aimed outer.image pair.helper helper pair.root pair.outer
+                pair.outer.initial root cert.binary.root.first both.0.initial,
+            correspond p aimed outer.image pair.helper helper pair.root pair.outer
+                pair.outer.retry root cert.binary.root.again both.0.retry);
+        child = (
+            correspond p aimed outer.image pair.helper helper pair.outer.closure pair.inner
+                pair.inner.initial nested cert.binary.nested.first both.1.initial,
+            correspond p aimed outer.image pair.helper helper pair.outer.closure pair.inner
+                pair.inner.retry nested cert.binary.nested.again both.1.retry)
+      }

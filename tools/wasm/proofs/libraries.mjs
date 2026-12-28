@@ -40,7 +40,7 @@ export function readTables(bytes, registry, declaration) {
                 const key = label.toString('hex')
                 assert.ok(!registry.has(key), 'Duplicate MIR function name')
                 registry.set(key, { id, body })
-            } else if (!functions) declaration?.(id, label)
+            } else if (!functions) declaration?.(id, label, body)
             rows.push(bytes.subarray(at, pos))
         }
         return { prefix, rows }
@@ -104,7 +104,7 @@ export const coreMethod = '((refl, refl, refl, refl), refl)'
 
 // Use the same host ID in the library scan and in the call proof.
 function hostQuery(scope) {
-    if (['u8-entry', 'pure-u32', 'word-u32', 'counter', 'finite-mir'].includes(scope))
+    if (['u8-entry', 'pure-u32', 'word-u32', 'counter', 'finite-mir', 'threads'].includes(scope))
         return { imports: 'from std.Option use none', query: 'none', free: 'tt' }
     assert.ok(scope === 'credit' || scope === 'echo', 'Unknown host contract')
     const module = scope === 'echo' ? 'EchoSource' : 'Deposit'

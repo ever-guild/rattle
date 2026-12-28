@@ -102,6 +102,12 @@ The [launch proof](proofs/output/src/WorkerLaunch.antt) follows a posted job bac
 
 The [host test](tests/worker-launch.antt) supplies the table and map. The [nested workers](tests/worker-dispatch.mjs) use the table, types and code in the emitted module. The engine validates the binary first
 
+Both workers have the same name and signature. The [test](tests/worker-instances.mjs) proposes call sites in the application and its libraries. AnTT [checks the selected MIR records](proofs/output/src/MirSubset.antt) against the linked program and [resolves the two closures](proofs/output/src/WorkerInstances.antt) with their type arguments and `FnOnce` implementations
+
+Starting from `main` and `_start`, AnTT [recovers both callbacks](proofs/output/src/WorkerRecovery.antt) from the call sites, instructions and table entries. Recovery uses neither the display names nor a supplied map
+
+For each initial request and retry, assume both callers have reached the selected sites with the same job address and stack size. AnTT runs the [MIR statements](proofs/output/src/WorkerSource.antt) and the [WASM instructions](proofs/output/src/WorkerOperands.antt) up to the [matching requests](proofs/output/src/WorkerTransfer.antt) before allocation
+
 AnTT [executes the worker entry](proofs/output/src/WorkerDispatch.antt) through `call_indirect`. A null slot, an index past the table or a different result type [traps](proofs/output/src/WorkerFault.antt) before the callback runs
 
 The [delivery proof](proofs/output/src/WorkerDelivery.antt) follows a queued job into the callback while the table stays fixed
@@ -124,11 +130,7 @@ With the pool held fixed during a [scan](proofs/output/src/WorkerScan.antt), a c
 
 Each successful path returns 1 to the caller and puts the job address in the first local of the callback
 
-The proof assumes the pool state for each call and leaves the code between the two calls open
-
-The [link to MIR](proofs/output/src/WorkerStart.antt) assumes a mapping from function indices to MIR functions and a successful allocation
-
-The proof starts at the four loads in the [spawn helper](vendor/src/runtime.rs) and leaves allocation, the callback body, cleanup and other schedules open
+The [general launch proof](proofs/output/src/WorkerStart.antt) still assumes the mapping and a successful allocation. The nested example checks the requests before allocation and the [spawn helper](vendor/src/runtime.rs) after it in separate states. Reaching those states, allocating the stack, running the callback body, cleanup and other schedules remain open
 
 A [worker write](proofs/output/src/WriteAdvance.antt) covers a nonempty, initialized buffer, a successful Linux write to stdout and a full reply within the output budget. The [trace](proofs/output/src/SlotTrace.antt) starts with the same events on both sides. Each new request takes the MIR thread assigned to the [physical writer](proofs/output/src/SlotWriter.antt) at that step. The reply keeps that thread even when two workers emit the same bytes. This leaves short writes, failures and the link from guest arguments to each MIR call open
 

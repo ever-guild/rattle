@@ -1,0 +1,210 @@
+-- Three assignments in try_start construct the callback, convert the
+-- stack request and ask the machine to start the child.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from RattleDenotation.Context use Context, gives, performs
+from RattleDenotation.Denotation use Flow, run_body, finish_with, and_then, write
+from RattleDenotation.Program use Program
+from RattleDenotation.Expressions use
+    Locals, update, evaluate, read_callee, nonzero_addresses, pointer_to
+from RattleDenotation.Operations use Op, Call, spawn
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use
+    Ty, Body, Rvalue, Function, GenericArg, FunctionRef, assign, seq, function, function_pointer, local_types,
+    int, u64, usize, cast, copy, intrinsic, spawn, non_null, raw_pointer, bool
+from RattleLanguage.Target use x86_64
+from RattleLanguage.Value use Value, Callee, ptr, int as number, to_function, bool as flag
+from RattleLanguage.Types use Environment
+from RattleTrees.Node use Choice, choose, op, ◌⊕◌
+from RattleTrees.Proofs.Tree use root-bind, pure-bind, root-node
+from RattleTrees.Tree use Tree, root, ◌>>=◌
+from RattleWasmOutput.MirDecoder use ◌>>=◌ as then
+from RattleWasmOutput.MirInstance use Site, chase, context, suffix
+from RattleWasmOutput.WorkerCall use Input, invocation, action
+from native.Bool use eqb-eq-true_iff, eqb-eq-false_iff, leb-eq-true_iff, ltb-eq-true_iff
+from native.List use get_elem?
+from native.Nat use add-zero
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Logic use inl
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, ◌∙◌, ap
+
+pub record LocalsAt : Type 0 where
+  pub fn : ℕ
+  pub size : ℕ
+  pub result : ℕ
+  pub source : ℕ
+  pub job : ℕ
+
+abbrev pub convert : LocalsAt → Rvalue
+convert at = cast usize (int u64) (copy at.source)
+
+abbrev pub send : LocalsAt → Rvalue
+send at = intrinsic spawn [ copy at.fn, copy at.job, copy at.size ]
+
+abbrev pub body : LocalsAt → FunctionRef → Body → Body
+body at ref tail = seq (assign at.fn (function_pointer ref))
+    (seq (assign at.size (convert at)) (seq (assign at.result (send at)) tail))
+
+pub record Types (types : List Ty) (at : LocalsAt) : Type 0 where
+  pub fn : get_elem? types at.fn ≡ some non_null
+  pub size : get_elem? types at.size ≡ some (int u64)
+  pub result : get_elem? types at.result ≡ some bool
+  pub source : get_elem? types at.source ≡ some usize
+  pub job : get_elem? types at.job ≡ some raw_pointer
+  pub stack : at.source < at.fn
+  pub live : at.job < at.fn
+  pub distinct : at.fn < at.size
+
+pub record Inputs (vs : Locals) (at : LocalsAt) (a : Input) : Type 0 where
+  pub stack : vs at.source ≡ some (number u64 (pos a.request))
+  pub job : vs at.job ≡ some (ptr a.job)
+  pub fits : a.request < 2 ^ 64
+
+abbrev pub entry : Input → Value
+entry a = ptr (record { address = a.entry; provenance = to_function a.entry a.function })
+
+mod _ (ctx : Context) (target : ctx.declarations.target ≡ x86_64)
+    (types : List Ty) (at : LocalsAt) (layout : Types types at)
+    (a : Input) (nz : 0 < a.entry) (small : a.entry < 2 ^ 64)
+    (vs : Locals) (input : Inputs vs at a) where
+  abbrev first : Locals
+  first = update vs at.fn (entry a)
+
+  abbrev request : Value
+  request = number u64 (pos a.request)
+
+  abbrev second : Locals
+  second = update first at.size request
+
+  local : write ctx types vs at.fn (entry a) ≡ some first
+  local = simp (layout.fn, target, (leb-eq-true_iff 1 a.entry).1 nz,
+      (ltb-eq-true_iff a.entry 18446744073709551616).1 small)
+
+  copied : first at.source ≡ some request
+  copied = rw ((eqb-eq-false_iff at.source at.fn).1 (λ same. omega (layout.stack))) input.stack
+
+  convert-ok : evaluate ctx first (convert at) ≡ gives request
+  convert-ok = simp (copied, target, add-zero, (leb-eq-true_iff 0 a.request).1 omega,
+      (leb-eq-true_iff a.request 18446744073709551615).1 (omega (input.fits)))
+
+  assigned : write ctx types first at.size request ≡ some second
+  assigned = simp (layout.size, target, add-zero, (leb-eq-true_iff 0 a.request).1 omega,
+      (leb-eq-true_iff a.request 18446744073709551615).1 (omega (input.fits)))
+
+  function-at : second at.fn ≡ some (entry a)
+  function-at = rw ((eqb-eq-false_iff at.fn at.size).1 (λ same. omega (layout.distinct)),
+                     (eqb-eq-true_iff at.fn at.fn).1 refl) refl
+
+  job-at : second at.job ≡ some (ptr a.job)
+  job-at = rw ((eqb-eq-false_iff at.job at.size).1 (λ same. omega (layout.live, layout.distinct)),
+                (eqb-eq-false_iff at.job at.fn).1 (λ same. omega (layout.live))) input.job
+
+  size-at : second at.size ≡ some request
+  size-at = rw ((eqb-eq-true_iff at.size at.size).1 refl) refl
+
+  posted : evaluate ctx second (send at) ≡
+      performs (spawn (invocation a) a.request) (λ accepted. some (flag accepted))
+  posted = rw (target, function-at, job-at, size-at) (action ctx a)
+
+  abbrev answer : Body → Bool → Tree (Op ⊕ Call) Flow
+  answer tail ok = run_body ctx types tail (update second at.result (flag ok))
+
+  posted-tree : (tail : Body) →
+      root (run_body ctx types (seq (assign at.result (send at)) tail) second)
+        ≡ op (inl (spawn (invocation a) a.request)) (answer tail)
+  posted-tree tail = simp (posted, root-bind, root-node, pure-bind, layout.result)
+
+  converted-tree : (tail : Body) →
+      root (run_body ctx types (seq (assign at.size (convert at))
+              (seq (assign at.result (send at)) tail)) first)
+        ≡ op (inl (spawn (invocation a) a.request)) (answer tail)
+  converted-tree tail = rw (convert-ok, pure-bind, assigned, pure-bind) (posted-tree tail)
+
+  abbrev pub choice : Choice (nonzero_addresses x86_64)
+  choice = (a.entry - 1, omega (nz, small))
+
+  abbrev next : Body → Choice (nonzero_addresses x86_64) → Tree (Op ⊕ Call) Flow
+  next tail i =
+      let addr = pointer_to (λ origin. to_function origin a.function) i.0 in
+      finish_with ctx types vs at.fn addr >>=
+        and_then (run_body ctx types (seq (assign at.size (convert at)) (seq (assign at.result (send at)) tail)))
+
+  selected : (tail : Body) →
+      root (next tail choice) ≡ op (inl (spawn (invocation a) a.request)) (answer tail)
+  selected tail =
+      let exact : a.entry - 1 + 1 ≡ a.entry = omega (nz) in
+      rw (exact, local, pure-bind) (converted-tree tail)
+
+  pub record Sent (code tail : Body) : Type 0 where
+    pub select : Choice (nonzero_addresses x86_64) → Tree (Op ⊕ Call) Flow
+    pub begin : root (run_body ctx types code vs)
+        ≡ choose (nonzero_addresses x86_64) select
+    pub spawn : root (select choice) ≡ op (inl (spawn (invocation a) a.request)) (answer tail)
+
+  pub sent : (id : ℕ) (args : List GenericArg) (tail : Body) →
+      read_callee ctx vs (function id args) ≡ some a.function →
+      Sent (body at (function id args) tail) tail
+  sent id args tail called = record {
+      select = next tail;
+      begin = simp (called, target, root-bind, root-node, pure-bind);
+      spawn = selected tail
+    }
+
+pub record Sender : Type 0 where
+  pub code : Function
+  pub types : Environment
+
+abbrev generics : Body → List GenericArg
+generics (seq (assign _ (function_pointer (function _ args))) _) = args
+generics _ = []
+
+abbrev pub locate : Program → Callee → List Site → Option Sender
+locate p caller path = then (chase p (λ _. none) caller path) λ f.
+    then (p.functions f.id) λ code.
+      then (context p f code) λ env. some (record { code = code; types = env })
+
+mod _ (p : Program) (caller : Callee) (path : List Site)
+    (n : ℕ) (at : LocalsAt) (dest : Callee) where
+  abbrev env : Sender → Context
+  env s = record { declarations = p.declarations; environment = s.types }
+
+  abbrev start : Sender → Body
+  start s = suffix n s.code.body
+
+  abbrev ref : Sender → FunctionRef
+  ref s = function dest.id (generics (start s))
+
+  pub record Matches (s : Sender) : Type 0 where
+    pub layout : Types (local_types s.code) at
+    pub exact : start s ≡ body at (ref s) (suffix 3 (start s))
+    pub called : (vs : Locals) → read_callee (env s) vs (ref s) ≡ some dest
+
+  abbrev matched : Option Sender → Type 0
+  matched none = ⊥
+  matched (some s) = Matches s
+
+  abbrev pub Check : Type 0
+  Check = matched (locate p caller path)
+
+  mod _ (target : p.declarations.target ≡ x86_64)
+      (a : Input) (nz : 0 < a.entry) (small : a.entry < 2 ^ 64)
+      (vs : Locals) (input : Inputs vs at a) where
+    pub record Execution : Type 0 where
+      pub sender : Sender
+      pub read : locate p caller path ≡ some sender
+      pub site : Matches sender
+      pub request : Sent (env sender) target (local_types sender.code) at site.layout
+          a nz small vs input (start sender) (suffix 3 (start sender))
+
+    pub execute : Check → dest ≡ a.function → Execution
+    execute ok same = here (locate p caller path) refl
+      where
+        here : (out : Option Sender) → locate p caller path ≡ out → Execution
+        here none e = absurd (rw e at ok)
+        here (some s) e =
+            let h : Matches s = rw e at ok in
+            let called = h.called vs ∙ ap some same in
+            let run = sent (env s) target (local_types s.code) at h.layout a nz small vs input
+                          dest.id (generics (start s)) (suffix 3 (start s)) called in
+            record { sender = s; read = e; site = h; request = rw h.exact run }

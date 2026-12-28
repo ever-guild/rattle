@@ -1,0 +1,154 @@
+-- A callback instance has a path from the caller to the function
+-- pointer and another from that instance to the user's closure.
+from Prim.Native.Nat use ℕ, ◌<◌
+from RattleDenotation.Expressions use Locals
+from RattleDenotation.Program use Program
+from RattleLanguage.Value use Callee, Pointer
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.CounterLinks use Library
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.MirInstalled use Certified
+from RattleWasmOutput.MirInstance use
+    Steps, post, follow, Path as Route, trace, sites, recover
+from RattleWasmOutput.MirLink use Environment, program
+from RattleWasmOutput.MirPackage use Link, image
+from RattleWasmOutput.MirSubset use Rows, Checked, use-rows, unchanged
+from RattleWasmOutput.WorkerSource use Check as Assignments
+from RattleWasmOutput.WorkerCall use Input
+from RattleWasmOutput.WorkerDispatch use Site, Path
+from RattleWasmOutput.WorkerSites use
+    Point, Post, Call, Labels, names, main, Calls, Request, source
+from RattleWasmOutput.Sections use WorkerImage
+from RattleWasmOutput.WorkerTable use determined, read
+from RattleWasmOutput.Trace use main-id
+from native.Bool use eqb
+from std.Bool use false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use ◌≡◌, ap
+
+pub record Task : Type 0 where
+  pub prepare : List Call
+  pub sender : Point
+  pub initial : Post
+  pub retry : Post
+  pub slot : ℕ
+  pub index : ℕ
+  pub instance : Callee
+  pub calls : List Call
+  pub closure : Point
+
+pub record Pair : Type 0 where
+  pub root : Point
+  pub helper : ℕ
+  pub outer : Task
+  pub inner : Task
+
+abbrev pub plain : Point → Callee
+plain x = record { id = x.id; generic_args = [] }
+
+abbrev pub target : Task → Point
+target t = record { id = t.instance.id; index = t.index }
+
+abbrev pub start : Task → Post → Steps
+start t site = source t.prepare ++ [ (post [] site.statement, t.instance.id) ]
+
+abbrev pub job : Task → Pointer → ℕ → Input
+job t ptr bytes = record { entry = t.slot; function = t.instance; job = ptr; request = bytes }
+
+-- Resolve both calls to spawn. A failed first attempt can change the
+-- locals, so the two checks cannot assume the same register contents.
+abbrev pub CheckedAt : Program → Point → Task → Post → Type 0
+CheckedAt p caller t loc =
+    Assignments p (plain caller) (sites (source t.prepare)) loc.statement loc.locals t.instance
+
+pub record Source (p : Program) (caller : Point) (t : Task) : Type 0 where
+  pub first : (vs : Locals) → follow p vs (plain caller) (start t t.initial) ≡ some t.instance
+  pub again : (vs : Locals) → follow p vs (plain caller) (start t t.retry) ≡ some t.instance
+  pub initial : CheckedAt p caller t t.initial
+  pub retry : CheckedAt p caller t t.retry
+  pub body : (vs : Locals) →
+      follow p vs t.instance (source t.calls) ≡ some (plain t.closure)
+
+abbrev pub Both : Program → Pair → Type 0
+Both p pair = Source p pair.root pair.outer × Source p pair.outer.closure pair.inner
+
+mod _ (p : Program) (caller : Point) (t : Task) (proof : Source p caller t) where
+  pub first : (vs : Locals) → Route p vs (plain caller) (start t t.initial) t.instance
+  first vs = trace p vs (start t t.initial) (plain caller) t.instance (proof.first vs)
+
+  pub again : (vs : Locals) → Route p vs (plain caller) (start t t.retry) t.instance
+  again vs = trace p vs (start t t.retry) (plain caller) t.instance (proof.again vs)
+
+  pub calls : (vs : Locals) → Route p vs t.instance (source t.calls) (plain t.closure)
+  calls vs = trace p vs (source t.calls) t.instance (plain t.closure) (proof.body vs)
+
+-- Both instances execute the same MIR sites. If the type arguments
+-- were equal, method lookup would give the same closure at the end.
+pub record Separate (pair : Pair) : Type 0 where
+  pub same : pair.outer.instance.id ≡ pair.inner.instance.id
+  pub through : sites (source pair.outer.calls) ≡ sites (source pair.inner.calls)
+  pub different : pair.outer.closure.id ≡ pair.inner.closure.id → ⊥
+
+pub distinct : (p : Program) (pair : Pair) → Both p pair → Separate pair →
+    pair.outer.instance.generic_args ≡ pair.inner.instance.generic_args → ⊥
+distinct p pair both sep equal =
+    let same : pair.outer.instance ≡ pair.inner.instance =
+          λ j. record { id = sep.same j; generic_args = equal j } in
+    let a = recover p (λ _. none)
+          (calls p pair.root pair.outer both.0 (λ _. none)) in
+    let b = recover p (λ _. none)
+          (calls p pair.outer.closure pair.inner both.1 (λ _. none)) in
+    let found : plain pair.outer.closure ≡ plain pair.inner.closure =
+          cc (rw (same, sep.through) at a, b) in
+    sep.different (ap (λ c. c.id) found)
+
+mod _ (rows : Rows) (file : Image) (site : Site) (pair : Pair) where
+  abbrev pub Dispatch : Task → Type 0
+  Dispatch t = Path file site t.slot t.index
+
+  pub record Target (labels : Labels) (caller : Point) (t : Task) (h : WorkerImage) : Type 0 where
+    pub prepare : Calls rows labels h.guest caller t.prepare t.sender
+    pub first : Request h.guest t.sender.index t.initial t.slot pair.helper
+    pub again : Request h.guest t.sender.index t.retry t.slot pair.helper
+    pub later : t.initial.statement < t.retry.statement
+    pub after : t.initial.instruction < t.retry.instruction
+    pub body : Calls rows labels h.guest (target t) t.calls t.closure
+
+  pub record Binary (h : WorkerImage) : Type 0 where
+    pub entry : main h.guest ≡ some pair.root.index
+    pub start-id : pair.root.id ≡ main-id
+    pub different : eqb pair.inner.index pair.outer.index ≡ false
+    pub labels : Labels
+    pub symbols : names file ≡ some labels
+    pub root : Target labels pair.root pair.outer h
+    pub nested : Target labels pair.outer.closure pair.inner h
+
+  abbrev parsed : Option WorkerImage → Type 0
+  parsed none = ⊥
+  parsed (some h) = Binary h
+
+  abbrev pub Check : Type 0
+  Check = parsed (read file)
+
+  pub accept : (outer : Dispatch pair.outer) → Check → Binary outer.image
+  accept outer ok = rw outer.decoded.same at ok
+
+  mod _ {app : Bytes} {xs : List Library}
+      (installed : Certified app xs none) (joined : Link app xs)
+      (outer : Dispatch pair.outer) (inner : Dispatch pair.inner) where
+    pub record Certificate : Type 0 where
+      pub selected : Checked app xs rows
+      pub checked : (p : Program) → Both (use-rows p rows) pair
+      pub separate : Separate pair
+      pub binary : Binary outer.image
+
+    mod _ (cert : Certificate) where
+      pub linked : (env : Environment) → Both (program env (image xs joined.application)) pair
+      linked env =
+          let i = image xs joined.application in
+          let proof = cert.checked (program env i) in
+          rw (unchanged installed i joined.parsed env rows cert.selected) at proof
+
+      pub same-module : outer.image ≡ inner.image
+      same-module = determined file outer.image outer.decoded inner.image inner.decoded

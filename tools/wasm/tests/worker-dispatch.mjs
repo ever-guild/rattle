@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { list } from '../proofs/deposit.mjs'
 import { verifyTerm } from '../proofs/entry.mjs'
 import { split } from '../proofs/image.mjs'
+import { imports as instanceImports, instances } from './worker-instances.mjs'
 
 function call(name, slot, target) {
     return `
@@ -9,7 +10,7 @@ pub ${name} : Check image site ${slot} ${target}
 ${name} = (refl, record { entry = refl; wrapper = (refl, refl, refl); expected = refl;
                          selected = refl; worker = (refl, refl, refl) })
 
-abbrev ${name}-path : Path image site ${slot} ${target}
+abbrev pub ${name}-path : Path image site ${slot} ${target}
 ${name}-path = inspect image site ${slot} ${target} ${name}
 
 pub ${name}-call : (arg base size : ℕ) (ram : List ℕ) (sp hp lo tls : ℕ) →
@@ -48,16 +49,22 @@ cleanup = ${list(cleanup)}
 abbrev sender : Frame
 sender = frame 1 [ 11 ] [ 99 ] [] []
 
+abbrev first-args : List ℕ
+first-args = [ 4, ${address}, ${base}, ${size} ]
+
+abbrev accepted : WorkerPost.found first-args 5 ${spawn} setup operand cleanup (read image)
+accepted = record { function = (refl, refl, refl); instruction = byte omega; binding = refl;
+    fits = (omega, (omega, (omega, (omega, tt)))) }
+
+pub relay : Helper outer-path.image ${spawn}
+relay = attach image outer-path.image outer-path.decoded first-args 5 ${spawn} setup operand cleanup accepted
+
 mod _ (request : ℕ) (globals previous : List ℕ) (shared : Shared) where
   abbrev old : Store
   old = record { globals = [ 1, 23, 3, 4 ]; memory = previous }
 
   abbrev regs : Registers old.globals
   regs = record { stack = 1; heap = 23; limit = 3; tls = 4; layout = refl }
-
-  abbrev accepted : WorkerPost.Check ${actual}
-  accepted = record { function = (refl, refl, refl); instruction = byte omega; binding = refl;
-      fits = (omega, (omega, (omega, (omega, tt)))) }
 
   abbrev expected : ℕ → WorkerSystem
   expected heap =
@@ -173,9 +180,23 @@ function traps(bytes, slot) {
     assert.throws(() => exports.rattle_thread(slot, 12884901892n, 0, 65536), WebAssembly.RuntimeError)
 }
 
+function replace(bytes, body, original, replacement) {
+    const pattern = Buffer.from(original)
+    const at = body.indexOf(pattern)
+    assert.ok(at >= 0)
+    assert.equal(body.lastIndexOf(pattern), at)
+    assert.equal(replacement.length, pattern.length)
+    assert.equal(body.buffer, bytes.buffer)
+    const changed = Buffer.from(bytes)
+    changed.set(replacement, body.byteOffset - bytes.byteOffset + at)
+    assert.ok(WebAssembly.validate(changed))
+    return changed
+}
+
 // Both monomorphizations print as std::thread::run. The active element
 // segment decides which function gets the job at each slot.
-export function checkDispatch(bytes, jobs) {
+export function checkDispatch(bytes, observe, app) {
+    const jobs = observe(bytes)
     const { image, names, definitions, parts } = split(bytes)
     const imports = WebAssembly.Module.imports(new WebAssembly.Module(bytes))
     assert.equal(imports.at(-1).kind, 'memory')
@@ -200,7 +221,7 @@ from RattleWasmOutput.CounterImage use Image
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Path use refl
 
-abbrev image : Image
+abbrev pub image : Image
 image = ${image}
 
 abbrev rest : List ℕ
@@ -209,7 +230,7 @@ rest = ${list(rest)}
 abbrev ty : List ℕ
 ty = 17 ∷ 0 ∷ rest
 
-abbrev site : Site
+abbrev pub site : Site
 site = record {
     room = 240; type-index = 17; imm = 240 ∷ 1 ∷ tail ty; ty = ty; rest = rest;
     space = more {high = 1} omega omega omega (positive omega omega (λ _. omega));
@@ -234,6 +255,8 @@ ${checks}`
     const schedule = `from RattleWasm.Execution use zeros
 from RattleWasm.Machine use Store, Frame, frame, active, finished, Config
 from RattleWasmOutput.WorkerTurn use Shared
+from RattleWasmOutput.WorkerTransfer use Helper, attach
+from RattleWasmOutput.WorkerTable use read
 from RattleWasmOutput.WorkerFault use missing
 from RattleWasmOutput.WorkerDispatch use implementation
 from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, WorkerPath, project, resting
@@ -243,13 +266,48 @@ from std.Path use ◌≡◌
 from std.Bool use true
 use RattleWasmOutput.WorkerPost
 `
-    verifyTerm(proof(image, schedule, `${post}
+    const link = instances(app, labels, spawn)
+    verifyTerm(proof(image, schedule + instanceImports, `${link.source}
+${post}
 pub empty : (ram : List ℕ) (heap : ℕ) → Trap image site 4 ${outer} outer-path 0 12884901892 0 65536 ram heap
 empty ram heap = missing image site 4 ${outer} outer-path 0 12884901892 0 65536 ram heap refl
 
 pub beyond : (ram : List ℕ) (heap : ℕ) → Trap image site 4 ${outer} outer-path 7 12884901892 0 65536 ram heap
 beyond ram heap = missing image site 4 ${outer} outer-path 7 12884901892 0 65536 ram heap refl
-`), undefined, limits)
+`), link.claim, { ...limits, kit: link.kit })
+
+    for (const change of link.changes)
+        assert.throws(() => verifyTerm(change, undefined, limits), /TypeMismatch: in `resolved`/)
+
+    function reject(changed) {
+        const updated = split(changed)
+        assert.deepEqual(updated.names, names)
+        assert.throws(
+            () => verifyTerm(proof(updated.image, instanceImports, link.source), undefined, limits),
+            /TypeMismatch: in `binary`/
+        )
+    }
+
+    // Both calls have the same name and signature. Only their indices
+    // distinguish the wrappers that carry the two closures.
+    const wrap = 'std::lang::rust::thread::spawn::closure-1::FnOnce::call_once'
+    const first = labels.indexOf(wrap)
+    const second = labels.lastIndexOf(wrap)
+    assert.ok(128 <= first && first < second && second < 16384)
+    const left = definitions[first - functions]
+    const right = definitions[second - functions]
+    assert.deepEqual(left.params, right.params)
+    assert.deepEqual(left.results, right.results)
+    const direct = index => [16, 128 | (index & 127), index >>> 7]
+    reject(replace(bytes, definitions[outer - functions].body, direct(first), direct(second)))
+
+    // The first allocation succeeds. The trace and stdout cannot reveal
+    // a wrong slot on the retry path.
+    const sender = definitions[labels.indexOf('std::thread::try_start') - functions]
+    const retry = slot => [66, slot, 33, 17, 32, 1, 33, 18]
+    const changed = replace(bytes, sender.body, retry(4), retry(5))
+    assert.deepEqual(observe(changed), jobs)
+    reject(changed)
 
     // Both operands are i32, so the engine accepts the size in place of the base
     const at = bytes.indexOf(helper)

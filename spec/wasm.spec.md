@@ -200,6 +200,12 @@ Reject a null entry, a different function or signature, a truncated address and 
 
 Compile the [nested workers](../tools/wasm/tests/workers.mjs) that print 42. The two instances of `std::thread::run` have the same display name. [Read the table](../tools/wasm/proofs/output/src/WorkerTable.antt) from the emitted module. The outer worker uses slot 4 and the inner worker uses slot 5. Count the six function imports when locating their bodies. Shared memory takes no function index
 
+[Check the selected MIR records](../tools/wasm/proofs/output/src/MirSubset.antt) against the application and seven installed libraries. [Resolve the calls](../tools/wasm/proofs/output/src/MirInstance.antt) from `main` through the two specializations of `std::thread::run`. Check the type arguments and the `FnOnce` implementation that selects each closure
+
+Starting at `_start`, [follow the calls](../tools/wasm/proofs/output/src/WorkerSites.antt) to each initial request and retry. [Recover both callbacks](../tools/wasm/proofs/output/src/WorkerRecovery.antt) from the MIR and WASM positions without supplying the names, target indices or type arguments
+
+At all four sites, assume the callers have reached the matching statements and instructions with the same job address and stack size. [Run both sides](../tools/wasm/proofs/output/src/WorkerTransfer.antt) up to the request before allocation. Check the callback, job address and requested size
+
 [Run the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Execute [`call_indirect`](https://webassembly.github.io/spec/core/exec/instructions.html#exec-call-indirect) through table zero with the type `(i64) → ()`. The [Core step](../tools/wasm/proofs/core/src/Machine.antt) must place the address in the first local and save the return point after both immediates
 
 [Follow the job](../tools/wasm/proofs/output/src/WorkerDelivery.antt) into a new or idle worker and preserve the other slots, output and shared memory
@@ -233,6 +239,10 @@ The recording supplies the arguments for both calls
 
 Connecting the two states still requires the intervening callback code and allocation
 
+[Change the MIR](../tools/wasm/tests/worker-instances.mjs) to call the other closure or pass a different pointer of the same type. Each change must fail the call site check
+
+Redirect a WASM call to the other wrapper with the same name and signature. Then change only the outer retry from slot 4 to slot 5. Reject both modules even when the retry stays idle and the program still prints 42
+
 Swap the region base and size in the helper and check that AnTT rejects the changed module even though both operands have type `i32`
 
 The [test](../tools/wasm/tests/worker-dispatch.mjs) must reject the inner function at slot 4. Check three traps in the engine and in [AnTT](../tools/wasm/proofs/output/src/WorkerFault.antt). Slot 0 is null. Slot 7 is past the table. Replacing the function in slot 1 with `rt.map_pages` adds an unexpected `i64` result
@@ -249,7 +259,7 @@ Thread 2 then stores the byte count at address 4. Memory holds 1. The log still 
 
 Follow the [request, reply and store](../tools/wasm/proofs/output/src/EffectPrefix.antt) in sequence. Check the MIR thread on each request and reply. Compare the [event contents](../tools/wasm/proofs/output/src/WorkerEvents.antt) with the host at every prefix. Only the thread labels may differ
 
-The spawn check starts with a MIR invocation. Linking it to the caller's arguments and matching every transition of a compiled threaded program remain open
+The nested example checks the callers at four sites. Proving how they reach those sites and matching every transition of a compiled threaded program remain open
 
 The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution across shared writes and host calls for every supported program
 

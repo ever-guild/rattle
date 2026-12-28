@@ -1,0 +1,154 @@
+-- Pair MIR sites with instruction boundaries in the emitted module.
+-- A call number is not a byte offset. The decoder must consume every
+-- immediate in the prefix before accepting a call or a table index.
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌
+from RattleWasm.Module use Module
+from RattleWasmOutput.CoreLookup use find
+from RattleWasmOutput.CounterCode use instruction
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.MirDecoder use Bytes, lookup-id, bytes-eq
+from RattleWasmOutput.MirInstance use Steps, invoke
+from RattleWasmOutput.MirSubset use Rows
+from RattleWasmOutput.WorkerSource use LocalsAt
+from RattleWasmOutput.Sections use counter-names, u32, tagged, ◌>>=◌
+from native.Bool use eqb, leb
+from native.List use get_elem?, length, drop
+from std.Bool use cond, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev control : Bytes → Option Bytes
+control [] = none
+control (ty ∷ bs) = cond (eqb ty 64 || (leb 124 ty && leb ty 127)) (some bs) none
+
+-- Walk the physical order, including delimiters. This does not claim
+-- that execution takes either branch. Stop on unsupported instructions.
+abbrev pub skip : ℕ → Bytes → Option Bytes
+skip zero bs = some bs
+skip (suc _) [] = none
+skip (suc n) (op ∷ bs) =
+    cond (eqb op 5 || eqb op 11) (some bs)
+      (cond (leb 2 op && leb op 4) (control bs)
+        (instruction (λ _. none) op bs >>= λ one. some one.1)) >>= skip n
+
+abbrev callee : Bytes → Option ℕ
+callee bs = tagged 16 u32 bs >>= λ result. some result.0
+
+abbrev pub at-site : Module → ℕ → ℕ → Option Bytes
+at-site m caller n = get_elem? m.codes caller >>= λ body. skip n body.code
+
+abbrev pub direct : Module → ℕ → ℕ → Option ℕ
+direct m caller n = at-site m caller n >>= callee
+
+-- The value 16 inside i64.const is data, even when followed by a byte
+-- that would be a valid function index.
+immediate : (skip 1 [ 66, 16, 1, 16, 42, 11 ] >>= callee) ≡ none
+immediate = refl
+
+next : (skip 2 [ 66, 16, 1, 16, 42, 11 ] >>= callee) ≡ some 42
+next = refl
+
+truncated : (skip 1 [ 66, 128 ] >>= callee) ≡ none
+truncated = refl
+
+abbrev concat : List Bytes → Bytes
+concat [] = []
+concat (chunk ∷ chunks) = chunk ++ concat chunks
+
+abbrev pub Labels : Type 0
+Labels = List (ℕ × Bytes)
+
+abbrev pub names : Image → Option Labels
+names file = counter-names (concat file.names)
+
+-- A name is a consistency check. It cannot distinguish two instances
+-- of the same generic function. Follow the actual instruction as well.
+pub record Point : Type 0 where
+  pub id : ℕ
+  pub index : ℕ
+
+abbrev pub named : Rows → Labels → Point → Type 0
+named rows labels p = (lookup-id p.id rows.functions >>= λ row.
+    get_elem? labels p.index >>= λ pair.
+    some (eqb p.index pair.0 && bytes-eq row.name pair.1)) ≡ some true
+
+pub record Call : Type 0 where
+  pub scopes : List ℕ
+  pub statement : ℕ
+  pub instruction : ℕ
+  pub target : Point
+
+abbrev pub source : List Call → Steps
+source [] = []
+source (c ∷ cs) = (invoke c.scopes c.statement, c.target.id) ∷ source cs
+
+abbrev pub Calls : Rows → Labels → Module → Point → List Call → Point → Type 0
+Calls rows labels m p [] q = named rows labels p × (p ≡ q)
+Calls rows labels m p (c ∷ cs) q =
+    named rows labels p × (direct m p.index c.instruction ≡ some c.target.index) ×
+    Calls rows labels m c.target cs q
+
+abbrev pub main : Module → Option ℕ
+main m = find m.exports [ 95, 115, 116, 97, 114, 116 ] >>= λ wrapper. direct m wrapper 0
+
+pub record Post : Type 0 where
+  pub locals : LocalsAt
+  pub statement : ℕ
+  pub instruction : ℕ
+  pub fn : ℕ
+  pub size : ℕ
+
+-- The compiler keeps both the table entry and the requested stack size
+-- in locals before it narrows the index and calls rt.spawn.
+abbrev pub operands : Post → ℕ → Bytes
+operands p slot = [
+    66, slot, 33, p.fn, 32, 1, 33, p.size, 32, p.fn, 34, 31,
+    66, 255, 255, 255, 255, 15, 86, 4, 64, 0, 11,
+    32, 31, 167, 32, 8, 32, p.size, 16
+  ]
+
+-- Recover each callee from instruction positions alone.
+abbrev pub positions : List Call → List ℕ
+positions [] = []
+positions (c ∷ cs) = c.instruction ∷ positions cs
+
+abbrev pub walk : Module → ℕ → List ℕ → Option ℕ
+walk m i [] = some i
+walk m i (n ∷ ns) = direct m i n >>= λ j. walk m j ns
+
+pub follows : (rows : Rows) (labels : Labels) (m : Module) (p : Point) (cs : List Call) (q : Point) →
+    Calls rows labels m p cs q → walk m p.index (positions cs) ≡ some q.index
+follows _ _ _ p [] q proof = rw proof.1 refl
+follows rows labels m p (c ∷ cs) q (_, found, more) =
+    rw found (follows rows labels m c.target cs q more)
+
+abbrev entry : Bytes → Option ℕ
+entry (op ∷ slot ∷ _) = cond (eqb op 66) (some slot) none
+entry _ = none
+
+abbrev pub slot-at : Module → ℕ → ℕ → Option ℕ
+slot-at m caller n = at-site m caller n >>= entry
+
+-- The two sites here use single-byte immediates. Read the rest from
+-- the body, then require exact agreement all the way through the call.
+abbrev pub rest : Module → ℕ → Post → Bytes
+rest m caller p = elim (at-site m caller p.instruction) [
+    | none ↦ []
+    | some bs ↦ drop (suc (length (operands p 0))) bs
+  ]
+
+abbrev pub block : Post → ℕ → ℕ → Bytes → Bytes
+block p slot helper tail = operands p slot ++ (helper ∷ tail)
+
+pub record Request (m : Module) (caller : ℕ) (p : Post) (slot helper : ℕ) : Type 0 where
+  pub exact : at-site m caller p.instruction ≡ some (block p slot helper (rest m caller p))
+  pub small : slot < 64
+  pub local : 8 < p.fn
+  pub separate : p.fn < p.size
+  pub scratch : p.size < 31
+  pub near : helper < 128
+
+pub selected : (m : Module) (caller : ℕ) (p : Post) (slot helper : ℕ) →
+    Request m caller p slot helper → slot-at m caller p.instruction ≡ some slot
+selected _ _ _ _ _ r = rw r.exact refl
