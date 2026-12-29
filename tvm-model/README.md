@@ -1,6 +1,8 @@
-# Prove and compare TVM arithmetic programs
+# Prove and compare TVM programs
 
 The [arithmetic profile](profiles/cp0-arith-v1.json) covers 12 of 919 CP0 instructions. Start with a [single proof](#prove-and-verify-one-run) or [qualify the complete profile](#qualify-the-arithmetic-profile) against both reference implementations
+
+The [ordinary cell profile](profiles/cp0-cells-v1.json) covers bounded variants of 36 CP0 instructions. [Prove that a call restores both data registers](#prove-an-ordinary-cell-run) or [verify its profile receipt](#qualify-ordinary-cells)
 
 Use Node.js 24 and run the commands below from the repository root
 
@@ -213,6 +215,42 @@ Replaying or rechecking this bundle preserves the incomplete comparison. Any arc
 `verify` reconstructs the terms from the saved data and runs the local consumer and both kernels afresh. It never imports code from the bundle. Offline `replay` checks membership, all evidence fields and comparison results without the checkers, Lean or Fift. It always reports `proof=not-run`, `coreRecheck=not-run` and no proof roots
 
 A checked prefix at a fuel cutoff can have `traceVerification=checked` but the terminal claim remains `inconclusive` with process status 5. A VM exception with complete evidence is a valid outcome. See the [status codes](../spec/tvm.spec.md#8-reference-execution-and-developer-interface)
+
+## Check ordinary cell coverage
+
+```bash
+node tools/tvm/cli.ts inventory --check --profile cp0-cells-v1 --json \
+    | jq '{programs, events, implicit, groups: [.groups[] | {id, covered, missing: (.missing | length)}]}'
+```
+
+The [full output](schemas/cells-inventory.schema.json) lists 36 IDs with supporting cases and the other 883 IDs by group. Two implicit transitions count separately. It checks all 582 steps of the 90 saved runs against the code scan and compares the terminal observations with the pinned runner outputs. It reports `proof=not-run` and `acceptance=pending`
+
+## Prove an ordinary cell run
+
+The [90 programs](fixtures/cp0-cells-v1/programs.json) exercise ordinary cells, slices, builders, calls, exceptions, tuples and unsigned dictionaries. In `restore-registers`, the caller puts a one-bit cell in `c4` and leaves `c5` empty. The callee saves both registers and overwrites them. Returning restores both caller values
+
+Use the [matching checkers](#prove-and-verify-one-run) and the [driver dependencies](#check-the-saved-results). This example reads the saved Lean and Fift results offline
+
+```bash
+work=$(mktemp -d)
+jq -e '.[] | select(.case == "restore-registers")' \
+    tvm-model/fixtures/cp0-cells-v1/programs.json > "$work/restore.json"
+tvm=(node tools/tvm/cli.ts)
+env -u TVM_SOURCES "${tvm[@]}" prove --request "$work/restore.json" --json > "$work/result.json"
+jq '{proof, coreRecheck, comparison, steps, result: (.observation | {exitCode, gasConsumed, stack})}' "$work/result.json"
+bundle=$(jq -er .bundle "$work/result.json")
+pin=$(jq -er .indexSha256 "$work/result.json")
+"${tvm[@]}" replay --bundle "$bundle" --index-sha256 "$pin" --json
+"${tvm[@]}" verify --bundle "$bundle" --index-sha256 "$pin" --json
+```
+
+The run takes 15 steps, spends 382 gas and exits with 0. Its final stack contains cells 4 and 0, the saved one-bit cell and the empty cell. The [trace](schemas/cells-trace.schema.json) gives the ordered child indices, saved frames, tuple contents and loaded cells at each step. Cell indices are local to the run
+
+`replay` reconstructs the comparison and reports `proof=not-run`. `verify` checks a new derivation against the saved request and result. Use `run` for a candidate alone or [build both runners](#build-the-runners) and use `compare --references lean,fift` on another [request](schemas/cells-request.schema.json)
+
+A fuel cutoff keeps the complete last state. A checked prefix still returns status 5. Unsupported code, data or a final continuation outside the common observation returns status 2. Inspect `stop.json` in the bundle for the stage, cursor and reason. A malformed BoC or an exotic cell fails at request validation before execution
+
+See [the exact scope and three runner disagreements](CLAIM.md#ordinary-cells-and-control-flow) before using a result
 
 ## Check the regression corpus
 
@@ -458,6 +496,29 @@ Keep the SHA-256 of `receipt.json` outside that directory. The [main workflow](.
 
 A later unrelated descendant may verify the same receipt. Changes to the covered sources, assumptions, checker, fixtures or library mounts require requalification. The receipt is limited to `cp0-arith-v1`. The getter and message profiles and the [K gate](../spec/tvm.spec.md#10-formal-model-acceptance) remain separate
 
+## Qualify ordinary cells
+
+Use the same [reference builds and Fift pin](#qualify-the-arithmetic-profile). On a clean branch, the following command checks the arithmetic baseline and the cell profile together. It leaves both published slots alone
+
+```bash
+node tools/tvm/cli.ts accept --profile cp0-cells-v1 --check-only --fift-sha256 "$fift" --json
+```
+
+For a merged revision, first [issue the arithmetic receipt](#qualify-the-arithmetic-profile) at that revision. Supply its external digest in `receipt_sha`. The [cell issuer](../tools/tvm/lib/cells/acceptance.ts) verifies that receipt, captures 90 fresh Lean and Fift pairs, runs both kernels and checks 28 controls
+
+```bash
+cells=$(node tools/tvm/cli.ts accept --profile cp0-cells-v1 --baseline-sha256 "$receipt_sha" \
+    --fift-sha256 "$fift" --json)
+cells_file=$(jq -er .receipt <<<"$cells")
+cells_sha=$(jq -er .receiptSha256 <<<"$cells")
+env -u TVM_SOURCES node tools/tvm/cli.ts verify-receipt --receipt "$cells_file" \
+    --receipt-sha256 "$cells_sha" --json
+```
+
+Keep the two directories `cp0-arith-v1/` and `cp0-cells-v1/` together. Each holds its receipt, proof, raw reference records and controls. The [cell receipt](schemas/cells-acceptance.schema.json) pins its sibling by digest. Offline verification checks both sets of proof obligations and comparisons and returns the arithmetic result under `baselineVerification`
+
+The [main workflow](../.github/workflows/checks.yml) publishes both pins in its summary. The existing `tvm-cp0-arith-v1-…` artifact contains both directories and the matching checkers. Use the external cell pin from that run, independently of the downloaded files
+
 ## Compare and replay
 
 ```bash
@@ -493,6 +554,7 @@ Replay reports the same failure with exit `5`
 |---|---|
 | 0 | All requested comparisons agree, including expected exceptional VM exits |
 | 2 | Invalid input, unsupported profile or command usage |
+| 3 | Proof rejected, missing obligation or changed theorem |
 | 4 | Comparable observations disagree |
 | 5 | Incomplete evidence, cutoff, tool failure or stale input |
 

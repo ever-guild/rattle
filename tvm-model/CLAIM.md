@@ -6,6 +6,8 @@ Both mode-60 cell hashes agree with the empty ordinary cell projection
 
 This result is specific to the [source lock](sources.lock.json), [arithmetic profile](profiles/cp0-arith-v1.json) and recorded inputs
 
+See [ordinary cells and control flow](#ordinary-cells-and-control-flow) for the separate T4 profile
+
 ## Observations
 
 - The [Lean adapter](reference/lean/Runner.lean) reads the original BoC, takes `c7` from the donor environment and starts a fresh machine with both gas limits set to the request budget
@@ -303,11 +305,40 @@ The general proofs depend on AnTT and its native natural number extension
 
 These arithmetic lemmas support the [local rules](#local-instruction-rules) for the arithmetic profile
 
+## Ordinary cells and control flow
+
+In [`restore-registers`](README.md#prove-an-ordinary-cell-run), the callee changes both data registers. The caller gets its own values back. In `commit-then-fail`, the machine throws after changing `c4` again. The earlier commit survives. A check of the final stack alone would miss either error
+
+The [ordinary cell profile](profiles/cp0-cells-v1.json) has 36 bounded CP0 variants, two implicit transitions and [90 concrete runs](fixtures/cp0-cells-v1/programs.json). Four instruction IDs also occur in the arithmetic profile. The [coverage check](../tools/tvm/lib/cells/coverage.ts) joins the static code scan with executed sites before counting an ID. Each register selector, key width and other operand remains subject to the [profile bounds](../spec/tvm.spec.md#t4-ordinary-cells)
+
+| Obligation | Evidence |
+|---|---|
+| T4-HEAP | [Import and interning](antt/src/CellHeap.antt) preserve earlier indices. [Store and load](antt/src/CellData.antt) recover the leading unsigned field and the exact tail, including reference order. [Dictionary laws](antt/src/CellLabels.antt) check singleton labels, a selected child after a fork update and the unchanged sibling |
+| T4-STEP | [Price and transition rules](antt/src/CellStep.antt) give the unique move of the interpreter at a reached state. A blocked or terminal state has no ordinary successor. [Load costs](antt/src/CellState.antt) depend on structural identity. [Handlers](antt/src/CellControl.antt) restore the enclosing exception continuation |
+| T4-RUN | [Connected chains](antt/src/CellRun.antt) compose at an equal full state. The [consumer](consumer/src/Cells.antt) relates the actual serialized bytes, arguments, budgets and environment to the initial state, all successor states and the observation. A fuel prefix can end without a terminal result |
+| T4-CASES | [Checked literals](../tools/tvm/lib/cells/obligations.ts) bind the bytes, input stack and result of every case. The batch type requires all leaves in order. The [controls](../tools/tvm/lib/cells/controls.ts) change the payload, gas, cursor, continuations, exception, commits, dictionary, tuple and other evidence, including a false result in a rebuilt bundle |
+
+The [Lean adapter](reference/lean/Cells.lean) serializes cells, remaining slices, finalized builders and tuple contents. [Fift](reference/fift/cells.ts) gives representation hashes for cell values. Its two data hashes describe the committed projection or the empty fallback. Only Lean exposes whether a commit occurred. Reference comparisons cover visible results. AnTT checks intermediate states against the model
+
+The driver checks the graph, interchange format, code closure and projection limits. The proof uses structural equality inside the ordinary cell heap. Comparing representation hashes and trusting the externally supplied checkers, source pins, runner builds and file bindings remain outside the proof
+
+Three [saved disagreements](fixtures/cp0-cells-v1/differences.json) limit the claim
+
+| Input | Lean | TON via Fift | Profile boundary |
+|---|---|---|---|
+| `save-registers` | Exit 7, gas 396 | Exit 0, gas 408 | Saving the same register twice on one return frame |
+| `dict-first-create-short` | Gas 2278 | Gas 1278 | The first creation in a three-cell split exhausts gas |
+| `dict-second-create-short` | Gas 2278 | Gas 1778 | The second creation exhausts gas |
+
+The pinned [Lean save handler](https://github.com/Gusarich/tvm-lean/blob/e1f334f71a06eb507a5459f1376c5f35826ffc77/TvmLean/Semantics/Exec/Cont/SaveCtr.lean) raises an exception on the repeated save. [TON at version 19](https://github.com/ton-blockchain/ton/blob/0488cdb7cd63d23a7b06df1d0ff009195c5f335d/crypto/vm/contops.cpp#L864) keeps the first value. The [Lean dictionary handler](https://github.com/Gusarich/tvm-lean/blob/e1f334f71a06eb507a5459f1376c5f35826ffc77/TvmLean/Semantics/Exec/Dict/DictSet.lean) charges the batch. TON charges each creation in order. Both runners agree on exhaustion at the final creation in `dict-fork-create-short`
+
+The [cell issuer](../tools/tvm/lib/cells/acceptance.ts) requires the arithmetic receipt as a separate dependency. These checks cover no getter, host call, message action, transaction, Tolk compilation or full-catalogue equivalence
+
 ## Acceptance boundary
 
 At T0 the reference report has `proof=not-run`, `coreRecheck=not-run`, `traceVerification=not-run`, no theorem roots and `acceptance=pending`
 
-Only a cold [qualification](README.md#qualify-the-arithmetic-profile) at a clean merged revision issues a receipt. It covers 12 of 919 CP0 IDs. The 280 concrete comparisons make no claim of general equivalence to the two external runners or a Tolk compilation
+Only a cold [arithmetic qualification](README.md#qualify-the-arithmetic-profile) at a clean merged revision issues a receipt. It covers 12 of 919 CP0 IDs. The 280 concrete comparisons make no claim of general equivalence to the two external runners or a Tolk compilation
 
 The caller supplies a trusted receipt digest and a reviewed checkout with its own `origin/main` history and matching AnTT binaries. The verifier regenerates the closure, exact roots, concrete observations and control evidence offline. Raw reference records retain the provenance assumptions above. Timing and maximum resident memory describe the issuing run
 
