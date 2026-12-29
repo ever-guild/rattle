@@ -1,0 +1,122 @@
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌^◌
+from native.Bool use eqb, leb, ltb
+from std.List use [], ◌∷◌
+from std.Bool use cond, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from tvm.CellHeap use Heap, Cursor, Row, at, read
+
+-- Arguments of PUSHINT are the raw byte or nibble, not a decoded integer.
+-- For reference instructions the payload is the resolved structural ID.
+pub data Op : Type 0 where
+    tiny : ℕ → Op
+    signed : ℕ → Op
+    dup : Op
+    swap : Op
+    drop-one : Op
+    null : Op
+    ref-cell : ℕ → Op
+    ref-slice : ℕ → Op
+    ref-code : ℕ → Op
+    convert : Op
+    load-ref : Op
+    load-uint : ℕ → Op
+    ends : Op
+    new : Op
+    store-uint : ℕ → Op
+    store-ref : Op
+    store-slice : Op
+    finish : Op
+    size : Op
+    execute : Op
+    call : ℕ → ℕ → Op
+    ret : Op
+    alt : Op
+    push-reg : ℕ → Op
+    pop-reg : ℕ → Op
+    save-reg : ℕ → Op
+    commit-data : Op
+    throw : ℕ → Op
+    attempt : Op
+    make-tuple : ℕ → Op
+    index : ℕ → Op
+    unpack : ℕ → Op
+    set : Op
+    get : Op
+    minimum : Op
+    maximum : Op
+    jump : ℕ → Op
+    return : Op
+
+pub record Fetch : Type 0 where
+    pub op : Op
+    pub cost : ℕ
+    pub next : Cursor
+
+abbrev pub explicit : Cursor → Op → ℕ → Option Fetch
+explicit p op n = some (record { op = op; cost = 10 + n; next = at p.cell (p.bit + n) p.ref })
+
+abbrev pub reference : Cursor → Row → (ℕ → Op) → ℕ → Option Fetch
+reference p r op n = elim r.refs [
+    [] ↦ none
+  | i ∷ _ ↦ some (record { op = op i; cost = 10 + n; next = at p.cell (p.bit + n) (suc p.ref) })
+  ]
+
+abbrev pub extended : ℕ → ℕ → Option Op
+extended a b =
+    let hi = b / 16 in
+    let lo = b % 16 in
+    cond (eqb a 128) (some (signed b))
+    (cond (eqb a 203) (some (store-uint (suc b)))
+    (cond (eqb a 211) (some (load-uint (suc b)))
+    (cond (eqb a 218) (some (call hi lo))
+    (cond (eqb a 215 && eqb b 75) (some size)
+    (cond (eqb a 219 && eqb b 48) (some ret)
+    (cond (eqb a 219 && eqb b 49) (some alt)
+    (cond (eqb a 111 && eqb hi 0) (some (make-tuple lo))
+    (cond (eqb a 111 && eqb hi 1) (some (index lo))
+    (cond (eqb a 111 && eqb hi 2) (some (unpack lo))
+    (cond (eqb a 237 && (eqb lo 4 || eqb lo 5))
+        (cond (eqb hi 4) (some (push-reg lo))
+        (cond (eqb hi 5) (some (pop-reg lo))
+        (cond (eqb hi 10) (some (save-reg lo)) none)))
+    (cond (eqb a 242 && ltb b 64) (some (throw b))
+    (cond (eqb a 242 && eqb b 255) (some attempt)
+    (cond (eqb a 248 && eqb b 15) (some commit-data)
+    (cond (eqb a 244 && eqb b 15) (some get)
+    (cond (eqb a 244 && eqb b 23) (some set)
+    (cond (eqb a 244 && eqb b 135) (some minimum)
+    (cond (eqb a 244 && eqb b 143) (some maximum) none)))))))))))))))))
+
+abbrev pub opcode : Cursor → Row → ℕ → Option Fetch
+opcode p r a =
+    cond (eqb (a / 16) 7) (explicit p (tiny (a % 16)) 8)
+    (cond (eqb a 1) (explicit p swap 8)
+    (cond (eqb a 32) (explicit p dup 8)
+    (cond (eqb a 48) (explicit p drop-one 8)
+    (cond (eqb a 109) (explicit p null 8)
+    (cond (eqb a 136) (reference p r ref-cell 8)
+    (cond (eqb a 137) (reference p r ref-slice 8)
+    (cond (eqb a 138) (reference p r ref-code 8)
+    (cond (eqb a 200) (explicit p new 8)
+    (cond (eqb a 201) (explicit p finish 8)
+    (cond (eqb a 204) (explicit p store-ref 8)
+    (cond (eqb a 206) (explicit p store-slice 8)
+    (cond (eqb a 208) (explicit p convert 8)
+    (cond (eqb a 209) (explicit p ends 8)
+    (cond (eqb a 212) (explicit p load-ref 8)
+    (cond (eqb a 216) (explicit p execute 8)
+    (cond (leb 16 r.width)
+        (elim (extended a (r.bits / 2 ^ (r.width - 16) % 256)) [
+            none ↦ none | some op ↦ explicit p op 16
+        ]) none))))))))))))))))
+
+abbrev pub decode : Heap → Cursor → Option Fetch
+decode xs p = elim (read xs p) [
+    none ↦ none
+  | some r ↦ cond (eqb r.width 0)
+        (elim r.refs [
+            [] ↦ some (record { op = return; cost = 5; next = p })
+          | _ ∷ _ ↦ reference p r jump 0
+        ])
+        (cond (leb 8 r.width) (opcode p r (r.bits / 2 ^ (r.width - 8))) none)
+  ]

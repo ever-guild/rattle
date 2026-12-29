@@ -1,0 +1,121 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌<◌
+from native.Bool use eqb, eqb-eq-true_iff
+from native.Nat use add-sub_cancel_left
+from native.List use get_elem?
+from std.List use List, ◌∷◌, []
+from std.Bool use Bool, cond, true, false, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+from tvm.CellHeap use Row, Heap, row, intern, inserted, preserves
+
+abbrev pub last : ℕ
+last = 2 ^ 256 - 1
+
+abbrev pub base : ℕ
+base = 1280 * 2 ^ 256
+
+abbrev pub leaf : ℕ → ℕ → ℕ → Row
+leaf width k v =
+    cond (eqb width 1) (row 4 (4 + k) [ v ])
+    (cond (eqb k 0) (row 12 3328 [ v ])
+    (cond (eqb k last) (row 12 3840 [ v ]) (row 267 (base + k) [ v ])))
+
+abbrev pub label : ℕ → Row → Option ℕ
+label width r =
+    let k = r.bits - base in
+    cond (eqb width 1)
+        (cond (eqb r.width 4 && eqb r.bits 4) (some 0)
+        (cond (eqb r.width 4 && eqb r.bits 5) (some 1) none))
+        (cond (eqb r.width 12 && eqb r.bits 3328) (some 0)
+        (cond (eqb r.width 12 && eqb r.bits 3840) (some last)
+        (cond (eqb r.width 267 && eqb r.bits (base + k))
+            (cond (eqb k 0 || eqb k last) none (some k)) none)))
+
+abbrev pub branch : ℕ → ℕ → Row
+branch a b = row 2 0 [ a, b ]
+
+abbrev pub child : ℕ → Row
+child v = row 2 0 [ v ]
+
+abbrev pub select : Bool → ℕ → ℕ → ℕ
+select right a b = cond right b a
+
+abbrev pub replace : Bool → ℕ → ℕ → ℕ → Row
+replace right a b v = cond right (branch a v) (branch v b)
+
+abbrev pub choose : Bool → List ℕ → Option ℕ
+choose d [ a, b ] = some (select d a b)
+choose _ _ = none
+
+-- This is the by-reference lookup on a singleton. An ill-shaped value
+-- never returns a cell even when the key is correct.
+abbrev pub lookup : ℕ → ℕ → Option Row → Option ℕ
+lookup _ _ none = none
+lookup w k (some r) = elim (label w r) [
+    none ↦ none
+  | some i ↦ cond (eqb k i)
+        (elim r.refs [ [] ↦ none | v ∷ xs ↦ elim xs [ [] ↦ some v | _ ∷ _ ↦ none ] ])
+        none
+  ]
+
+pub data Key : ℕ → ℕ → Type 0 where
+    left : Key 1 0
+    right : Key 1 1
+    zeros : Key 256 0
+    ones : Key 256 last
+    mixed : (k : ℕ) → k < last → eqb k 0 ≡ false → eqb k last ≡ false → Key 256 k
+
+pub read-label : (w k v : ℕ) → Key w k → label w (leaf w k v) ≡ some k
+read-label _ _ _ left = refl
+read-label _ _ _ right = refl
+read-label _ _ _ zeros = refl
+read-label _ _ _ ones = refl
+read-label _ _ _ (mixed k _ e h) =
+    rw (e, h, add-sub_cancel_left base k, (eqb-eq-true_iff (base + k) (base + k)).1 refl, e, h) refl
+
+pub update-lookup : (xs : Heap) (w k v : ℕ) → Key w k →
+    let p = intern xs (leaf w k v) in
+    lookup w k (get_elem? p.0 p.1) ≡ some v
+update-lookup xs w k v key =
+    rw (inserted xs (leaf w k v), read-label w k v key, (eqb-eq-true_iff k k).1 refl)
+        (leaf-refs w k v key)
+  where
+    leaf-refs : (n x y : ℕ) → Key n x →
+        (elim (leaf n x y).refs [
+            [] ↦ none | z ∷ zs ↦ elim zs [ [] ↦ some z | _ ∷ _ ↦ none ]
+        ]) ≡ some y
+    leaf-refs _ _ _ left = refl
+    leaf-refs _ _ _ right = refl
+    leaf-refs _ _ _ zeros = refl
+    leaf-refs _ _ _ ones = refl
+    leaf-refs _ _ _ (mixed x _ e h) = rw (e, h) refl
+
+pub branch-lookup : (d : Bool) (a b v : ℕ) →
+    choose d (replace d a b v).refs ≡ some v
+branch-lookup true _ _ _ = refl
+branch-lookup false _ _ _ = refl
+
+abbrev pub fork-value : Heap → ℕ → Bool → Option Row
+fork-value xs i d = elim (get_elem? xs i) [
+    none ↦ none
+  | some root ↦ elim (choose d root.refs) [ none ↦ none | some j ↦ get_elem? xs j ]
+  ]
+
+-- After updating one side, both the root and its selected child may alias
+-- earlier cells. Looking through the two newly returned indices still
+-- yields the requested by-reference payload, for either branch.
+pub fork-update-lookup : (xs : Heap) (d : Bool) (a b v : ℕ) →
+    let p = intern xs (child v) in
+    let q = intern p.0 (replace d a b p.1) in
+    fork-value q.0 q.1 d ≡ some (child v)
+fork-update-lookup xs d a b v =
+    let p = intern xs (child v) in
+    let r = replace d a b p.1 in
+    rw (inserted p.0 r, branch-lookup d a b p.1)
+        (preserves p.0 p.1 r (child v) (inserted xs (child v)))
+
+pub keeps-left : (a b v : ℕ) → choose false (replace true a b v).refs ≡ some a
+keeps-left _ _ _ = refl
+
+pub keeps-right : (a b v : ℕ) → choose true (replace false a b v).refs ≡ some b
+keeps-right _ _ _ = refl

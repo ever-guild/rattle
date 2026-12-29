@@ -1,0 +1,90 @@
+from Prim.Native.Nat use ℕ, suc, ◌-◌
+from native.Bool use eqb, leb, ltb
+from native.List use length, get_elem?, take, drop
+from std.List use [], ◌∷◌, ◌++◌
+from std.Bool use cond, ◌||◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+from tvm.CellHeap use Cursor
+from tvm.CellState use
+    State, Frame, frame, Stack, code, quit, cont, cell, Action, done, fault, outside,
+    restore, charge, otherwise
+
+abbrev pub enter : State → Cursor → ℕ → Option ℕ → Stack → Action
+enter s _ _ _ [] = fault 2 s
+enter s p n r (cont target ∷ xs) =
+    let f = frame p (drop n xs) r s.c0 none none none in
+    cond (leb n (length xs))
+        (done (record s {
+            cc = code target; c0 = some (length s.frames);
+            frames = s.frames ++ [ f ]; stack = take n xs
+        }))
+        (fault 2 s)
+enter s _ _ _ _ = fault 7 s
+
+abbrev pub call : State → Cursor → Option ℕ → Option ℕ → Stack → Action
+call s _ _ _ [] = fault 2 s
+call s p n r (x ∷ xs) = enter s p (otherwise n (length xs)) r (x ∷ xs)
+
+-- TRY installs two ordinary continuations. The one reached via c2 restores
+-- the previous handler before it starts running the handler body.
+abbrev pub attempt : State → Cursor → Stack → Action
+attempt s _ [] = fault 2 s
+attempt s _ [ _ ] = fault 2 s
+attempt s p (cont h ∷ cont target ∷ xs) =
+    let i = length s.frames in
+    let ret = frame p [] none s.c0 (some s.c2) none none in
+    let handler = record ret { target = h; parent = some i } in
+    done (record s {
+        cc = code target; stack = xs; c0 = some i; c2 = some (suc i);
+        frames = s.frames ++ [ ret, handler ]
+        })
+attempt s _ _ = fault 7 s
+
+abbrev pub leave : ℕ → State → Frame → Action
+leave limit s f =
+    let n = otherwise f.results (length s.stack) in
+    let copied = ltb 0 (length f.prefix) || ltb n (length s.stack) in
+    let xs = take n s.stack ++ f.prefix in
+    let t = record s { stack = xs } in
+    cond (leb n (length s.stack))
+        (cond copied
+            (charge limit t (length xs - 32) (λ u. done (restore u f)))
+            (done (restore t f)))
+        (fault 2 s)
+
+abbrev pub ret : ℕ → State → Action
+ret limit s =
+    let t = record s { c0 = none } in
+    elim s.c0 [
+        none ↦ done (record t { cc = quit 0 })
+      | some i ↦ elim (get_elem? s.frames i) [ none ↦ outside | some f ↦ leave limit t f ]
+    ]
+
+abbrev pub pop-reg : ℕ → State → Stack → Action
+pop-reg _ s [] = fault 2 s
+pop-reg n s (cell i ∷ xs) = done (cond (eqb n 4)
+    (record s { c4 = i; stack = xs }) (record s { c5 = i; stack = xs }))
+pop-reg _ s _ = fault 7 s
+
+abbrev pub save : State → Frame → Action
+save s f = done (record s { c0 = some (length s.frames); frames = s.frames ++ [ f ] })
+
+abbrev pub save-reg : ℕ → State → Action
+save-reg n s = elim s.c0 [
+    none ↦ outside
+  | some i ↦ elim (get_elem? s.frames i) [
+        none ↦ outside
+      | some f ↦ cond (eqb n 4)
+            (elim f.data4 [ some _ ↦ outside | none ↦ save s (record f { data4 = some s.c4 }) ])
+            (elim f.data5 [ some _ ↦ outside | none ↦ save s (record f { data5 = some s.c5 }) ])
+    ]
+  ]
+
+pub restores-handler : (s : State) (f : Frame) (h : Option ℕ) →
+    (restore s (record f { catch = some h })).c2 ≡ h
+restores-handler _ _ _ = refl
+
+pub inherits-handler : (s : State) (f : Frame) →
+    (restore s (record f { catch = none })).c2 ≡ s.c2
+inherits-handler _ _ = refl

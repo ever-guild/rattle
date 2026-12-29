@@ -1,0 +1,185 @@
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌
+from native.Bool use eqb, eqb-eq-true_iff, ltb, leb
+from native.List use length, get_elem?, drop
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Bool use Bool, cond, true, false, false≢true, ◌&&◌, ◌||◌, and-eq-true_iff
+from std.Option use Option, some, none
+from std.Path use refl, ap, ◌≡◌
+
+-- Wire references count from the root. Runtime references index a table
+-- of structural values in child-first order, with the empty cell at zero.
+pub record Row : Type 0 where
+    pub width : ℕ
+    pub bits : ℕ
+    pub refs : List ℕ
+
+abbrev pub row : ℕ → ℕ → List ℕ → Row
+row n x rs = record { width = n; bits = x; refs = rs }
+
+abbrev pub empty : Row
+empty = row 0 0 []
+
+abbrev pub Heap : Type 0
+Heap = List Row
+
+abbrev pub member : ℕ → List ℕ → Bool
+member _ [] = false
+member i (j ∷ xs) = eqb i j || member i xs
+
+abbrev pub equal : List ℕ → List ℕ → Bool
+equal [] [] = true
+equal (x ∷ xs) (y ∷ ys) = eqb x y && equal xs ys
+equal _ _ = false
+
+abbrev pub same : Row → Row → Bool
+same a b = eqb a.width b.width && eqb a.bits b.bits && equal a.refs b.refs
+
+abbrev pub intern : Heap → Row → Heap × ℕ
+intern [] a = ([ a ], zero)
+intern (x ∷ xs) a =
+    let rest = intern xs a in
+    cond (same x a) (x ∷ xs, zero) (x ∷ rest.0, suc rest.1)
+
+equal-sound : (xs ys : List ℕ) → equal xs ys ≡ true → xs ≡ ys
+equal-sound [] [] _ = refl
+equal-sound [] (y ∷ ys) h = absurd (false≢true h)
+equal-sound (x ∷ xs) [] h = absurd (false≢true h)
+equal-sound (x ∷ xs) (y ∷ ys) h =
+    let p = (and-eq-true_iff (eqb x y) (equal xs ys)).0 h in
+    rw ((eqb-eq-true_iff x y).0 p.0, equal-sound xs ys p.1) refl
+
+pub same-sound : (a b : Row) → same a b ≡ true → a ≡ b
+same-sound a b h =
+    let checks = (and-eq-true_iff (eqb a.width b.width && eqb a.bits b.bits) (equal a.refs b.refs)).0 h in
+    let fields = (and-eq-true_iff (eqb a.width b.width) (eqb a.bits b.bits)).0 checks.0 in
+    let w = (eqb-eq-true_iff _ _).0 fields.0 in
+    let x = (eqb-eq-true_iff _ _).0 fields.1 in
+    let rs = equal-sound _ _ checks.1 in
+    λ i. row (w i) (x i) (rs i)
+
+pub inserted : (xs : Heap) (a : Row) → get_elem? (intern xs a).0 (intern xs a).1 ≡ some a
+inserted [] a = refl
+inserted (x ∷ xs) a = by-case (same x a) refl (inserted xs a)
+  where
+    by-case : (b : Bool) → same x a ≡ b → get_elem? (intern xs a).0 (intern xs a).1 ≡ some a →
+        let rest = intern xs a in
+        let hit : Heap × ℕ = cond b (x ∷ xs, zero) (x ∷ rest.0, suc rest.1) in
+        get_elem? hit.0 hit.1 ≡ some a
+    by-case true e _ = rw (same-sound x a e) refl
+    by-case false _ ih = ih
+
+-- Each edge points to a later wire index. For a finite forward-only graph,
+-- requiring an incoming edge from the prefix for each non-root suffices.
+abbrev pub edges : ℕ → ℕ → List ℕ → Bool
+edges _ _ [] = true
+edges i n (r ∷ rs) = ltb i r && ltb r n && edges i n rs
+
+abbrev pub valid-row : Row → Bool
+valid-row r = leb r.width 1023 && ltb r.bits (2 ^ r.width) && leb (length r.refs) 4
+
+abbrev pub linked : ℕ → ℕ → List ℕ → Heap → Bool
+linked _ _ _ [] = true
+linked i n seen (x ∷ xs) =
+    member i seen && valid-row x && edges i n x.refs &&
+        linked (suc i) n (x.refs ++ seen) xs
+
+abbrev pub valid : Heap → Bool
+valid xs = ltb 0 (length xs) && leb (length xs) 64 && linked 0 (length xs) [ 0 ] xs
+
+-- The second descriptor is odd only when a final byte contains a top-up bit.
+abbrev pub octets : ℕ → ℕ → List ℕ
+octets zero _ = []
+octets (suc n) x = (x / (256 ^ n) % 256) ∷ octets n x
+
+abbrev pub body : Row → List ℕ
+body r =
+    let full = r.width / 8 in
+    let size = (r.width + 7) / 8 in
+    let pad = 8 * size - r.width in
+    let x = cond (eqb pad 0) r.bits ((2 * r.bits + 1) * 2 ^ (pad - 1)) in
+    length r.refs ∷ (full + size) ∷ (octets size x ++ r.refs)
+
+abbrev pub bodies : Heap → List ℕ
+bodies [] = []
+bodies (x ∷ xs) = body x ++ bodies xs
+
+abbrev pub serialize : Heap → List ℕ
+serialize xs =
+    let bytes = bodies xs in
+    let w : ℕ = cond (ltb (length bytes) 256) 1 2 in
+    181 ∷ 238 ∷ 156 ∷ 114 ∷ 1 ∷ w ∷ length xs ∷ 1 ∷ 0 ∷ (octets w (length bytes) ++ (0 ∷ bytes))
+
+abbrev pub resolve : ℕ → List ℕ → List ℕ → Option (List ℕ)
+resolve _ _ [] = some []
+resolve base names (r ∷ rs) =
+    elim (get_elem? names (r - base)) [
+        none ↦ none
+      | some x ↦ elim (resolve base names rs) [ none ↦ none | some xs ↦ some (x ∷ xs) ]
+    ]
+
+abbrev pub import-rows : ℕ → Heap → Option (Heap × List ℕ)
+import-rows _ [] = some ([ empty ], [])
+import-rows i (x ∷ xs) =
+    elim (import-rows (suc i) xs) [
+        none ↦ none
+      | some tail ↦ elim (resolve (suc i) tail.1 x.refs) [
+            none ↦ none
+          | some rs ↦ let step = intern tail.0 (row x.width x.bits rs) in
+                        some (step.0, step.1 ∷ tail.1)
+        ]
+    ]
+
+abbrev pub from-wire : Heap → Option (Heap × ℕ)
+from-wire xs =
+    cond (valid xs) (elim (import-rows 0 xs) [
+        none ↦ none
+      | some table ↦ elim table.1 [ [] ↦ none | r ∷ _ ↦ some (table.0, r) ]
+    ]) none
+
+pub record Cursor : Type 0 where
+    pub cell : ℕ
+    pub bit : ℕ
+    pub ref : ℕ
+
+abbrev pub at : ℕ → ℕ → ℕ → Cursor
+at c b r = record { cell = c; bit = b; ref = r }
+
+abbrev pub remaining : Row → Cursor → Row
+remaining r s =
+    let width = r.width - s.bit in
+    row width (r.bits % (2 ^ width)) (drop s.ref r.refs)
+
+abbrev pub read : Heap → Cursor → Option Row
+read xs s = elim (get_elem? xs s.cell) [
+    none ↦ none
+  | some r ↦ cond (leb s.bit r.width && leb s.ref (length r.refs)) (some (remaining r s)) none
+  ]
+
+abbrev pub concatenate : Row → Row → Row
+concatenate a b = row (a.width + b.width) (a.bits * 2 ^ b.width + b.bits) (a.refs ++ b.refs)
+
+-- Insertion never renumbers an earlier row, including when a freshly
+-- created dictionary branch reuses a child that already exists.
+pub preserves : (xs : Heap) (i : ℕ) (a b : Row) → get_elem? xs i ≡ some b →
+    get_elem? (intern xs a).0 i ≡ some b
+preserves [] _ _ _ e = absurd (false≢true (ap present e))
+  where
+    present : Option Row → Bool
+    present none = false
+    present (some _) = true
+preserves (x ∷ xs) zero a b e = split (same x a)
+  where
+    split : (p : Bool) →
+        let rest = intern xs a in
+        let hit : Heap × ℕ = cond p (x ∷ xs, zero) (x ∷ rest.0, suc rest.1) in
+        get_elem? hit.0 zero ≡ some b
+    split true = e
+    split false = e
+preserves (x ∷ xs) (suc i) a b e = split (same x a) (preserves xs i a b e)
+  where
+    split : (p : Bool) → get_elem? (intern xs a).0 i ≡ some b →
+        let rest = intern xs a in
+        let hit : Heap × ℕ = cond p (x ∷ xs, zero) (x ∷ rest.0, suc rest.1) in
+        get_elem? hit.0 (suc i) ≡ some b
+    split true _ = e
+    split false ih = ih

@@ -1,0 +1,130 @@
+from Prim.Native.Nat use ℕ, suc, ◌+◌
+from native.Bool use leb
+from native.Int use ℤ, of_nat, neg_succ
+from native.List use get_elem?
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Bool use cond, true, false
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+from tvm.CellHeap use Cursor, Heap, Row, member, intern, at
+
+-- The leftmost item is the top of the stack. Tuple elements are indexed
+-- from zero in their original (bottom-first) order.
+pub data Item : Type 0 where
+    number : ℤ → Item
+    absent : Item
+    cell : ℕ → Item
+    slice : Cursor → Item
+    builder : Row → Item
+    tuple : ℕ → Item
+    cont : Cursor → Item
+
+abbrev pub Stack : Type 0
+Stack = List Item
+
+pub data Control : Type 0 where
+    code : Cursor → Control
+    quit : ℕ → Control
+    handler : Control
+    halted : ℤ → Control
+
+-- none at c0 means Quit 0, none at c2 means ExcQuit. In a saved list
+-- the outer option distinguishes keeping c2 from resetting it to ExcQuit.
+pub record Frame : Type 0 where
+    pub target : Cursor
+    pub prefix : Stack
+    pub results : Option ℕ
+    pub parent : Option ℕ
+    pub catch : Option (Option ℕ)
+    pub data4 : Option ℕ
+    pub data5 : Option ℕ
+
+abbrev pub frame : Cursor → Stack → Option ℕ → Option ℕ → Option (Option ℕ) → Option ℕ → Option ℕ → Frame
+frame dest xs n p h a b = record {
+    target = dest; prefix = xs; results = n; parent = p; catch = h; data4 = a; data5 = b
+    }
+
+pub record State : Type 0 where
+    pub cc : Control
+    pub stack : Stack
+    pub heap : Heap
+    pub frames : List Frame
+    pub tuples : List Stack
+    pub c0 : Option ℕ
+    pub c2 : Option ℕ
+    pub c4 : ℕ
+    pub c5 : ℕ
+    pub loaded : List ℕ
+    pub paid : ℕ
+    pub commits : ℕ
+    pub saved : Option (ℕ × ℕ)
+
+abbrev pub initial : Heap → ℕ → Stack → State
+initial xs i vs = record {
+    cc = code (at i 0 0); stack = vs; heap = xs; frames = []; tuples = [];
+    c0 = none; c2 = none; c4 = 0; c5 = 0; loaded = []; paid = 0; commits = 0; saved = none
+    }
+
+abbrev pub commit : State → State
+commit s = record s { commits = suc s.commits; saved = some (s.c4, s.c5) }
+
+abbrev pub otherwise : {A : Type 0} → Option A → A → A
+otherwise none x = x
+otherwise (some y) _ = y
+
+abbrev pub restore : State → Frame → State
+restore s f = record s {
+    cc = code f.target; c0 = f.parent; c2 = otherwise f.catch s.c2;
+    c4 = otherwise f.data4 s.c4; c5 = otherwise f.data5 s.c5
+    }
+
+pub saved-data : (s : State) (f : Frame) (a b : ℕ) →
+    let t = restore s (record f { data4 = some a; data5 = some b }) in
+    (t.c4 ≡ a) × (t.c5 ≡ b) × (t.saved ≡ s.saved)
+saved-data _ _ _ _ = (refl, refl, refl)
+
+pub data Action : Type 0 where
+    done : State → Action
+    fault : ℕ → State → Action
+    depleted : State → Action
+    outside : Action
+
+abbrev pub put : State → Stack → Action
+put s xs = done (record s { stack = xs })
+
+abbrev pub debit : State → ℕ → State
+debit s n = record s { paid = s.paid + n }
+
+abbrev pub charge : ℕ → State → ℕ → (State → Action) → Action
+charge limit s n k =
+    let t = debit s n in
+    cond (leb t.paid limit) (k t) (depleted t)
+
+abbrev pub load : ℕ → State → ℕ → (State → Action) → Action
+load limit s i k = cond (member i s.loaded)
+    (charge limit s 25 k)
+    (charge limit (record s { loaded = s.loaded ++ [ i ] }) 100 k)
+
+abbrev pub create : ℕ → State → Row → (State → ℕ → Action) → Action
+create limit s r k = charge limit s 500 (λ t.
+    let p = intern t.heap r in
+    k (record t { heap = p.0 }) p.1)
+
+pub reload-price : (limit i : ℕ) (s : State) (k : State → Action) → member i s.loaded ≡ true →
+    load limit s i k ≡ charge limit s 25 k
+reload-price _ _ _ _ h = rw h refl
+
+pub fresh-price : (limit i : ℕ) (s : State) (k : State → Action) → member i s.loaded ≡ false →
+    load limit s i k ≡ charge limit (record s { loaded = s.loaded ++ [ i ] }) 100 k
+fresh-price _ _ _ _ h = rw h refl
+
+abbrev pub raise : State → ℕ → Action
+raise s n =
+    let t = record s { stack = [ number (of_nat n), number (of_nat 0) ] } in
+    elim s.c2 [
+        none ↦ done (record t { cc = handler })
+      | some i ↦ elim (get_elem? s.frames i) [ none ↦ outside | some f ↦ done (restore t f) ]
+    ]
+
+abbrev pub exhaust : State → State
+exhaust s = record s { cc = halted (neg_succ 13); stack = [ number (of_nat s.paid) ] }

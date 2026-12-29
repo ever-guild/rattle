@@ -20,3 +20,13 @@ pub mod Invariant
 pub mod Gas
 pub mod Run
 pub mod Observation
+pub mod CellHeap
+pub mod CellState
+pub mod CellDecode
+pub mod CellData
+pub mod CellControl
+pub mod CellLabels
+pub mod CellDictionary
+pub mod CellExec
+pub mod CellStep
+pub mod CellRun

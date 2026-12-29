@@ -1,0 +1,77 @@
+from Prim.Native.Nat use ℕ, suc, ◌^◌
+from native.Bool use leb, ltb
+from native.Int use up, down
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some
+from std.Bool use Bool, true, false, ◌&&◌
+from std.Path use refl, ◌≡◌
+from tvm.CellHeap use Heap, serialize, from-wire
+from tvm.CellState use State, Stack, number, absent, initial
+from tvm.CellStep use Step, Move, Ticket, next, advance, sound, unique
+from tvm.CellRun use Trace, Chain, Runs, more, View, connected, endpoint, checked, drive, last, observe
+
+pub data Profile : Type 0 where
+    cp0-cells-v1 : Profile
+
+pub data Environment : Type 0 where
+    oracle60-v1 : Environment
+
+abbrev pub args : Stack → Bool
+args [] = true
+args (absent ∷ xs) = args xs
+args (number n ∷ xs) = ltb (up n) (2 ^ 256) && leb (down n) (2 ^ 256) && args xs
+args _ = false
+
+abbrev pub bounds : ℕ → ℕ → Stack → Bool
+bounds fuel limit xs =
+    leb 1 fuel && leb fuel 512 && leb limit 9223372036854775807 && leb (length xs) 32 && args xs
+
+abbrev pub Request : ℕ → ℕ → List ℕ → Heap → Stack → State → Type 0
+Request fuel l bytes rows xs s =
+    (bounds fuel l xs ≡ true)
+    × (serialize rows ≡ bytes)
+    × ((heap : Heap) × (i : ℕ) × (from-wire rows ≡ some (heap, i)) × (s ≡ initial heap i xs))
+
+abbrev pub Reached : ℕ → ℕ → List ℕ → Heap → Stack → State → Type 0
+Reached fuel l bytes rows xs t =
+    (s : State) × (ms : Trace) × Request fuel l bytes rows xs s × Chain l s ms t
+
+-- A terminal source returns stopped, and an unmodeled source returns
+-- blocked. Neither can appear as an ordinary step of a checked chain.
+pub deterministic : (fuel l : ℕ) (bytes : List ℕ) (rows : Heap) (xs : Stack) (t : State) →
+    Reached fuel l bytes rows xs t →
+    Step l t (advance l t) × ((a b : Move) → Step l t a → Step l t b → a ≡ b)
+deterministic _ l _ _ _ t _ = (sound l t, unique l t)
+
+abbrev pub Claim :
+    Profile → ℕ → Environment → ℕ → ℕ → List ℕ → Heap → Stack → State → Trace → State → Option View → Type 0
+Claim profile version env fuel l bytes rows xs s ms t view =
+    (profile ≡ cp0-cells-v1) × (version ≡ 19) × (env ≡ oracle60-v1)
+    × Request fuel l bytes rows xs s
+    × Runs l fuel s ms t
+    × Chain l s ms t
+    × (drive fuel l s ≡ ms)
+    × (last s ms ≡ t)
+    × (observe l t t.cc ≡ view)
+
+pub instantiate : (fuel l : ℕ) (bytes : List ℕ) (rows : Heap) (xs : Stack)
+    (s : State) (ms : Trace) (t : State) (view : Option View) →
+    Request fuel l bytes rows xs s →
+    Runs l fuel s ms t →
+    observe l t t.cc ≡ view →
+    Claim cp0-cells-v1 19 oracle60-v1 fuel l bytes rows xs s ms t view
+instantiate fuel l bytes rows xs s ms t view h r e =
+    let path = connected l fuel s ms t r in
+    (refl, refl, refl, h, r, path, checked l fuel s ms t r, endpoint l s ms t path, e)
+
+-- Check concrete steps in isolation. Each tail starts from the precise
+-- successor in the previous equation, including the immutable table prefixes.
+pub follow : (l fuel : ℕ) (s t u : State) (e : Ticket) (ms : Trace) →
+    advance l s ≡ next e t → Runs l fuel t ms u → Runs l (suc fuel) s ((e, t) ∷ ms) u
+follow l fuel s t u e ms p h =
+    let step : Step l s (next e t) = subst-step (advance l s) (next e t) p (sound l s) in
+    more step h
+  where
+    subst-step : (a b : Move) → a ≡ b → Step l s a → Step l s b
+    subst-step a b eq k = rw (eq) at k

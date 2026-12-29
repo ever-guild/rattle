@@ -1,0 +1,135 @@
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.Bool use leb, leb-eq-true_iff, leb-eq-false_iff
+from native.Decide use dec_le
+from native.Int use ℤ, of_nat, eqb
+from std.Bool use cond, ◌||◌
+from std.List use ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from tvm.CellDecode use Fetch, decode
+from tvm.CellState use
+    State, Stack, Control, number, code, quit, handler, halted, Action, outside,
+    done, depleted, fault, debit, exhaust, raise, commit
+from tvm.CellExec use exec
+
+pub data Phase : Type 0 where
+    terminal : Phase
+    unsupported : Phase
+    exit : ℤ → Stack → Phase
+    fetched : Fetch → Phase
+
+abbrev pub exception : Stack → Phase
+exception (number n ∷ xs) = exit n xs
+exception _ = unsupported
+
+abbrev pub phase : State → Control → Phase
+phase _ (halted _) = terminal
+phase s (code p) = elim (decode s.heap p) [ none ↦ unsupported | some f ↦ fetched f ]
+phase s (quit n) = exit (of_nat n) s.stack
+phase s handler = exception s.stack
+
+pub data Ticket : Type 0 where
+    close : Ticket
+    instruction : Fetch → Option ℕ → Ticket
+
+pub data Move : Type 0 where
+    stopped : Move
+    blocked : Move
+    next : Ticket → State → Move
+
+abbrev pub finish : State → ℤ → Stack → State
+finish s n xs =
+    let t = record s { cc = halted n; stack = xs } in
+    cond (eqb n (of_nat 0) || eqb n (of_nat 1)) (commit t) t
+
+abbrev pub charged : State → Fetch → State
+charged s f = debit (record s { cc = code f.next }) f.cost
+
+abbrev pub transfer : Fetch → ℕ → Action → Move
+transfer f n (done s) = next (instruction f (some n)) s
+transfer _ _ _ = blocked
+
+abbrev pub resolve : ℕ → Fetch → Action → Move
+resolve _ _ outside = blocked
+resolve _ f (done t) = next (instruction f none) t
+resolve _ f (depleted t) = next (instruction f none) (exhaust t)
+resolve l f (fault n t) =
+    let u = debit t 50 in
+    cond (leb u.paid l) (transfer f n (raise u n)) (next (instruction f (some n)) (exhaust u))
+
+abbrev pub dispatch : ℕ → State → Phase → Move
+dispatch _ _ terminal = stopped
+dispatch _ _ unsupported = blocked
+dispatch _ s (exit n xs) = next close (finish s n xs)
+dispatch l s (fetched f) =
+    let t = charged s f in
+    cond (leb t.paid l) (resolve l f (exec l t f f.op)) (next (instruction f none) (exhaust t))
+
+abbrev pub advance : ℕ → State → Move
+advance l s = dispatch l s (phase s s.cc)
+
+-- Rules mention the price inequalities and the individual effects, not
+-- the result of dispatch. Out-of-profile paths cannot acquire a successor.
+pub data Bill (l : ℕ) (f : Fetch) : Action → Move → Type 0 where
+    success : {t : State} → Bill l f (done t) (next (instruction f none) t)
+    dynamic-short : {t : State} → Bill l f (depleted t) (next (instruction f none) (exhaust t))
+    omitted : Bill l f outside blocked
+    caught : {n : ℕ} {t : State} → t.paid + 50 ≤ l →
+        Bill l f (fault n t) (transfer f n (raise (debit t 50) n))
+    transfer-short : {n : ℕ} {t : State} → l < t.paid + 50 →
+        Bill l f (fault n t) (next (instruction f (some n)) (exhaust (debit t 50)))
+
+pub data Rule (l : ℕ) (s : State) : Phase → Move → Type 0 where
+    halt : Rule l s terminal stopped
+    unknown : Rule l s unsupported blocked
+    leave : {n : ℤ} {xs : Stack} → Rule l s (exit n xs) (next close (finish s n xs))
+    short : {f : Fetch} → l < s.paid + f.cost →
+        Rule l s (fetched f) (next (instruction f none) (exhaust (charged s f)))
+    perform : {f : Fetch} {m : Move} → s.paid + f.cost ≤ l →
+        Bill l f (exec l (charged s f) f f.op) m → Rule l s (fetched f) m
+
+abbrev pub Step : ℕ → State → Move → Type 0
+Step l s m = Rule l s (phase s s.cc) m
+
+bill : (l : ℕ) (f : Fetch) (a : Action) → Bill l f a (resolve l f a)
+bill _ _ outside = omitted
+bill _ _ (done _) = success
+bill _ _ (depleted _) = dynamic-short
+bill l f (fault n t) = elim (dec_le (t.paid + 50) l) [
+    yes ok ↦ rw ((leb-eq-true_iff _ _).1 ok) (caught ok)
+  | no h ↦ let low : l < t.paid + 50 = omega h in
+        rw ((leb-eq-false_iff _ _).1 low) (transfer-short low)
+  ]
+
+progress : (l : ℕ) (s : State) (p : Phase) → Rule l s p (dispatch l s p)
+progress _ _ terminal = halt
+progress _ _ unsupported = unknown
+progress _ _ (exit _ _) = leave
+progress l s (fetched f) = elim (dec_le (s.paid + f.cost) l) [
+    yes ok ↦ rw ((leb-eq-true_iff _ _).1 ok) (perform ok (bill l f (exec l (charged s f) f f.op)))
+  | no h ↦ let low : l < s.paid + f.cost = omega h in
+        rw ((leb-eq-false_iff _ _).1 low) (short low)
+  ]
+
+pub sound : (l : ℕ) (s : State) → Step l s (advance l s)
+sound l s = progress l s (phase s s.cc)
+
+settled : (l : ℕ) (f : Fetch) (a : Action) (m : Move) → Bill l f a m → resolve l f a ≡ m
+settled _ _ _ _ success = refl
+settled _ _ _ _ dynamic-short = refl
+settled _ _ _ _ omitted = refl
+settled _ _ _ _ (caught ok) = rw ((leb-eq-true_iff _ _).1 ok) refl
+settled _ _ _ _ (transfer-short low) = rw ((leb-eq-false_iff _ _).1 low) refl
+
+forced : (l : ℕ) (s : State) (p : Phase) (m : Move) → Rule l s p m → dispatch l s p ≡ m
+forced _ _ _ _ halt = refl
+forced _ _ _ _ unknown = refl
+forced _ _ _ _ leave = refl
+forced _ _ _ _ (short low) = rw ((leb-eq-false_iff _ _).1 low) refl
+forced l _ _ m (perform {f} ok h) = rw ((leb-eq-true_iff _ _).1 ok) (settled l f _ m h)
+
+pub complete : (l : ℕ) (s : State) (m : Move) → Step l s m → advance l s ≡ m
+complete l s m = forced l s (phase s s.cc) m
+
+pub unique : (l : ℕ) (s : State) (a b : Move) → Step l s a → Step l s b → a ≡ b
+unique l s a b h k = sym (complete l s a h) ∙ complete l s b k
