@@ -1,6 +1,7 @@
 import unittest
+from types import SimpleNamespace
 
-from avm_probe import schedule
+from avm_probe import predict, schedule
 from partition_candidates import candidates
 
 
@@ -17,6 +18,14 @@ class ScheduleTests(unittest.TestCase):
             ("local", 1, 0), ("local", 2, 1), ("local", 3, 1031), ("local", 4, 1032),
             ("remote", 1, 1), ("remote", 2, 1), ("remote", 3, 1031), ("remote", 4, 1032),
         ])
+
+    def test_different_blocks_in_one_second_cannot_use_the_local_price(self):
+        actor = SimpleNamespace(dapp="same")
+        for index in range(3):
+            ids = ["01" * 32] * 3
+            ids[index] = "02" * 32
+            with self.subTest(index=index), self.assertRaisesRegex(ValueError, "spans blocks"):
+                predict({"times": [15, 15, 15], "blockIds": ids}, actor, actor)
 
     def test_unknown_schema_is_rejected(self):
         with self.assertRaises(ValueError):

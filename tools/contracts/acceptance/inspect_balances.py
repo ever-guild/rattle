@@ -23,12 +23,35 @@ def address(row):
     return f'{row["dappId"]}:{row["accountId"]}'
 
 
+def check_bases(history, report):
+    bases = history.get("source", {}).get("baseImages", [])
+    indexes = report.get("coverage", {}).get("baseIndexes", [])
+    if indexes != [base["indexSha256"] for base in bases] or len(set(indexes)) != len(indexes):
+        fail("base indexes differ from the history")
+    if not bases:
+        return
+    images = {}
+    for block in history["blockAssertions"]:
+        for update in block["accountUpdates"]:
+            body = update.get("body") or {}
+            if body.get("oldHash"):
+                key = (address(update), body["oldHash"])
+                balances = body["previousBalances"]
+                if images.setdefault(key, balances) != balances:
+                    fail("conflicting balances for the same old image")
+    for base in bases:
+        key = (base["receiver"], base["accountHash"])
+        if base["anchor"] != "latest-only" or images.get(key) is None or images[key] != base["balances"]:
+            fail("base does not match the previous account image")
+
+
 def main(folder):
     report = json.loads((folder / "report.json").read_text())
     history = json.loads((folder / "history.json").read_text())
     if report.get("selection", {}).get("reconcile") is not True:
         fail("report was not produced with --reconcile")
 
+    check_bases(history, report)
     scope = {}
     for observation in report["graph"]["observations"]:
         block = observation["block"]
@@ -42,6 +65,8 @@ def main(folder):
     rows = []
     overlaps = []
     unresolved_gaps = []
+    image_gaps = []
+    balance_gaps = []
     matched = differences = missing = unresolved_transfers = 0
     for block in history["blockAssertions"]:
         block_id = block["blockId"]
@@ -61,6 +86,8 @@ def main(folder):
             if account_id not in accounts:
                 continue
             body = update["body"]
+            if body is None:
+                continue
             for key, slot in (("previousBalances", "before"), ("nextBalances", "after")):
                 image = body[key]
                 if image is None:
@@ -119,6 +146,8 @@ def main(folder):
             complete = account["previous"] is True and account["next"] is True
             if not complete:
                 missing += 1
+                image_gaps.append({"code": "ACCOUNT_IMAGE_UNAVAILABLE", "block": block_id,
+                                   "account": account_id})
             currency(account, 2)
             for currency_id in sorted(account["currencies"]):
                 values = account["currencies"][currency_id]
@@ -142,7 +171,11 @@ def main(folder):
                     else:
                         residual = str(high)
                         matched += high == 0
-                        differences += high != 0
+                        if high != 0:
+                            differences += 1
+                            balance_gaps.append({"code": "UNEXPLAINED_BALANCE", "block": block_id,
+                                                 "account": account_id, "currencyId": currency_id,
+                                                 "residual": residual})
                 rows.append({
                     "block": block_id, "account": account_id, "currencyId": currency_id,
                     "before": str(before) if account["previous"] else None,
@@ -154,12 +187,13 @@ def main(folder):
                     "outgoing": str(values["outgoing"]), "records": values["records"],
                     "transfers": values["transfers"], "residual": residual})
 
-    if overlaps != [g for g in report["gaps"] if g["code"] == "POSSIBLE_CREDIT_OVERLAP"]:
-        fail("credit overlap bounds differ from independent calculation")
-    actual_unresolved = [g for g in report["gaps"]
-                         if g["code"] == "UNRESOLVED_INCOMING_VALUE"]
-    if unresolved_gaps != actual_unresolved:
-        fail("failed incoming transfer gaps differ from independent calculation")
+    for code, expected_gaps in (
+            ("ACCOUNT_IMAGE_UNAVAILABLE", image_gaps),
+            ("UNEXPLAINED_BALANCE", balance_gaps),
+            ("POSSIBLE_CREDIT_OVERLAP", overlaps),
+            ("UNRESOLVED_INCOMING_VALUE", unresolved_gaps)):
+        if expected_gaps != [gap for gap in report["gaps"] if gap["code"] == code]:
+            fail(f"{code} gaps differ from independent calculation")
     actual = report["economics"]["reconciliation"]
     expected = {"scope": "whole-account-block", "matched": matched,
                 "differences": differences, "possibleOverlaps": len(overlaps),
@@ -176,30 +210,42 @@ def main(folder):
           f"{unresolved_transfers} unresolved incoming transfers, {missing} incomplete account images")
 
 
-def challenge(folder, driver):
-    """Change one digit, refresh the index and require a replay mismatch."""
+def mutations(raw):
+    """Challenge a matched residual and each missing side independently."""
+    report = json.loads(raw)
+    rows = report["economics"]["reconciliation"]["rows"]
+    for field, original, replacement in (("residual", "0", "1"), ("before", None, "0"), ("after", None, "0")):
+        for row in rows:
+            if row[field] == original:
+                row[field] = replacement
+                changed = (json.dumps(report, indent=2, ensure_ascii=False) + "\n").encode()
+                row[field] = original
+                yield field, changed
+                break
+
+
+def challenge(folder, driver, field, changed):
+    """Refresh the index and require a replay mismatch."""
     with tempfile.TemporaryDirectory() as work:
         root = shutil.copytree(folder, Path(work) / "changed")
         report = root / "report.json"
         raw = report.read_bytes()
-        changed = raw.replace(b'"residual": "0"', b'"residual": "1"', 1)
-        if changed == raw:
-            fail("no matched row to challenge")
         report.write_bytes(changed)
         index = root / "index.json"
-        data = index.read_bytes()
-        updated = data.replace(hashlib.sha256(raw).hexdigest().encode(),
-                               hashlib.sha256(changed).hexdigest().encode(), 1)
-        if updated == data:
+        manifest = json.loads(index.read_bytes())
+        entries = [item for item in manifest["files"] if item["path"] == "report.json"]
+        if len(entries) != 1 or entries[0]["sha256"] != hashlib.sha256(raw).hexdigest():
             fail("report digest missing from index")
+        entries[0].update(sha256=hashlib.sha256(changed).hexdigest(), size=len(changed))
+        updated = json.dumps(manifest, separators=(",", ":")).encode()
         index.write_bytes(updated)
         result = subprocess.run(
             [driver, "audit", "avm-history", "--evidence", str(root),
              "--index-sha256", hashlib.sha256(updated).hexdigest()],
             capture_output=True, timeout=120)
         if result.returncode != 5 or json.loads(result.stdout).get("error", {}).get("code") != "HISTORY_REPLAY_MISMATCH":
-            fail("expected a replay mismatch for the changed residual")
-        print("replay rejected a reindexed one-unit change")
+            fail(f"expected a replay mismatch for the changed {field}")
+        print(f"replay rejected a reindexed change to {field}")
 
 
 if __name__ == "__main__":
@@ -207,4 +253,10 @@ if __name__ == "__main__":
         fail("usage: inspect_balances.py REPORT_DIRECTORY [DRIVER]")
     main(Path(sys.argv[1]))
     if len(sys.argv) == 3:
-        challenge(Path(sys.argv[1]), sys.argv[2])
+        folder = Path(sys.argv[1])
+        checked = set()
+        for field, changed in mutations((folder / "report.json").read_bytes()):
+            challenge(folder, sys.argv[2], field, changed)
+            checked.add(field)
+        if not checked:
+            fail("no matched residual or missing balance to challenge")

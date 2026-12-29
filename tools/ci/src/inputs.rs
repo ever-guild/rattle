@@ -103,9 +103,10 @@ pub fn labels(p: &str) -> Option<&'static [&'static str]> {
         _ if under("tools/contracts/tests/") && p.ends_with(".rs") => &["rust_tests"],
         _ if under("tools/contracts/acceptance/") => {
             match &p["tools/contracts/acceptance/".len()..] {
-                "inspect_avm.sh" | "inspect_balances.py" | "inspect_retention.py" => {
-                    &["inspection"]
-                }
+                "inspect_avm.sh"
+                | "inspect_balances.py"
+                | "inspect_balances_test.py"
+                | "inspect_retention.py" => &["inspection"],
                 "audit.py" | "matrix.json" => &["audit"],
                 "schedules.py" | "schedule-fixture.json" | "interruption.py" => &["schedules"],
                 "avm-metered.sh" | "meter.py" | "meter_check.py" | "meter_stand.py"

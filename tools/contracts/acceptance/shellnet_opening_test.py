@@ -6,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from shellnet_probe import submit
+from shellnet_probe import check_opening, submit
 
 
 class FirstPayment(Exception):
@@ -14,6 +14,21 @@ class FirstPayment(Exception):
 
 
 class OpeningTest(unittest.TestCase):
+    def test_capture_must_match_the_sdk_before_payment(self):
+        row = dict(account_hash="hash", last_trans_lt=21, balances={"2": "100"})
+        account = dict(accountHash="hash", lastTransLt="21", balances=[{"ecc": "2", "amount": "100"}])
+        init = {"name": "avm.account.init"}
+        snapshot = dict(receiver="a:b", account=account, events={"records": [init]})
+        check_opening(snapshot, "a:b", row)
+        for key, value in (("account_hash", "old"), ("last_trans_lt", 20), ("balances", {"2": "99"})):
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                check_opening(snapshot, "a:b", {**row, key: value})
+        for records in ([], [init, init]):
+            with self.assertRaises(ValueError):
+                check_opening({**snapshot, "events": {"records": records}}, "a:b", row)
+        with self.assertRaises(ValueError):
+            check_opening(snapshot, "b:a", row)
+
     def test_sender_after_peer_deployment(self):
         for lag in (0, 1, 3):
             with self.subTest(lag=lag), tempfile.TemporaryDirectory() as tmp:

@@ -493,6 +493,7 @@ pub fn verify() -> Result<()> {
     }
     for (files, want) in [
         ("inspect_avm.sh", "evidence inspection"),
+        ("inspect_balances_test.py", "evidence inspection"),
         (
             "tools/contracts/src/avm_history/ledger.rs",
             "evidence rust package",

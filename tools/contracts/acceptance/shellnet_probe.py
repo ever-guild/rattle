@@ -53,7 +53,30 @@ def peer_payload(address, owner, selection):
     return "0x" + address.replace(":", "") + (header + SALT).hex()
 
 
-def submit(sdk, guest, out, private, plan):
+def check_opening(snapshot, address, row):
+    account = snapshot["account"]
+    require(snapshot["receiver"] == address and account["accountHash"] == row["account_hash"]
+            and account["lastTransLt"] == str(row["last_trans_lt"])
+            and {coin["ecc"]: coin["amount"] for coin in account["balances"]} == row["balances"],
+            f"Opening snapshot differs for {address}")
+    require(sum(event["name"] == "avm.account.init" for event in snapshot["events"]["records"]) == 1,
+            f"Expected one initialization event for {address}")
+
+
+def capture_openings(driver, out, plan, observed):
+    for role, row in observed.items():
+        address = plan["actors"][role]["address"]
+        path = out / f"base-{role}"
+        result = subprocess.run([driver, "capture", "--target", "acki-avm-v2",
+                                 "--network", "shellnet", "--genesis", plan["genesis"],
+                                 "--endpoint", BM, "--events", "--account", address, "--out", path],
+                                capture_output=True, timeout=180)
+        path.with_suffix(".json").write_bytes(result.stdout)
+        require(result.returncode == 0, f"Could not capture {role} before payment")
+        check_opening(json.loads(result.stdout)["snapshot"], address, row)
+
+
+def submit(sdk, guest, out, private, plan, capture_driver=None):
     profile = sdk / "profiles/wasmtime-release-profile.v1"
     wallet = sdk / "examples/wallet"
     cli = sdk / "bin/avm-local-stand"
@@ -145,6 +168,8 @@ def submit(sdk, guest, out, private, plan):
                                 "balance": row["balances"]["2"], "lastPaid": row["storage_last_paid"]}
         observed[role] = row
     (out / "initial.json").write_text(json.dumps(observed, indent=2) + "\n")
+    if capture_driver:
+        capture_openings(capture_driver, out, plan, observed)
     for peer, mode, reserve in schedule(plan["schema"]):
         name = f"pay-{peer}-{mode}"
         data = bytes([mode]) + bytes.fromhex(addresses[peer].replace(":", ""))
@@ -169,7 +194,15 @@ def main():
     modes.add_argument("--boundaries", action="store_true", help="Use reserves around zero and the FUEL cap")
     parser.add_argument("--sdk-run", type=Path, required=True, help="Local output of avm-probe.sh or avm-limits.sh")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--capture-bases", type=Path, metavar="DRIVER",
+                        help="Save and compare all three account captures before paying")
     args = parser.parse_args()
+    if args.capture_bases:
+        if args.limits:
+            parser.error("--capture-bases requires the eight-payment trial")
+        args.capture_bases = args.capture_bases.resolve(strict=True)
+        if not args.capture_bases.is_file() or not os.access(args.capture_bases, os.X_OK):
+            parser.error("Expected an executable rattle-contract driver")
     os.umask(0o077)
     sdk = Path(os.environ["SDK_SOURCE"]).resolve(strict=True)
     plan = verify(sdk, args.sdk_run, args.boundaries, args.limits)
@@ -177,7 +210,7 @@ def main():
         plan["schema"] = "wc/avm-probe/2"
     args.out.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="wc-probe-") as private:
-        submit(sdk, args.sdk_run, args.out, Path(private), plan)
+        submit(sdk, args.sdk_run, args.out, Path(private), plan, args.capture_bases)
     print(f"Read the block window for {args.out / 'trial.json'}")
 
 

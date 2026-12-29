@@ -1039,3 +1039,23 @@ fn reconcile_keeps_refused_value_out_of_receiver_totals() {
         2
     );
 }
+
+#[test]
+fn inspection_bases_require_reconciliation_and_share_the_capture_limit() {
+    let mut request: Request = serde_json::from_value(json!({
+        "schema":ROUTES, "captures":[hash(1)], "bases":[hash(2)], "projectLockSha256":null,
+        "systemMintersSha256":digest(b""), "requireCallback":[], "expectCallback":[],
+        "requireSettlement":false, "parser":{},
+        "inspection":{"kind":"account","id":who(2),"from":null,"to":100,"findSplits":false}
+    }))
+    .unwrap();
+    assert_eq!(request.check().unwrap_err().0, 2);
+    request.inspection.as_mut().unwrap().reconcile = true;
+    request.check().unwrap();
+    request.bases.push(hash(1));
+    assert_eq!(request.check().unwrap_err().0, 2);
+    request.bases = (2..=16).map(hash).collect();
+    request.check().unwrap();
+    request.bases.push(hash(17));
+    assert_eq!(request.check().unwrap_err().0, 5);
+}

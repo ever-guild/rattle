@@ -329,6 +329,7 @@ jobs:
           bash -n acceptance/inspect_avm.sh
           shellcheck -S warning acceptance/inspect_avm.sh
           python3 -m py_compile acceptance/inspect_balances.py acceptance/inspect_retention.py
+          python3 -B acceptance/inspect_balances_test.py
           jq -e 'type == "object"' schemas/avm-history.json >/dev/null
       - name: Check schedule enumeration and interruption
         if: contains(fromJSON(env.PLAN), 'schedules')
