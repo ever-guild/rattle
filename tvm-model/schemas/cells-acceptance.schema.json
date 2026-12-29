@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "profile",
+    "revision",
+    "baseline",
+    "fiftSha256",
+    "profileSha256",
+    "sourcesLockSha256",
+    "modelTreeSha256",
+    "consumerTreeSha256",
+    "checkerSha256",
+    "coreCheckerSha256",
+    "mountsSha256",
+    "ledgerSha256",
+    "fixtureIndexSha256",
+    "proofIndexSha256",
+    "referenceIndexSha256",
+    "controlsIndexSha256",
+    "requiredIds",
+    "claims",
+    "closureSha256",
+    "coverageSha256",
+    "coverage",
+    "groups",
+    "counts",
+    "assumptions",
+    "limitations",
+    "metrics",
+    "status"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tvm.acceptance.v1"
+    },
+    "profile": {
+      "const": "cp0-cells-v1"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$"
+    },
+    "baseline": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["profile", "receiptSha256"],
+      "properties": {
+        "profile": {
+          "const": "cp0-arith-v1"
+        },
+        "receiptSha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "fiftSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "profileSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "sourcesLockSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "modelTreeSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "consumerTreeSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "checkerSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "coreCheckerSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "mountsSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "ledgerSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "fixtureIndexSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "proofIndexSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "referenceIndexSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "controlsIndexSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "requiredIds": {
+      "type": "array",
+      "minItems": 36,
+      "maxItems": 36,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "claims": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "dependsOn", "roots"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "dependsOn": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 4,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "roots": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^(?:TvmConsumer|tvm)\\.[A-Za-z0-9]+\\.[A-Za-z0-9-]+$"
+            }
+          }
+        }
+      }
+    },
+    "closureSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "coverageSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "coverage": {
+      "type": "array",
+      "minItems": 36,
+      "maxItems": 36,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "family", "sites", "positive", "exceptions"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "family": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sites": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "positive": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 90,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            }
+          },
+          "exceptions": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 90,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9-]{0,63}$"
+            }
+          }
+        }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "count", "covered", "missing"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 919
+          },
+          "covered": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 36
+          },
+          "missing": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 919
+          }
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["catalogue", "qualified", "programs", "controls", "events"],
+      "properties": {
+        "catalogue": {
+          "const": 919
+        },
+        "qualified": {
+          "const": 36
+        },
+        "programs": {
+          "const": 90
+        },
+        "controls": {
+          "const": 28
+        },
+        "events": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 46080
+        }
+      }
+    },
+    "assumptions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "limitations": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 200,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "metrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "commands",
+        "wallMs",
+        "peakKiB",
+        "fuel",
+        "maxSteps",
+        "checkerTimeoutMs",
+        "referenceTimeoutMs"
+      ],
+      "properties": {
+        "commands": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "wallMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "peakKiB": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "fuel": {
+          "const": 128
+        },
+        "maxSteps": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 128
+        },
+        "checkerTimeoutMs": {
+          "const": 240000
+        },
+        "referenceTimeoutMs": {
+          "const": 60000
+        }
+      }
+    },
+    "status": {
+      "const": "accepted"
+    }
+  }
+}

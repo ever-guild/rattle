@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "steps": { "type": "integer", "minimum": 1, "maximum": 512 },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "vmRaw",
+        "exitCode",
+        "gasConsumed",
+        "gasRemaining",
+        "stack",
+        "committed",
+        "liveC4",
+        "liveC5",
+        "committedState"
+      ],
+      "properties": {
+        "schema": { "const": "tvm.cells-lean.v1" },
+        "kind": { "const": "halt" },
+        "vmRaw": { "type": "integer" },
+        "exitCode": { "type": "integer" },
+        "gasConsumed": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "gasRemaining": { "$ref": "cells-types.schema.json#/$defs/decimal" },
+        "stack": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": { "$ref": "cells-types.schema.json#/$defs/leanValue" }
+        },
+        "committed": { "type": "boolean" },
+        "liveC4": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" },
+        "liveC5": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" },
+        "committedState": {
+          "oneOf": [
+            { "type": "null" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["c4", "c5"],
+              "properties": {
+                "c4": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" },
+                "c5": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "kind": { "const": "cutoff" }
+  },
+  "oneOf": [
+    {
+      "required": ["steps", "observation"],
+      "properties": {
+        "steps": { "type": "integer", "minimum": 1, "maximum": 512 },
+        "observation": { "$ref": "#/properties/observation" }
+      }
+    },
+    {
+      "required": ["steps", "kind"],
+      "properties": {
+        "steps": { "type": "integer", "minimum": 1, "maximum": 512 },
+        "kind": { "const": "cutoff" }
+      }
+    }
+  ]
+}

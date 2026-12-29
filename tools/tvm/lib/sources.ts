@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { digest, identity, model, read, requireEvidence } from './data.ts'
 import type { Request } from './profile.ts'
+import type { Request as CellsRequest } from './cells/types.ts'
 import type { Capture, ProcessRecord } from './references.ts'
 
 type Repo = { repository: string; revision: string; files: Record<string, string> }
@@ -74,7 +75,10 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
 }
 
 export const referenceTimeoutMs = 60000
-export function runReferences(tools: ReturnType<typeof referenceTools>, input: Request): Capture {
+export function runReferences(
+    tools: ReturnType<typeof referenceTools>,
+    input: Request | CellsRequest
+): Capture {
     const stack = input.stack.map((v) => ('int' in v ? v.int : 'N'))
     const execute = (command: string, args: string[]): ProcessRecord => {
         const p = spawnSync(command, args, {
@@ -96,7 +100,7 @@ export function runReferences(tools: ReturnType<typeof referenceTools>, input: R
         'env',
         'lean',
         '--run',
-        tools.adapter,
+        input.profile === 'cp0-cells-v1' ? join(model, 'reference/lean/Cells.lean') : tools.adapter,
         Buffer.from(input.codeBocHex, 'hex').toString('base64'),
         input.gasLimit,
         String(input.fuel),

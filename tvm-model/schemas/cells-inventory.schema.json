@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "profile",
+    "status",
+    "sources",
+    "programs",
+    "events",
+    "catalogue",
+    "proof",
+    "acceptance",
+    "comparison",
+    "closureSha256",
+    "coverageSha256",
+    "coverage",
+    "groups",
+    "implicit"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tvm.cells-inventory.v1"
+    },
+    "profile": {
+      "const": "cp0-cells-v1"
+    },
+    "status": {
+      "const": 0
+    },
+    "sources": {
+      "enum": ["rebuilt", "offline"]
+    },
+    "programs": {
+      "const": 90
+    },
+    "events": {
+      "const": 582
+    },
+    "catalogue": {
+      "const": 919
+    },
+    "proof": {
+      "const": "not-run"
+    },
+    "acceptance": {
+      "const": "pending"
+    },
+    "comparison": {
+      "const": "matched"
+    },
+    "closureSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "coverageSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "coverage": {
+      "$ref": "cells-acceptance.schema.json#/properties/coverage"
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "count", "covered", "missing"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 919
+          },
+          "covered": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 36,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "missing": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 919,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "implicit": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "sites", "reached"],
+        "properties": {
+          "id": {
+            "enum": ["implicit-ret", "implicit-jmpref"]
+          },
+          "sites": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 46080
+          },
+          "reached": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 46080
+          }
+        }
+      }
+    }
+  }
+}
