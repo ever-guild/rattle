@@ -12,6 +12,7 @@ const statements = {
     'tvm.CellRun.compose': '9169974280e818223bb8511cdf90c12714e91a959ba8b79af80c609fc237d1e5',
     'tvm.CellStep.complete': '2fec525a8e2410f186163a67212faf140b480d2f5a0610b4be4bf05e23e1ec6c',
     'tvm.CellData.store-load': '1cf071f3cf0fb8d561b7b67bf9f2e2ede30cc3adedc70573129999bc109b4970',
+    'tvm.CellLabels.long-label-boundary': '4feba8586360abb2612da138457fd86c7b5315ab0db1646392d74f7d9cb6c9b9',
     'tvm.CellLabels.update-lookup': 'b431f482948c8edc7dd2028201dfe33010023ccf756deab5511c557e3640e443',
     'tvm.CellLabels.fork-update-lookup': 'b3af1521bb1e7895e1dbc52eb4dfa6e0a28d3b9c2aebd7497331bce0630a355b',
     'tvm.CellLabels.keeps-left': 'c446c00f8b184f7767fa672dcac91e2d54edca925a46069025abafb9aace91e4',
@@ -37,7 +38,7 @@ const definitions = {
     'tvm.CellDictionary': 'ecb770a25fc489a7e9b6153bdeb0e5234c9747719e2a272629894a6e6d0c01d7',
     'tvm.CellExec': 'd119772cfc6ff3197fa1d270d378ff85e18f4dd457c705f556ed322661e0f412',
     'tvm.CellHeap': '9cb1e5817e7018acd9b2d42b9c8c6dc6d36914de761ba767ff0f47014ecd739e',
-    'tvm.CellLabels': 'cfa2e808deacfe91629617d47a502577b06771060594cb50d0523336735aeda9',
+    'tvm.CellLabels': 'cb6125e28be4877b521c3ddce2bec3e24a83a3a8e13ea953864f796e64b4cf58',
     'tvm.CellRun': '557bd4c1808970cc067e3f06735c662a321bf2346f39d30b6e01a3ee8fca08ed',
     'tvm.CellState': '48c994b61ea9dda2be6521a403d2af5c166eb67c4526b30b72be0dc9ebd957c3',
     'tvm.CellStep': '3f805bdfcca44cafb14cc45071b020f333a63dcc904ac7b439ce7541e6d50c4e'

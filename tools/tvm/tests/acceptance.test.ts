@@ -42,7 +42,7 @@ import {
     suite
 } from '../lib/qualification.ts'
 import { type References } from '../lib/reference-set.ts'
-import { referenceTimeoutMs } from '../lib/sources.ts'
+import { effectiveFiftSha256, lock, referenceTimeoutMs } from '../lib/sources.ts'
 import { captureFile, type Corpus, vectors } from '../lib/vectors.ts'
 
 const zero = '0'.repeat(64)
@@ -330,6 +330,7 @@ test('Recomputing the indices cannot license a different claim, runner result or
         const proof = encode(value.proof),
             controls = encode(value.controls),
             refs = encode(value.references)
+        const fiftSha256 = value.references.binaries.fift
         const record = {
             schema: 'tvm.acceptance.v1',
             revision: 'a'.repeat(40),
@@ -364,8 +365,20 @@ test('Recomputing the indices cannot license a different claim, runner result or
         writeFileSync(receipt, bytes)
         return hash(bytes)
     }
+    // A wider profile must pass the same resolved Fift identity to the
+    // sibling reader and the fresh runner, including when its flag is omitted.
+    const locked = lock.fift.referenceBuildSha256
+    const defaults = structuredClone(artifacts)
+    defaults.references.binaries.fift = locked
+    const defaultPin = write(defaults)
+    openReceipt(receipt, defaultPin, inputs, effectiveFiftSha256())
+    assert.throws(
+        () => openReceipt(receipt, defaultPin, inputs, effectiveFiftSha256(fiftSha256)),
+        /Fift binary/
+    )
     const pin = write(artifacts)
-    const checked = openReceipt(receipt, pin, inputs)
+    assert.throws(() => openReceipt(receipt, pin, inputs, effectiveFiftSha256()), /Fift binary/)
+    const checked = openReceipt(receipt, pin, inputs, effectiveFiftSha256(fiftSha256))
     assert.equal(canonical(checked.saved), canonical(artifacts))
     assert.throws(() => openReceipt(receipt, zero, inputs), /digest/)
     assert.throws(() => openReceipt(receipt, pin, inputs, zero), /Fift binary/)

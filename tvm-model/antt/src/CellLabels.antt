@@ -1,5 +1,5 @@
 from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌^◌, ◌<◌
-from native.Bool use eqb, eqb-eq-true_iff
+from native.Bool use eqb, eqb-eq-true_iff, ltb, ltb-eq-true_iff
 from native.Nat use add-sub_cancel_left
 from native.List use get_elem?
 from std.List use List, ◌∷◌, []
@@ -29,7 +29,15 @@ label width r =
         (cond (eqb r.width 12 && eqb r.bits 3328) (some 0)
         (cond (eqb r.width 12 && eqb r.bits 3840) (some last)
         (cond (eqb r.width 267 && eqb r.bits (base + k))
-            (cond (eqb k 0 || eqb k last) none (some k)) none)))
+            (cond (ltb k (2 ^ 256))
+                (cond (eqb k 0 || eqb k last) none (some k)) none) none)))
+
+-- The hml_long length field must be 256 here. The equality
+-- base + k alone also accepts this malformed 267-bit row.
+pub long-label-boundary :
+    (label 256 (row 267 (1281 * 2 ^ 256) [ 0 ]) ≡ none)
+    × (label 256 (row 267 (base + 42) [ 0 ]) ≡ some 42)
+long-label-boundary = (refl, refl)
 
 abbrev pub branch : ℕ → ℕ → Row
 branch a b = row 2 0 [ a, b ]
@@ -65,13 +73,18 @@ pub data Key : ℕ → ℕ → Type 0 where
     ones : Key 256 last
     mixed : (k : ℕ) → k < last → eqb k 0 ≡ false → eqb k last ≡ false → Key 256 k
 
+below-last : (k : ℕ) → k < last → k < 2 ^ 256
+below-last k h = omega h
+
 pub read-label : (w k v : ℕ) → Key w k → label w (leaf w k v) ≡ some k
 read-label _ _ _ left = refl
 read-label _ _ _ right = refl
 read-label _ _ _ zeros = refl
 read-label _ _ _ ones = refl
-read-label _ _ _ (mixed k _ e h) =
-    rw (e, h, add-sub_cancel_left base k, (eqb-eq-true_iff (base + k) (base + k)).1 refl, e, h) refl
+read-label _ _ _ (mixed k bound e h) =
+    rw (e, h, add-sub_cancel_left base k,
+        (eqb-eq-true_iff (base + k) (base + k)).1 refl, e, h,
+        (ltb-eq-true_iff k (2 ^ 256)).1 (below-last k bound)) refl
 
 pub update-lookup : (xs : Heap) (w k v : ℕ) → Key w k →
     let p = intern xs (leaf w k v) in

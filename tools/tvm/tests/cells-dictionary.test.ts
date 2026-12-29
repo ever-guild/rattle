@@ -133,6 +133,12 @@ test('canonical 256-bit singleton encodings cover uniform and standard long labe
     })
 })
 
+test('256-bit dictionary rejects a long label whose encoded key is 2^256', () => {
+    const invalid = fake({ 13: { bits: `10100000001${'0'.repeat(256)}`, refs: [3] } })
+    unsupported(() => apply(invalid, 'DICTUMINREF', 256, 13))
+    assert.deepEqual(invalid.loads, [13])
+})
+
 test('256-bit split and unmodeled widths refuse; legal bad ref leaves return dict error', () => {
     const f = fake({
         10: { bits: `10${'100000000'}${'0'.repeat(255)}1`, refs: [3] }

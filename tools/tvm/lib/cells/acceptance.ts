@@ -16,7 +16,7 @@ import { closure, reviewedRevision } from '../closure.ts'
 import { checkerTimeoutMs } from '../consumer.ts'
 import { canonical, Failure, hash, identity, model, parse, read, requireEvidence } from '../data.ts'
 import type { Checkers } from '../judgment.ts'
-import { referenceTimeoutMs } from '../sources.ts'
+import { effectiveFiftSha256, referenceTimeoutMs } from '../sources.ts'
 import { assumptions, limitations } from './gate.ts'
 import { roots } from './obligations.ts'
 import { qualify, readArtifacts, requiredIds, suite } from './qualification.ts'
@@ -120,7 +120,7 @@ const valid = new Ajv2020().compile<ReturnType<typeof manifest>>(
 
 // The previous receipt is a sibling, never an arbitrary path read from a
 // transported manifest. Its external pin is bound into the wider receipt.
-function baseline(parent: string, pin: string, tools: Checkers, fift?: string) {
+function baseline(parent: string, pin: string, tools: Checkers, fift: string) {
     const file = join(parent, previous, 'receipt.json')
     const verified = verifyReceipt(file, pin, tools, fift)
     return () => {
@@ -144,21 +144,25 @@ export function acceptCells(
             const revision = reviewedRevision(undefined, preflight)
             if (!sources) throw new Failure(5, 'MISSING_SOURCES', 'Set TVM_SOURCES or use --sources DIR')
             const inputs = closure(tools, assumptions)
+            const qualifiedFift = effectiveFiftSha256(fift)
             let checkBaseline: (() => unknown) | undefined
-            if (baselinePin) checkBaseline = baseline(parent, baselinePin, tools, fift)
+            if (baselinePin) checkBaseline = baseline(parent, baselinePin, tools, qualifiedFift)
             else if (preflight) {
                 // A branch cannot publish a core receipt yet. Re-run its entire
                 // qualification without taking or replacing the core output slot.
-                measureCore({ tools, sources, fift })
+                measureCore({ tools, sources, fift: qualifiedFift })
             } else
                 throw new Failure(
                     5,
                     'MISSING_BASELINE',
                     'Provide --baseline-sha256 for the arithmetic receipt'
                 )
-            const { data, measurement } = measureWorker({ tools, sources, fift }, 'cells/qualification.ts')
+            const { data, measurement } = measureWorker(
+                { tools, sources, fift: qualifiedFift },
+                'cells/qualification.ts'
+            )
             const s = suite()
-            const artifacts = readArtifacts(data, s.cases, tools, fift)
+            const artifacts = readArtifacts(data, s.cases, tools, qualifiedFift)
             checkBaseline?.()
             requireEvidence(
                 reviewedRevision(undefined, preflight) === revision &&

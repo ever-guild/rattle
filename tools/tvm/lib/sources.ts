@@ -51,6 +51,10 @@ export function checkSources(dir: string) {
     )
 }
 
+export function effectiveFiftSha256(requested?: string) {
+    return requested ?? lock.fift.referenceBuildSha256
+}
+
 export function referenceTools(dir: string, localBuildSha256?: string) {
     checkSources(dir)
     requireEvidence(process.platform + '-' + process.arch === lock.platform, 'Reference platform')
@@ -62,7 +66,7 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
         paths.lean === lock.lean.leanSha256 && paths.lake === lock.lean.lakeSha256,
         'Lean toolchain digest'
     )
-    requireEvidence(paths.fift === (localBuildSha256 ?? lock.fift.referenceBuildSha256), 'Fift binary digest')
+    requireEvidence(paths.fift === effectiveFiftSha256(localBuildSha256), 'Fift binary digest')
     return {
         paths,
         checkout: join(dir, 'tvm-lean'),
@@ -75,6 +79,7 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
 }
 
 export const referenceTimeoutMs = 60000
+export const referenceOutputBytes = 1 << 20
 export function runReferences(
     tools: ReturnType<typeof referenceTools>,
     input: Request | CellsRequest
@@ -85,7 +90,7 @@ export function runReferences(
             cwd: tools.checkout,
             encoding: 'utf8',
             timeout: referenceTimeoutMs,
-            maxBuffer: 2 ** 20,
+            maxBuffer: referenceOutputBytes,
             env: { PATH: tools.bin + ':/usr/bin:/bin', LANG: 'C.UTF-8', HOME: process.env.HOME }
         })
         return {
