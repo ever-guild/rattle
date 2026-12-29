@@ -52,7 +52,7 @@ pub(crate) use fetched::ForLoads;
 mod imported;
 pub use imported::{Imported, Imports};
 pub(crate) mod instances;
-pub(crate) use found::{as_it_calls_itself, module as module_as_it_is_named};
+pub(crate) use found::{as_it_calls_itself, module as module_as_it_is_named, said_by_the_loader};
 pub mod native_walk;
 pub mod operators;
 mod record_use;

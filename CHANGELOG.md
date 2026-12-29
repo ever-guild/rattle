@@ -10,6 +10,7 @@
 - [Pin an AnTT axiom](antt/docs/tooling.md#--allow-axioms-and-the-key-axioms-as-built) to its proposition and dependencies, and check assumptions passed on by public module exports
 - AnTT [checks a plug-in’s fallback](https://github.com/ever-guild/rattle/issues/100) again when an optional name appears and refuses a private path
 - Rebuild a [linked AnTT step](antt/docs/tooling.md#antt-interface-for-a-build-in-steps) when its inputs change. AnTT refuses an archive and record from different builds
+- AnTT [reports the missing set](https://github.com/ever-guild/rattle/issues/99) when a host calls a tactic through a broken import
 - Checked [four prepaid jobs](tools/contracts/README.md#check-metered-jobs) in every completion order on two AVM stands. AnTT checks the price against the Wasm function for every `u32` input
 - [Prove a complete TVM arithmetic run](tvm-model/README.md#prove-and-verify-one-run) from its code cell through gas, halt and commit. [Verify the arithmetic receipt](tvm-model/README.md#qualify-the-arithmetic-profile) offline for 12 of 919 CP0 instructions
 - Proved [which step the TVM interpreter takes](tvm-model/CLAIM.md#reachable-steps) for every reachable state in the 12-instruction arithmetic profile, including faults and gas exhaustion. [Check and replay the steps](tvm-model/README.md#check-reachable-steps) for a saved program

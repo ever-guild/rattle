@@ -60,6 +60,13 @@ use crate::token::{TokKind, lex};
 use antt_text::digest::Hashed as _;
 use std::sync::Arc;
 
+/// A plug-in supplied term keeps the identity of the external set required by its tactic, and
+/// refuses the term when that route is unavailable or changes through a mount.
+#[test]
+fn a_host_term_keeps_its_tactics_required_set() {
+    super::tactics::of_a_plugin::a_call_without_its_tactics_own_set_stops_the_module();
+}
+
 const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\nzero + n = n\nsuc m + n = suc (m + n)\n";
 
 const ARITH: &str =
