@@ -5,11 +5,13 @@
 //! its users it is an abstract definition that nobody can unfold; every run lists the axioms of the modules that it reports and those that
 //! each rests on, also where it took the module from the cache and opened nothing; and a check accepts only those that are named.
 
+mod host_approval;
+
 use crate::artifact::Validity;
 use crate::hash::Map;
 use crate::session::{
-    AcceptedAxioms, Below, Cache, CheckOptions, Checked, CheckedFile, DeclReport, LibraryChecked,
-    MemoryModules, Status, Verdict, check_file_with, check_modules, check_with,
+    AcceptedAxioms, AxiomMode, Below, Cache, CheckOptions, Checked, CheckedFile, DeclReport,
+    LibraryChecked, MemoryModules, Status, Verdict, check_file_with, check_modules, check_with,
 };
 
 const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\n";
@@ -169,7 +171,7 @@ fn accepted_is_the_bare_verdict() {
         let map = Map::from_iter(texts.map(|(n, s)| (n.to_string(), s.to_string())));
         let c = antt_terms::with_large_stack(move |stack| {
             let opts = CheckOptions {
-                axioms: AcceptedAxioms::Only(vec!["Axiom.a".to_string()]),
+                axioms: AcceptedAxioms::Only(vec!["Axiom.a".to_string()]).for_development(),
                 ..with_holes(CheckOptions::on(stack))
             };
             check_with(file, "File", &mut MemoryModules(map), opts)
@@ -489,7 +491,7 @@ pub(super) fn run_over(
         });
         declared.map(move |name| format!("{module}.{name}"))
     });
-    let axioms = AcceptedAxioms::Only(axioms.collect());
+    let axioms = AcceptedAxioms::Only(axioms.collect()).for_development();
     antt_terms::with_large_stack(move |stack| {
         let opts = CheckOptions {
             axioms,
@@ -973,7 +975,7 @@ fn an_axiom_that_a_plug_in_submits_is_listed_cold_and_warm() {
             let mut resolve =
                 crate::plugin::WithPlugins::new(inner, plugins).expect("each root is a library");
             let opts = CheckOptions {
-                axioms: AcceptedAxioms::Only(vec!["G.Given.given".to_string()]),
+                axioms: AcceptedAxioms::Only(vec!["G.Given.given".to_string()]).for_development(),
                 ..over(dir, false)(CheckOptions::on(stack))
             };
             check_modules(&["User".to_string()], &mut resolve, opts).expect("the session opens")
@@ -1175,14 +1177,33 @@ fn a_host_accepts_with_the_project_file_or_without_it() {
             list.iter().map(|a| a.name.clone()).collect()
         };
         for (axioms, low, top) in [
-            (AcceptedAxioms::default(), &["b"][..], &[][..]),
+            // A project's bare spelling is not an approval under the strict default.
+            (AcceptedAxioms::default(), &["a", "b"][..], &["a"][..]),
             (
                 AcceptedAxioms::TheProjectsAnd(names(&["l.Low.b"])),
-                &[],
-                &[],
+                &["a", "b"][..],
+                &["a"][..],
             ),
-            (AcceptedAxioms::Only(names(&["l.Low.b"])), &["a"], &["a"]),
-            (AcceptedAxioms::Only(Vec::new()), &["a", "b"], &["a"]),
+            (
+                AcceptedAxioms::Only(names(&["l.Low.b"])),
+                &["a", "b"][..],
+                &["a"][..],
+            ),
+            (
+                AcceptedAxioms::Only(Vec::new()),
+                &["a", "b"][..],
+                &["a"][..],
+            ),
+            (
+                AcceptedAxioms::Only(names(&["l.Low.b"])).for_development(),
+                &["a"][..],
+                &["a"][..],
+            ),
+            (
+                AcceptedAxioms::TheProjectsAnd(names(&["l.Low.b"])).for_development(),
+                &[][..],
+                &[][..],
+            ),
         ] {
             let opts = CheckOptions {
                 axioms,
@@ -1213,7 +1234,8 @@ fn a_host_accepts_with_the_project_file_or_without_it() {
         ("Long", "pub f : Type 1 → Type 1\nf x = x\n"),
     ];
     let starved = |accepted: &[&str]| {
-        let axioms = AcceptedAxioms::Only(accepted.iter().map(|a| a.to_string()).collect());
+        let axioms = AcceptedAxioms::Only(accepted.iter().map(|a| a.to_string()).collect())
+            .for_development();
         let mut c = run_over(&texts, &["Given", "Long"], |opts| CheckOptions {
             axioms,
             ..opts
@@ -1231,10 +1253,88 @@ fn a_host_accepts_with_the_project_file_or_without_it() {
     assert_eq!(starved(&[]), Verdict::RejectedUser);
 }
 
+/// A project cannot approve a replacement for the statement the host pinned.
+#[test]
+fn a_project_cannot_add_an_alternative_to_a_host_pin() {
+    use crate::session::{AcceptedAxioms, CheckOptions, Verdict, axiom_digest};
+
+    let room = Room::new("project-pin");
+    let write = |name: &str, body: &str| {
+        let path = room.0.join(name);
+        std::fs::create_dir_all(path.parent().expect("a folder")).expect("folders");
+        std::fs::write(path, body).expect("written");
+    };
+    write("antt-project.json", r#"{"name":"l","axioms":["l.Low.a"]}"#);
+    write("src/Lib.antt", "pub mod Low\npub mod Top\n");
+    write("src/Low.antt", "axiom pub a : Type 1\n");
+    write("src/Top.antt", "pub t : Type 1\nt = l.Low.a\n");
+
+    let dir = room.0.clone();
+    antt_terms::with_large_stack(move |stack| {
+        let mut project =
+            crate::project::Project::read(&dir.join("antt-project.json")).expect("read");
+        let base = crate::session::check_library(
+            &project,
+            0,
+            CheckOptions {
+                axioms: AcceptedAxioms::Only(Vec::new()),
+                ..CheckOptions::on(stack)
+            },
+        )
+        .expect("opens");
+        let pin = axiom_digest(
+            &base.globals,
+            "l.Low.a",
+            &[],
+            &[],
+            antt_terms::StackBudget::UNLIMITED,
+        )
+        .expect("digest of the original statement");
+
+        std::fs::write(dir.join("src/Low.antt"), "axiom pub a : ⊥\n").expect("changed axiom");
+        std::fs::write(dir.join("src/Top.antt"), "pub t : ⊥\nt = l.Low.a\n").expect("changed use");
+        let replacement =
+            crate::session::check_library(&project, 0, CheckOptions::on(stack)).expect("opens");
+        let current = axiom_digest(&replacement.globals, "l.Low.a", &[], &[], stack)
+            .expect("replacement digest");
+        assert_ne!(pin, current);
+        project.axioms.push(format!("l.Low.a=sha256:{current}"));
+        let local =
+            crate::session::check_library(&project, 0, CheckOptions::on(stack)).expect("opens");
+        assert_eq!(
+            local.module("l.Top").unwrap().verdict(),
+            Verdict::AcceptedWithAxioms
+        );
+        for axioms in [
+            AcceptedAxioms::TheProjectsAnd(vec![format!("l.Low.a={pin}")]),
+            AcceptedAxioms::TheProjectsAnd(vec![format!("l.Low.a={pin}")]).for_development(),
+        ] {
+            let changed = crate::session::check_library(
+                &project,
+                0,
+                CheckOptions {
+                    axioms,
+                    ..CheckOptions::on(stack)
+                },
+            )
+            .expect("opens");
+            let top = changed.module("l.Top").expect("reported");
+            assert_eq!(top.verdict(), Verdict::RejectedUser);
+            assert_eq!(
+                top.not_accepted
+                    .iter()
+                    .map(|a| a.whole_name())
+                    .collect::<Vec<_>>(),
+                vec!["l.Low.a"],
+            );
+        }
+    });
+}
+
 /// An editor shows an error at the first declaration that rests on an axiom which is not accepted, and none once its host accepts the axiom.
 #[test]
 fn an_editor_shows_an_axiom_that_is_not_accepted() {
-    use antt_ide::FrontEnd as _;
+    use antt_ide::Analysis as _;
     let text = "u : Type 1\nu = Low.a\n";
     for (accepted, shown) in [(&[][..], &["u"][..]), (&["Low.a".to_string()], &[])] {
         let surface = crate::ide::Surface::on_stack(antt_terms::StackBudget::UNLIMITED)
@@ -1243,8 +1343,12 @@ fn an_editor_shows_an_axiom_that_is_not_accepted() {
                 let texts = MemoryModules(Map::from_iter([low]));
                 Ok(("File".to_string(), Box::new(texts)))
             }))
-            .with_axioms(AcceptedAxioms::Only(accepted.to_vec()));
-        let analysis = surface.analyze("File.antt", text);
+            .with_axioms(AcceptedAxioms::Only(accepted.to_vec()).for_development());
+        let analysis = surface.analysis("File.antt", text);
+        assert_eq!(
+            analysis.axiom_mode(),
+            crate::session::AxiomMode::Development
+        );
         let refused: Vec<&str> = (analysis.diagnostics().into_iter())
             .filter(|d| d.kind == crate::report::AXIOM_NOT_ACCEPTED)
             .map(|d| &text[d.span.start as usize..d.span.end as usize])
@@ -1444,6 +1548,18 @@ fn pinned_axiom_digest_accepts_exact_proposition_and_rejects_substitution() {
     let bare = substituted("Low.a".to_owned());
     assert_eq!(
         bare.module("Top").expect("reported").verdict(),
+        Verdict::RejectedUser
+    );
+    let bare_development = run_over(
+        &[("Low", target_bot), ("Top", use_target)],
+        &["Low", "Top"],
+        |opts| CheckOptions {
+            axioms: AcceptedAxioms::Only(vec!["Low.a".to_owned()]).for_development(),
+            ..opts
+        },
+    );
+    assert_eq!(
+        bare_development.module("Top").expect("reported").verdict(),
         Verdict::AcceptedWithAxioms
     );
     let rejected_ref = substituted(format!("Low.a={ref_digest}"));
@@ -1456,6 +1572,131 @@ fn pinned_axiom_digest_accepts_exact_proposition_and_rejects_substitution() {
             .collect::<Vec<_>>(),
         ["Low.a"]
     );
+}
+
+/// A v3 pin covers the terms AnTT elaborates, including an implicit instance
+/// selected in an axiom type and a tactic term used by that type.
+#[test]
+fn pinned_axiom_statement_records_instance_and_tactic_results() {
+    use crate::session::axiom_statement;
+
+    let instance_a = "pub record Choice : Type 1 where\n  pub value : Type 0\n\ninstance abbrev chosen : Choice\nchosen = record { value = Unit {0} }\n\nabbrev selected : ⦃choice : Choice⦄ → Type 0\nselected ⦃choice⦄ = choice.value\n\naxiom pub given : selected\n";
+    let instance_b = instance_a.replace("value = Unit {0}", "value = Unit {0} → Unit {0}");
+    let first = run_over(&[("Choice", instance_a)], &["Choice"], |o| o);
+    let first_pin = axiom_statement(
+        &first.globals,
+        "Choice.given",
+        &[],
+        &[],
+        antt_terms::StackBudget::UNLIMITED,
+    )
+    .expect("instance-resolved axiom statement is complete");
+    assert!(first_pin.1.canonical_type.contains("Choice.selected"));
+    assert!(first_pin.1.canonical_type.contains("Choice.chosen"));
+    let first_instance = first_pin
+        .1
+        .items
+        .iter()
+        .find(|item| item.name == "Choice.chosen")
+        .expect("the selected instance is in the checked statement");
+    assert!(
+        first_instance.content_hashes.len() == 2,
+        "instance interface and body hashes are present"
+    );
+
+    let second = run_over(&[("Choice", &instance_b)], &["Choice"], |o| o);
+    let second_pin = axiom_statement(
+        &second.globals,
+        "Choice.given",
+        &[],
+        &[],
+        antt_terms::StackBudget::UNLIMITED,
+    )
+    .expect("changed instance-resolved statement is complete");
+    assert_ne!(first_pin.0, second_pin.0, "instance body is in the pin");
+    let second_instance = second_pin
+        .1
+        .items
+        .iter()
+        .find(|item| item.name == "Choice.chosen")
+        .expect("the changed instance is in the checked statement");
+    assert_ne!(
+        first_instance.content_hashes[1], second_instance.content_hashes[1],
+        "the checked instance body hash changes"
+    );
+
+    // `search` chooses a proof that appears as an index in the axiom's type.
+    // The approved statement must follow the chosen term, not its source text.
+    let tactic_source = |choice: &str| {
+        format!(
+            "data N : Type 0 where\n  z : N\n\n\
+            axiom p : Id N z z\n\naxiom q : Id N z z\n\n\
+            T : Id N z z → Type 0\nT _ = N\n\naxiom searched : T (search {choice})\n"
+        )
+    };
+    let tactic_a = run_over(&[("Tactic", &tactic_source("p"))], &["Tactic"], |o| o);
+    let tactic_pin = axiom_statement(
+        &tactic_a.globals,
+        "Tactic.searched",
+        &[],
+        &[],
+        antt_terms::StackBudget::UNLIMITED,
+    )
+    .expect("tactic-produced type is complete");
+    assert!(tactic_pin.1.canonical_type.contains("T"));
+    assert_eq!(tactic_pin.1.statement_hash.len(), 64);
+    assert!(
+        tactic_pin
+            .1
+            .items
+            .iter()
+            .any(|item| item.name == "Tactic.p")
+    );
+
+    let tactic_b = run_over(&[("Tactic", &tactic_source("q"))], &["Tactic"], |o| o);
+    let changed_tactic_pin = axiom_statement(
+        &tactic_b.globals,
+        "Tactic.searched",
+        &[],
+        &[],
+        antt_terms::StackBudget::UNLIMITED,
+    )
+    .expect("changed tactic result is complete");
+    assert_ne!(tactic_pin.0, changed_tactic_pin.0);
+}
+
+/// The two named built-in principles remain available by their exact canonical names.
+#[test]
+fn a_host_can_name_the_builtin_axioms_without_a_digest() {
+    antt_terms::with_large_stack(|stack| {
+        let source = "from Prim.Axiom use Lem, lem, Ac, ac\n\nl : Lem {0}\nl = lem {0}\nc : Ac {0, 0}\nc = ac {0, 0}\n";
+        let checked = check_with(
+            source,
+            "User",
+            &mut crate::session::NoModules,
+            CheckOptions {
+                axioms: AcceptedAxioms::Only(vec![
+                    "Prim.Axiom.lem".to_string(),
+                    "Prim.Axiom.ac".to_string(),
+                ]),
+                ..CheckOptions::on(stack)
+            },
+        );
+        assert_eq!(checked.verdict(), Verdict::AcceptedWithAxioms);
+        assert!(
+            checked.not_accepted.is_empty(),
+            "{:?}",
+            checked.not_accepted
+        );
+        assert_eq!(
+            checked
+                .axioms_rested_on()
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            ["Prim.Axiom.ac", "Prim.Axiom.lem"],
+        );
+    });
 }
 
 /// Publicly re-exporting a dependency module through a facade (one or more hops, fresh or cached)
@@ -1514,7 +1755,7 @@ fn reexported_module_axiom_is_not_accepted_through_facade() {
 
         let cache2 = cache_dir.clone();
         let approved = run_over(&texts, &["Facade2"], move |opts| CheckOptions {
-            axioms: AcceptedAxioms::Only(vec!["Dep.a".to_string()]),
+            axioms: AcceptedAxioms::Only(vec!["Dep.a".to_string()]).for_development(),
             cache: Some(Cache {
                 dir: cache2,
                 threads: 0,
@@ -1589,6 +1830,7 @@ fn pinned_axiom_loads_opaque_dependencies_on_warm_runs() {
                 })
             },
         );
+        assert_eq!(checked.axiom_mode, AxiomMode::Strict);
         for module in ["Low", "Top"] {
             assert_eq!(
                 checked.module(module).unwrap().verdict(),
@@ -1596,6 +1838,26 @@ fn pinned_axiom_loads_opaque_dependencies_on_warm_runs() {
             );
         }
     }
+
+    // A cached artifact has no authority mode of its own. The current caller's
+    // development choice remains visible even when the cache is warm.
+    let top = "pub y : Low.T\ny = Low.a\n";
+    let cached = over(room.0.join("c"), false);
+    let checked = run_over(
+        &[("Low", low), ("Top", top)],
+        &["Low", "Top"],
+        move |opts| {
+            cached(CheckOptions {
+                axioms: AcceptedAxioms::Only(vec!["Low.a".to_string()]).for_development(),
+                ..opts
+            })
+        },
+    );
+    assert_eq!(checked.axiom_mode, AxiomMode::Development);
+    assert_eq!(
+        checked.module("Top").unwrap().verdict(),
+        Verdict::AcceptedWithAxioms
+    );
 }
 
 #[test]
@@ -1633,12 +1895,17 @@ fn direct_hosts_and_progress_agree_on_public_children() {
                 .position(|lib| lib.name == "app")
                 .unwrap();
             let resolver = || ProjectModules::new(project.clone(), app);
+            let axioms = AcceptedAxioms::Only(if allow {
+                vec!["dep.Ax.b".into()]
+            } else {
+                vec![]
+            });
             let opts = CheckOptions {
-                axioms: AcceptedAxioms::Only(if allow {
-                    vec!["dep.Ax.b".into()]
+                axioms: if allow {
+                    axioms.for_development()
                 } else {
-                    vec![]
-                }),
+                    axioms
+                },
                 ..CheckOptions::on(stack)
             };
             // The same declared module before its first save, supplied by a

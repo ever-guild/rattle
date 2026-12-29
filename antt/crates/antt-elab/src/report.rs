@@ -6680,6 +6680,15 @@ pub fn axioms_not_accepted_among(modules: &[crate::session::ModuleReport]) -> Ve
 
 /// The words for the axiom `whole`; `by` says what rests on it.
 fn not_accepted_text(whole: &str, by: &str) -> String {
+    if !crate::session::BUILT_IN_AXIOMS.contains(&whole) {
+        return format!(
+            "this check does not accept the axiom `{}`{by}. Review the statement and its dependencies. Add {} to \"{}\" in {} or pass `--allow-axioms {whole}=sha256:HEX` to `antt check`",
+            crate::names::shown(whole),
+            serde_json::Value::from(format!("{whole}=sha256:HEX")),
+            crate::project::AXIOMS,
+            crate::project::PROJECT_FILE,
+        );
+    }
     format!(
         "this check does not accept the axiom `{}`{by}. To accept it, add {} to the list \"{}\" at the top of {}, or pass `--allow-axioms {whole}` to `antt check`",
         crate::names::shown(whole),

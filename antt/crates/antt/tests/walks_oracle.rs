@@ -1750,7 +1750,7 @@ fn steps_over_parts_are_walked(stack: Stack) -> Option<String> {
             opts.session_wanted = false;
             let natives = antt_terms::native::NativeRegistry::new(antt_native::ALL);
             opts.natives = natives.select("nat").expect("a known extension");
-            opts.axioms = AcceptedAxioms::Only(vec!["Aa.Low.given".into()]);
+            opts.axioms = AcceptedAxioms::Only(vec!["Aa.Low.given".into()]).for_development();
             opts.carry = Some(Own {
                 under: vec![format!("{own}.")],
                 ..Own::default()

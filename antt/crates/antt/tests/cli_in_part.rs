@@ -428,7 +428,7 @@ fn a_kept_refusal_at_the_step_limit_has_its_class() {
         let said = run("check", &[]).2;
         assert!(said.contains("A.antt: verdict step-limit"), "{said}");
     }
-    let report = run("report", &["--allow-axioms", "l.A.ax"]).1;
+    let report = run("report", &["--dev-axioms", "--allow-axioms", "l.A.ax"]).1;
     let report: Value = serde_json::from_str(&report).expect("JSON");
     let text = report.to_string();
     assert!(text.contains("an earlier check met this limit"), "{text}");

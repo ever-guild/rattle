@@ -394,6 +394,7 @@ pub(super) fn of_the_root(mut all: LibraryChecked, module: &str) -> Checked {
     own.rests_on.sort();
     own.rests_on.dedup();
     Checked {
+        axiom_mode: all.axiom_mode,
         info: Vec::new(),
         filled: Vec::new(),
         group_records: own.group_records,
@@ -563,8 +564,16 @@ fn not_checked(src: &str, no: NoModule, opts: &CheckOptions) -> Result<Checked, 
         }
     }
     let headers = no.headers;
-    stopped_early(stopped, None, toks, cst, comment_spans, opts.limits.stack)
-        .map(|checked| Checked { headers, ..checked })
+    stopped_early(
+        stopped,
+        None,
+        toks,
+        cst,
+        comment_spans,
+        opts.limits.stack,
+        opts.axioms.mode(),
+    )
+    .map(|checked| Checked { headers, ..checked })
 }
 
 /// A file that stopped before anything of it was elaborated.
@@ -575,8 +584,10 @@ fn stopped_early(
     cst: Option<Cst>,
     comments: Vec<Span>,
     stack: antt_terms::StackBudget,
+    axiom_mode: AxiomMode,
 ) -> Result<Checked, SessionRefused> {
     Ok(Checked {
+        axiom_mode,
         info: Vec::new(),
         filled: Vec::new(),
         group_records: Vec::new(),
@@ -615,6 +626,8 @@ fn stopped_early(
 /// A whole library checked in ONE session ([`check_library`]): every module elaborated — or loaded
 /// from its checked artifact — once, in dependency order, and the session that holds them all.
 pub struct LibraryChecked {
+    /// The caller's assumption policy, even when modules came from a cache.
+    pub axiom_mode: AxiomMode,
     /// one report per module the library holds (and per module an import named that could not be
     /// loaded as one, and per module of a declared DEPENDENCY some import reached — marked by
     /// [`ModuleReport::library`]), dependencies before dependents; a module's verdict on its own is its
@@ -696,13 +709,15 @@ impl LibraryChecked {
     /// Of a check that found no module to check.
     pub(super) fn of_nothing(
         stack: antt_terms::StackBudget,
+        axiom_mode: AxiomMode,
     ) -> Result<LibraryChecked, SessionRefused> {
         let globals = placeholder_globals(stack)?;
-        Ok(LibraryChecked::over(globals, Table::default()))
+        Ok(LibraryChecked::over(globals, Table::default(), axiom_mode))
     }
 
-    pub(super) fn over(globals: Globals, table: Table) -> LibraryChecked {
+    pub(super) fn over(globals: Globals, table: Table, axiom_mode: AxiomMode) -> LibraryChecked {
         LibraryChecked {
+            axiom_mode,
             modules: Vec::new(),
             opened_for_nothing: Vec::new(),
             unusable: Vec::new(),
@@ -898,7 +913,7 @@ pub fn check_project_below(
         }
     }
     let mut session = match roots.is_empty() {
-        true => LibraryChecked::of_nothing(opts.limits.stack)?,
+        true => LibraryChecked::of_nothing(opts.limits.stack, opts.axioms.mode())?,
         false => resolve.check(&roots, opts, Road::Alone)?,
     };
     // a root that never became a report has its file's path and its library all the same
@@ -1002,7 +1017,9 @@ fn check_library_on(
     // (a refused session is the run's failure, not a module's: `antt` prints it and exits 3)
     let refused = |r: SessionRefused| LibraryNotChecked::Refused(lib.name.clone(), r);
     let mut checked = match roots.is_empty() {
-        true => LibraryChecked::of_nothing(opts.limits.stack).map_err(refused)?,
+        true => {
+            LibraryChecked::of_nothing(opts.limits.stack, opts.axioms.mode()).map_err(refused)?
+        }
         false => resolve.check(&roots, opts, road).map_err(refused)?,
     };
     // a root that never became a report has its file's path all the same
@@ -1788,6 +1805,7 @@ fn check_modules_once(
                 (roots.iter()).map(|n| stopped_root(n, e.clone())).collect();
             opts.tell_of(&modules, 0);
             return Ok(Ok(LibraryChecked {
+                axiom_mode: opts.axioms.mode(),
                 modules,
                 opened_for_nothing: Vec::new(),
                 unusable: Vec::new(),
@@ -2004,7 +2022,8 @@ fn check_modules_once(
             (graph.below).could_not_read(&format_args!("a part of module {module}"));
         }
     }
-    graph.session_wanted = wanted || (!reached.is_empty() && opts.session_wanted);
+    graph.session_wanted =
+        wanted || opts.axioms.has_pins() || (!reached.is_empty() && opts.session_wanted);
     // (where tables are asked by texts alone, and by no one after the check)
     graph.looks_up_late = reached.is_empty()
         && first_attempt.is_none()
@@ -2064,7 +2083,7 @@ fn check_modules_once(
         &TestFault::default(),
     );
     if more.is_some_and(held::More::has_handed_over) {
-        return Ok(Ok(LibraryChecked::over(globals, table)));
+        return Ok(Ok(LibraryChecked::over(globals, table, opts.axioms.mode())));
     }
     graph.no_two_tie()?;
     if let Road::Named(_, told) = road {
@@ -2176,6 +2195,7 @@ fn check_modules_once(
         relevant.contains(&m.name)
             && (!m.rests_on.is_empty() || m.decls.iter().any(|d| d.status == Status::Axiom))
     });
+    let check_exports = needed.is_some();
     if let Some(target) = needed {
         if leave_unopened && opts.cache.is_some() {
             if let Some(done) = deferred {
@@ -2197,9 +2217,6 @@ fn check_modules_once(
             };
             return Ok(Err((Box::new(first), graph.passed_over)));
         }
-        let natives = opts.natives.names();
-        let plugins = resolve.plugins();
-        let roots = plugins.axiom_roots();
         let resting = RestsOn::default();
         // Keep the original child diagnostics. A missing export table
         // without a corresponding failure is still a session error.
@@ -2238,6 +2255,19 @@ fn check_modules_once(
                 .into_iter()
                 .filter(|a| !m.rests_on.contains(a))
                 .collect();
+        }
+    }
+    // A cached root can report its assumptions before its dependencies
+    // enter the kernel. Check pins against the completed session.
+    let pinned = opts.axioms.has_pins();
+    if check_exports || pinned {
+        let natives = opts.natives.names();
+        let plugins = resolve.plugins();
+        let roots = plugins.axiom_roots();
+        for m in &mut modules {
+            if !m.asked_for || (!pinned && !reached.contains_key(&m.name)) {
+                continue;
+            }
             m.hold_to(&opts.axioms, &|a| {
                 axiom_digest(
                     &globals,
@@ -2317,6 +2347,7 @@ fn check_modules_once(
     let mut imports = graph.with_its_imports(stood.imports);
     imports.forwarded = reached;
     Ok(Ok(LibraryChecked {
+        axiom_mode: opts.axioms.mode(),
         #[cfg(test)]
         loader: graph.loader.take(),
         #[cfg(test)]
@@ -2570,8 +2601,10 @@ fn check_faulted(
     road: Road<'_>,
 ) -> Result<Checked, SessionRefused> {
     let stack = opts.limits.stack;
-    let stopped_at =
-        |e, toks, cst, comments| stopped_early(e, Some(module), toks, cst, comments, stack);
+    let axiom_mode = opts.axioms.mode();
+    let stopped_at = |e, toks, cst, comments| {
+        stopped_early(e, Some(module), toks, cst, comments, stack, axiom_mode)
+    };
     let plugins = resolve.plugins();
     let guests = token::Guests::new(&plugins, opts.limits.stack);
     let raw = match token::lex_with(src, guests) {
@@ -3239,6 +3272,7 @@ pub(crate) fn check_entry_file(
     info.sort_by_key(|i| (i.span.start, i.span.end));
     filled.sort_by_key(|f| (f.site.start, f.site.end));
     let mut checked = Checked {
+        axiom_mode: opts.axioms.mode(),
         info,
         filled,
         group_records: group_reads.into_iter().map(|it| it.in_order()).collect(),

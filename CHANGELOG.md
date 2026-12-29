@@ -7,7 +7,8 @@
 - [Compare AVM payment traces](tools/contracts/README.md#compare-the-sdk-router-and-shellnet) and [replay FUEL exhaustion and frozen delivery](tools/contracts/README.md#check-fuel-exhaustion-and-frozen-delivery) from Shellnet blocks
 - [Check an AVM payment](tools/contracts/README.md#check-avm-payments) from the sender’s reserve to the receiver or callback. [Replay eight Shellnet calls](tools/contracts/README.md#repeat-the-shellnet-experiment) from public blocks
 - [Trace an AVM call](tools/contracts/README.md#link-events-to-a-block-window) from indexed events to the delivery, callback and both accounts’ block totals
-- [Pin an AnTT axiom](antt/docs/tooling.md#--allow-axioms-and-the-key-axioms-as-built) to its proposition and dependencies, and check assumptions passed on by public module exports
+- [Pin each user axiom](antt/docs/tooling.md#--allow-axioms-and-the-key-axioms-as-built) to its checked statement and dependencies. For local work, pass `--dev-axioms` to allow a name alone
+- Check the assumptions that [public module exports](antt/docs/tooling.md#a-projects-check-as-json-as-built) pass on
 - AnTT [checks a plug-in’s fallback](https://github.com/ever-guild/rattle/issues/100) again when an optional name appears and refuses a private path
 - Rebuild a [linked AnTT step](antt/docs/tooling.md#antt-interface-for-a-build-in-steps) when its inputs change. AnTT refuses an archive and record from different builds
 - Checked [four prepaid jobs](tools/contracts/README.md#check-metered-jobs) in every completion order on two AVM stands. AnTT checks the price against the Wasm function for every `u32` input

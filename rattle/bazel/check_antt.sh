@@ -28,7 +28,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 "$(dirname "$0")/lay_out.sh" "$work/tree" "${layout[@]}"
 
-# antt accepts whichever axioms a project file lists. A backslash could spell that key another way.
+# Every user axiom in the project files must have the pin the build lists.
+# A backslash could spell the key another way.
 projects=$(find "$work/tree" -name antt-project.json -exec cat {} +)
 for name in "${axioms[@]}"; do
   projects=${projects//"\"$name\""/}

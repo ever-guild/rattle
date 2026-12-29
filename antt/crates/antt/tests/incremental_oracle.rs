@@ -60,8 +60,10 @@
 //! run and the single-file runs alike: every module whose fresh artifact is byte for byte the
 //! cached one). A module that the unasked run left unopened has no items in the session, so of it the items alone are not
 //! compared (and of one that it opened the session holds the definitions that were asked for: those are compared); the report, the notes and the file's bytes are held as a loaded one's, and so are both rules on reuse: a changed module is not
-//! taken, and a file that a fresh run would write unchanged is. And so that this leg cannot pass by opening everything: with no edit it must
-//! leave every module unopened, over all the scenarios of a tree it must leave some, and it must never start over, which would open all.
+//! taken, and a file that a fresh run would write unchanged is.
+//! Without pins the run must leave every module unopened before an edit and some modules unopened across the edits.
+//! With pins it must open every module to check the terms and dependencies again. Run the same edits under both
+//! policies and compare the refused assumptions as well as the verdicts. Neither run may start over.
 //! (In a tree of several libraries a "fresh" run is not wholly this run's kernel's: each
 //! library has a session of its own, and a later one loads the earlier ones' modules, on trust, from
 //! the files that the run has just written into its empty cache. [`Bench::new`] holds one such run to
@@ -280,6 +282,12 @@ static AXIOMS: Tree = Tree {
     outside: None,
     only: Some("axioms"),
 };
+/// Run the same edits with an explicit caller opt-in to exercise the path that
+/// can leave artifacts unopened. The project still carries its release pins.
+static AXIOMS_DEV: Tree = Tree {
+    label: "axioms-dev",
+    ..AXIOMS
+};
 /// A library whose proofs are calls of `grind`, and whose data types, records, definitions and lemmas stand in other modules than the calls.
 static GRIND: Tree = Tree {
     label: "grind",
@@ -397,8 +405,11 @@ struct ModSnap {
     stands: bool,
     /// its place among the session's reports
     place: usize,
-    /// it did not stop, and each of its declarations is admitted or is an axiom: the modules that get a checked file
+    /// The caller accepts the module, including its assumptions.
     accepted: bool,
+    /// A checked file can still fail the caller's approval policy.
+    admitted: bool,
+    not_accepted: Vec<antt_elab::session::RestedOn>,
     /// its own verdict
     verdict: antt_elab::session::Verdict,
     /// the axioms that it declares, as the run's list has them ([`antt_elab::session::axioms_of`]): read off its reports where the run elaborated it,
@@ -670,6 +681,12 @@ fn add_session(
                 antt_elab::session::Verdict::Accepted
                     | antt_elab::session::Verdict::AcceptedWithAxioms
             ),
+            admitted: matches!(
+                m.verdict_were_its_axioms_accepted(),
+                antt_elab::session::Verdict::Accepted
+                    | antt_elab::session::Verdict::AcceptedWithAxioms
+            ),
+            not_accepted: m.not_accepted.clone(),
             verdict: m.verdict(),
             axioms: antt_elab::session::axioms_of(std::slice::from_ref(m)),
             rests_on: (
@@ -740,6 +757,8 @@ fn add_session(
             stands: false,
             place: usize::MAX,
             accepted: true,
+            admitted: true,
+            not_accepted: Vec::new(),
             verdict: antt_elab::session::Verdict::Accepted,
             axioms: Vec::new(),
             rests_on: Default::default(),
@@ -816,6 +835,8 @@ fn options(cache: Option<&Path>, stack: antt_terms::StackBudget) -> CheckOptions
 struct Ws {
     scratch: PathBuf,
     project: antt_elab::project::Project,
+    pinned: bool,
+    development: Option<Vec<String>>,
     libs: Vec<usize>,
     files: BTreeMap<PathBuf, ModuleFile>,
     /// module file → the module files that rest on it directly
@@ -863,8 +884,32 @@ impl Ws {
             "{}: no library with sources in the tree",
             root.display()
         );
+        let development = (tree.label == AXIOMS_DEV.label).then(|| {
+            project
+                .axioms
+                .iter()
+                .map(|entry| {
+                    let (name, pin) =
+                        antt_elab::session::parse_axiom_spec(entry).expect("fixture approval");
+                    assert!(pin.is_some());
+                    name.to_string()
+                })
+                .collect()
+        });
+        let pinned = development.is_none()
+            && project.axioms.iter().any(|entry| {
+                matches!(
+                    antt_elab::session::parse_axiom_spec(entry),
+                    Ok((_, Some(_)))
+                )
+            });
+        if tree.label == AXIOMS.label {
+            assert!(pinned, "the release fixture must exercise statement checks");
+        }
         Ws {
             scratch,
+            pinned,
+            development,
             project,
             libs,
             files: BTreeMap::new(),
@@ -874,7 +919,11 @@ impl Ws {
     }
 
     fn opts(&self, cache: Option<&Path>) -> CheckOptions {
-        options(cache, self.stack)
+        let mut opts = options(cache, self.stack);
+        if let Some(names) = &self.development {
+            opts.axioms = antt_elab::session::AcceptedAxioms::Only(names.clone()).for_development();
+        }
+        opts
     }
 
     /// Check every library of the tree, each in one session,
@@ -883,8 +932,8 @@ impl Ws {
         self.run_dir_for(cache, true)
     }
 
-    /// [`Ws::run_dir`] with `session_wanted` false: a file of `cache` that is found valid is left unopened, unless a later module that must ask
-    /// the session reaches it.
+    /// [`Ws::run_dir`] with `session_wanted` false. A valid file stays closed unless a pin
+    /// or a later module needs its declarations.
     fn run_dir_unasked(&self, cache: &Path) -> RunSnap {
         self.run_dir_for(Some(cache), false)
     }
@@ -933,6 +982,15 @@ impl Ws {
                 &checked.table,
                 cache,
             );
+        }
+        // A pin needs the declaration and its dependencies on every run.
+        if self.pinned {
+            for (key, m) in &snap {
+                assert!(
+                    !m.stands && !m.unopened,
+                    "{key} was reused without checking its pins"
+                );
+            }
         }
         snap
     }
@@ -3434,10 +3492,10 @@ fn compare(tag: &str, fresh: &RunSnap, warm: &RunSnap, cross_shape: bool) -> Cmp
                     c.messages.push(format!(
                         "{tag}module {key} was LOADED by the fresh run too — its cache directory was not empty (a fault of this test's setup)"
                     ));
-                } else if !f.accepted || f.decls != *declarations + f.axioms.len() {
+                } else if !f.admitted || f.decls != *declarations + f.axioms.len() {
                     c.messages.push(format!(
                         "{tag}module {key} was LOADED warm (its artifact: {declarations} declarations, all admitted) but fresh it is {} with {} declaration(s), {} of them axioms (its report, first 12 lines):\n{}",
-                        if f.accepted { "accepted" } else { "NOT accepted" },
+                        if f.admitted { "admitted" } else { "NOT admitted" },
                         f.decls,
                         f.axioms.len(),
                         indent(&f.text.lines().take(12).collect::<Vec<_>>().join("\n"))
@@ -3473,7 +3531,7 @@ fn compare(tag: &str, fresh: &RunSnap, warm: &RunSnap, cross_shape: bool) -> Cmp
             // Of a module that was taken from a file in part the fresh run must say what the file claims: not admitted whole; that many declarations admitted; and of every other
             // declaration the very row that the warm run has, word for word, with its places and steps. A row that the warm run lacks would read as admitted.
             Origin::LoadedInPart { declarations } => {
-                let as_claimed = !f.accepted
+                let as_claimed = !f.admitted
                     && !f.stopped
                     && f.decls == *declarations + f.axioms.len() + f.not_admitted
                     && !w.amiss.is_empty()
@@ -3512,6 +3570,12 @@ fn compare(tag: &str, fresh: &RunSnap, warm: &RunSnap, cross_shape: bool) -> Cmp
         }
         // the module's verdict, and its part of the run's list of axioms, by name and place: whatever the warm run elaborated, loaded or
         // left unopened
+        if f.not_accepted != w.not_accepted {
+            c.messages.push(format!(
+                "{tag}module {key} refused {:?} fresh and {:?} warm",
+                f.not_accepted, w.not_accepted
+            ));
+        }
         if (f.verdict, &f.axioms) != (w.verdict, &w.axioms) {
             c.messages.push(format!(
                 "{tag}module {key} ({} fresh, {} warm): fresh its verdict is {} and its axioms are {:?}; warm, {} and {:?}",
@@ -3842,6 +3906,7 @@ struct Row {
     modules: usize,
     elaborated: usize,
     unopened: usize,
+    pinned: bool,
     changed: usize,
     file_checks: usize,
     items: usize,
@@ -3890,6 +3955,12 @@ fn under_the_flag(tag: &str, fresh: &RunSnap, with: &RunSnap) -> Vec<String> {
             out.push(format!("{tag}module {key} is in the fresh run only"));
             continue;
         };
+        if f.not_accepted != w.not_accepted {
+            out.push(format!(
+                "{tag}module {key} refused {:?} fresh and {:?} warm",
+                f.not_accepted, w.not_accepted
+            ));
+        }
         if (f.verdict, &f.axioms) != (w.verdict, &w.axioms) {
             out.push(format!(
                 "{tag}module {key}: fresh {:?} with the axioms {:?}, over the cache {:?} with {:?}",
@@ -3944,6 +4015,7 @@ impl Row {
             modules: 0,
             elaborated: 0,
             unopened: 0,
+            pinned: false,
             changed: 0,
             file_checks: 0,
             items: 0,
@@ -4044,10 +4116,8 @@ struct Bench {
 }
 
 impl Bench {
-    /// Copy the tree and run it cold into cache0 (the reference: every module elaborated and
-    /// its artifact written); require that a run with no cache gives the same reports and items,
-    /// that a warm run with no edit LOADS every module
-    /// and agrees, and that one with `session_wanted` false leaves every module UNOPENED and agrees.
+    /// Compare a cold run with a run without a cache, then reuse the cold files
+    /// with and without a request for the session. Pins need the terms in both runs.
     fn new(
         tree: &'static Tree,
         purpose: String,
@@ -4124,21 +4194,20 @@ impl Bench {
         let (nchanged, elaborated, f) = reuse_check("", &b.reference, &b.reference, &warm, false);
         c.messages.extend(f);
         let _ = std::fs::remove_dir_all(&warm_cache);
-        // no edit, and `session_wanted` false: the run leaves every module unopened and agrees
+        // With no edit only a pinned check needs to open the files.
         let unasked_cache = b.dir("unasked");
         copy_dir(&b.cache0, &unasked_cache);
         let unasked = b.ws.run_dir_unasked(&unasked_cache);
         c.absorb(compare(UNASKED, &b.reference, &unasked, false));
         for (key, m) in &unasked {
-            if m.name != "<prelude>" && !m.unopened {
+            if !b.ws.pinned && m.name != "<prelude>" && !m.unopened {
                 c.messages.push(format!(
                     "{UNASKED}module {key} was not left unopened but {} (ANTT_CACHE_DEBUG=1 says why)",
                     m.origin.words()
                 ));
             }
         }
-        // no edit, over the record that that run left: the run agrees, and every module of a library that is checked stands, one that states an axiom too, but for
-        // one that has no checked file
+        // Without pins the record suffices for every module with a checked file.
         b.cache_with_record = unasked_cache;
         let again_cache = b.dir("record");
         copy_dir(&b.cache_with_record, &again_cache);
@@ -4147,7 +4216,8 @@ impl Bench {
         let tag = format!("{RECORD}{UNASKED}");
         c.absorb(compare(&tag, &b.reference, &again, false));
         c.messages.extend(same_places(&tag, &unasked, &again));
-        let is_to_stand = |m: &ModSnap| m.own && m.accepted;
+        let pinned = b.ws.pinned;
+        let is_to_stand = |m: &ModSnap| !pinned && m.own && m.accepted;
         for (key, _) in again.iter().filter(|(_, m)| is_to_stand(m) && !m.stands) {
             c.messages.push(format!(
                 "{tag}module {key} does not stand as judged, with nothing edited (ANTT_CACHE_DEBUG=1 tells of those that do)"
@@ -4437,7 +4507,7 @@ impl Bench {
                         ));
                     }
                     // (a module that has no checked file is made again in every run)
-                    let had_a_file = before.get(key).is_some_and(|b| b.accepted);
+                    let had_a_file = before.get(key).is_some_and(|b| b.admitted);
                     if had_a_file && unasked.get(key).is_some_and(|u| !u.origin.loaded()) {
                         c.messages.push(format!(
                             "{tag}module {key} does not stand above the edited module, yet the run over the whole directory made it again ({})",
@@ -4501,7 +4571,7 @@ impl Bench {
                     // With nothing edited since the run before, every module stands from whose file it can be taken: also one that waits for a refused declaration, and one that
                     // is admitted whole above such a module. Only a module with a refusal of its own, or with no file, is made again; and such a module
                     // opens what it reaches, which is then visited, and kept.
-                    if round > 1 {
+                    if round > 1 && !self.ws.pinned {
                         let can_stand = |key: &String| {
                             (fresh.get(key).and_then(|f| f.artifact.as_deref()))
                                 .is_some_and(lets_its_module_stand)
@@ -4553,7 +4623,7 @@ impl Bench {
                     }
                     // With nothing edited since the run before, every module stands from whose file it can be taken, one that states a hole or rests on one too. Only a module with no file is
                     // made again; and such a module opens what it reaches, which is then visited, and kept.
-                    if round > 1 {
+                    if round > 1 && !self.ws.pinned {
                         let can_stand = |key: &String| {
                             (fresh.get(key).and_then(|f| f.artifact.as_deref()))
                                 .is_some_and(lets_its_module_stand)
@@ -4662,6 +4732,7 @@ impl Bench {
         }
         self.rows.push(Row {
             tree: self.tree.label,
+            pinned: self.ws.pinned,
             kind: format!("{label}{cut_short}"),
             module: key
                 .split_once(':')
@@ -4841,6 +4912,13 @@ fn report(header: &str, workers: Vec<std::thread::JoinHandle<(Vec<Row>, Vec<Stri
             .filter(edited)
             .filter(|r| r.tree == tree)
             .collect();
+        if of_the_tree.iter().all(|r| r.pinned) {
+            assert!(
+                of_the_tree.iter().all(|r| r.unopened == 0),
+                "{tree} skipped a pinned check"
+            );
+            continue;
+        }
         assert!(
             of_the_tree.iter().any(|r| r.unopened > 0),
             "PREMISE: {tree}: after none of {} scenarios did the run with session_wanted false leave a module unopened, so that run tested nothing of the road for unopened files",
@@ -4919,7 +4997,12 @@ fn every_edit_of_these(tree: &'static Tree, test: &'static str, singles: Vec<Kin
                     let mut b = Bench::new(tree, purpose, seed, 1, stack);
                     let mut serial = 0;
                     for &kind in &singles {
-                        let mut rng = Rng::for_scenario(seed, &[tree.label, kind.name(), "every"]);
+                        let label = if tree.label == AXIOMS_DEV.label {
+                            AXIOMS.label
+                        } else {
+                            tree.label
+                        };
+                        let mut rng = Rng::for_scenario(seed, &[label, kind.name(), "every"]);
                         let edits = b.ws.every_edit(kind, &mut rng, None);
                         let file = std::env::var("ANTT_ORACLE_FILE").unwrap_or_default();
                         for (i, edit) in edits.into_iter().enumerate() {
@@ -5234,12 +5317,16 @@ fn incremental_oracle_edits_behind_a_broken_proof() {
     );
 }
 
-/// Over axioms: after every edit of every kind, each module's verdict and its part of the list of axioms are the fresh run's, whatever the warm
-/// run took from the cache ([`compare`]), beside all that is held of any tree.
+/// Check each edit against the project's pins and again with name-only approvals for development.
+/// In both modes the verdict and the exact list of refused assumptions must match a fresh run.
 #[test]
 fn incremental_oracle_every_edit_of_the_axioms_fixture() {
     every_edit_of(
         &AXIOMS,
+        "incremental_oracle_every_edit_of_the_axioms_fixture",
+    );
+    every_edit_of(
+        &AXIOMS_DEV,
         "incremental_oracle_every_edit_of_the_axioms_fixture",
     );
 }

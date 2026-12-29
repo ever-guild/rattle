@@ -308,8 +308,14 @@ n = B.no
             ("500000", 3, "verdict step-limit:"),
             ("5000000", 1, "TypeMismatch"),
         ] {
-            let (code, out, err) =
-                dir.antt(&["check", "--no-cache", "--step-limit", steps, "T.antt"]);
+            let (code, out, err) = dir.antt(&[
+                "check",
+                "--dev-axioms",
+                "--no-cache",
+                "--step-limit",
+                steps,
+                "T.antt",
+            ]);
             assert_eq!(code, Some(status), "{pick}{steps}: {out}\n{err}");
             assert!((out + &err).contains(said), "{pick}{steps}: {err}");
         }
