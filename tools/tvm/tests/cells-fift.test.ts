@@ -82,3 +82,11 @@ test('rejects malformed or excessive tuple structure and noncanonical values', (
     for (let i = 0; i < 66; i++) deep = `tuple[1]{${deep}}`
     rejected(fift(deep))
 })
+
+test('counts empty tuple nodes and permits scalar leaves below exactly 64 wrappers', () => {
+    const wrap = (v: string, n: number) => 'tuple[1]{'.repeat(n) + v + '}'.repeat(n)
+    readCellsFift(fift(wrap('null', 64)))
+    readCellsFift(fift(wrap('tuple[0]{}', 63)))
+    rejected(fift(wrap('tuple[0]{}', 64)))
+    rejected(fift(wrap('int:7', 65)))
+})

@@ -6,14 +6,14 @@
     "lake": "5f3828d1d1977654cf5602c40ac4ee52b64f7dcf34d64c5877d7b7d2d3616344",
     "fift": "319e15f341b567a0a461702d9904ad0b5f9a8e38ce3463aa62ca766f007a7609"
   },
-  "adapterSha256": "1973a13ef64a8e54cd911f431fce4c27ad11ed6918cd68fa34feab9c2a967724",
+  "adapterSha256": "be7df501e6361ed5f4d4dd10666a4ec856059505cd9862e66d3bb0ef0693415f",
   "runs": [
     {
       "inputSha256": "b4c866427af1d14b1a27f60517aa972a0e3dd567e67fd9d3359859c252fa6496",
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"5\",\"gasRemaining\":\"999995\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"vmRaw\":-1},\"steps\":2}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"5\",\"gasRemaining\":\"999995\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-1},\"steps\":2}\n",
         "stderr": ""
       },
       "fift": {
@@ -28,7 +28,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -43,7 +43,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -58,7 +58,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -73,7 +73,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"7\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"7\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -88,7 +88,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"21\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"21\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -103,7 +103,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"8\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"8\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -118,7 +118,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"165\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"165\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -133,7 +133,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"9\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"9\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -148,7 +148,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"266\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"266\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -163,7 +163,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1023\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1023\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -178,7 +178,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -193,7 +193,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"},{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"slice\":\"b5ee9c720101020100070001012a0100012b\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"},{\"cell\":0},{\"slice\":1}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101020100070001012a0100012b\"],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -208,7 +208,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"41\",\"gasRemaining\":\"999959\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c720101010100820000ffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\"},{\"cell\":\"b5ee9c720101010100820000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"}],\"vmRaw\":-1},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"41\",\"gasRemaining\":\"999959\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1}],\"stackCells\":[\"b5ee9c720101010100820000ffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\",\"b5ee9c720101010100820000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"],\"vmRaw\":-1},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -223,7 +223,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"159\",\"gasRemaining\":\"999841\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"159\",\"gasRemaining\":\"999841\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -238,7 +238,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"177\",\"gasRemaining\":\"999823\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"cell\":\"b5ee9c720101010100030000012b\"}],\"vmRaw\":-1},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"177\",\"gasRemaining\":\"999823\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -253,7 +253,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"195\",\"gasRemaining\":\"999805\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"cell\":\"b5ee9c720101010100030000012b\"},{\"cell\":\"b5ee9c720101010100040000038540\"}],\"vmRaw\":-1},\"steps\":7}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"195\",\"gasRemaining\":\"999805\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1},{\"cell\":2}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101010100030000012b\",\"b5ee9c720101010100040000038540\"],\"vmRaw\":-1},\"steps\":7}\n",
         "stderr": ""
       },
       "fift": {
@@ -268,7 +268,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"213\",\"gasRemaining\":\"999787\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"cell\":\"b5ee9c720101010100030000012b\"},{\"cell\":\"b5ee9c720101010100040000038540\"},{\"cell\":\"b5ee9c72010101010002000000\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"213\",\"gasRemaining\":\"999787\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1},{\"cell\":2},{\"cell\":3}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101010100030000012b\",\"b5ee9c720101010100040000038540\",\"b5ee9c72010101010002000000\"],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -283,7 +283,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"166\",\"gasRemaining\":\"999834\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"slice\":\"b5ee9c72010101010003000001c0\"},{\"slice\":\"b5ee9c72010101010003000001c0\"}],\"vmRaw\":-1},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"166\",\"gasRemaining\":\"999834\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"slice\":0},{\"slice\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -298,7 +298,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"246\",\"gasRemaining\":\"999754\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"9\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"246\",\"gasRemaining\":\"999754\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"9\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -313,7 +313,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"613\",\"gasRemaining\":\"999387\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c7201010301000a000200010200012b0001c0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"613\",\"gasRemaining\":\"999387\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c7201010301000a000200010200012b0001c0\"],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -328,7 +328,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"801\",\"gasRemaining\":\"999199\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"5\"},{\"cell\":\"b5ee9c72010101010003000001c0\"}],\"vmRaw\":-1},\"steps\":12}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"801\",\"gasRemaining\":\"999199\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"5\"},{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":12}\n",
         "stderr": ""
       },
       "fift": {
@@ -343,7 +343,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"builder\":\"b5ee9c72010101010003000001c0\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"builder\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -358,7 +358,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"567\",\"gasRemaining\":\"999433\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010022000040ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"567\",\"gasRemaining\":\"999433\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010022000040ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -373,7 +373,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":8,\"gasConsumed\":\"248\",\"gasRemaining\":\"999752\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-9},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":8,\"gasConsumed\":\"248\",\"gasRemaining\":\"999752\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-9},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -388,7 +388,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":8,\"gasConsumed\":\"240\",\"gasRemaining\":\"999760\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-9},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":8,\"gasConsumed\":\"240\",\"gasRemaining\":\"999760\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-9},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -403,7 +403,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"194\",\"gasRemaining\":\"999806\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-10},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"194\",\"gasRemaining\":\"999806\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -418,7 +418,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-10},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -433,7 +433,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-10},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -448,7 +448,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-10},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -463,7 +463,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"112\",\"gasRemaining\":\"999888\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-6},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"112\",\"gasRemaining\":\"999888\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-6},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -478,7 +478,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"86\",\"gasRemaining\":\"999914\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-3},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"86\",\"gasRemaining\":\"999914\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-3},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -493,7 +493,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"86\",\"gasRemaining\":\"999914\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-8},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"86\",\"gasRemaining\":\"999914\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -508,7 +508,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"18\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"18\"}],\"vmRaw\":13},\"steps\":1}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"18\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"18\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":1}\n",
         "stderr": ""
       },
       "fift": {
@@ -523,7 +523,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"118\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"118\"}],\"vmRaw\":13},\"steps\":1}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"118\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"118\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":1}\n",
         "stderr": ""
       },
       "fift": {
@@ -538,7 +538,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"136\",\"gasRemaining\":\"-18\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"136\"}],\"vmRaw\":13},\"steps\":2}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"136\",\"gasRemaining\":\"-18\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"136\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":2}\n",
         "stderr": ""
       },
       "fift": {
@@ -553,7 +553,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"161\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"161\"}],\"vmRaw\":13},\"steps\":2}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"161\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"161\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":2}\n",
         "stderr": ""
       },
       "fift": {
@@ -568,7 +568,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"166\",\"gasRemaining\":\"-5\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"166\"}],\"vmRaw\":13},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"166\",\"gasRemaining\":\"-5\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"166\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -583,7 +583,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"166\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"166\"}],\"vmRaw\":13},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"166\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"166\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -598,7 +598,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"166\",\"gasRemaining\":\"0\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"slice\":\"b5ee9c720101010100030000012b\"},{\"slice\":\"b5ee9c720101010100030000012b\"}],\"vmRaw\":-1},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"166\",\"gasRemaining\":\"0\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"slice\":0},{\"slice\":0}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -613,7 +613,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"536\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"536\"}],\"vmRaw\":13},\"steps\":2}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"536\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"536\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":2}\n",
         "stderr": ""
       },
       "fift": {
@@ -628,7 +628,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"541\",\"gasRemaining\":\"-5\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"541\"}],\"vmRaw\":13},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"541\",\"gasRemaining\":\"-5\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"541\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -643,7 +643,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"541\",\"gasRemaining\":\"0\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010002000000\"}],\"vmRaw\":-1},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"541\",\"gasRemaining\":\"0\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010002000000\"],\"vmRaw\":-1},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -658,7 +658,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"76\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"76\"}],\"vmRaw\":13},\"steps\":1}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"76\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"76\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":1}\n",
         "stderr": ""
       },
       "fift": {
@@ -673,7 +673,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"279\",\"gasRemaining\":\"999721\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"},{\"int\":\"3\"}],\"vmRaw\":-1},\"steps\":7}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"279\",\"gasRemaining\":\"999721\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"},{\"int\":\"3\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":7}\n",
         "stderr": ""
       },
       "fift": {
@@ -688,7 +688,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"277\",\"gasRemaining\":\"999723\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"277\",\"gasRemaining\":\"999723\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -703,7 +703,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"344\",\"gasRemaining\":\"999656\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"}],\"vmRaw\":-1},\"steps\":10}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"344\",\"gasRemaining\":\"999656\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":10}\n",
         "stderr": ""
       },
       "fift": {
@@ -718,7 +718,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"208\",\"gasRemaining\":\"999792\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"},{\"int\":\"2\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"208\",\"gasRemaining\":\"999792\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"},{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -733,7 +733,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"208\",\"gasRemaining\":\"999792\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"208\",\"gasRemaining\":\"999792\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -748,7 +748,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"194\",\"gasRemaining\":\"999806\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-3},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"194\",\"gasRemaining\":\"999806\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-3},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -763,7 +763,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"199\",\"gasRemaining\":\"999801\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-3},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"199\",\"gasRemaining\":\"999801\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-3},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -778,7 +778,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"162\",\"gasRemaining\":\"999838\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"vmRaw\":-2},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"162\",\"gasRemaining\":\"999838\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-2},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -793,7 +793,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010003000001c0\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"382\",\"gasRemaining\":\"999618\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010003000001c0\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"cell\":\"b5ee9c72010101010002000000\"}],\"vmRaw\":-1},\"steps\":15}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010003000001c0\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"382\",\"gasRemaining\":\"999618\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010003000001c0\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c72010101010002000000\"],\"vmRaw\":-1},\"steps\":15}\n",
         "stderr": ""
       },
       "fift": {
@@ -808,7 +808,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010003000001c0\",\"c5\":\"b5ee9c720101010100030000012b\"},\"exitCode\":7,\"gasConsumed\":\"234\",\"gasRemaining\":\"999766\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c720101010100040000038540\",\"liveC5\":\"b5ee9c720101010100030000012b\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-8},\"steps\":9}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010003000001c0\",\"c5\":\"b5ee9c720101010100030000012b\"},\"exitCode\":7,\"gasConsumed\":\"234\",\"gasRemaining\":\"999766\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c720101010100040000038540\",\"liveC5\":\"b5ee9c720101010100030000012b\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":9}\n",
         "stderr": ""
       },
       "fift": {
@@ -823,7 +823,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"120\",\"gasRemaining\":\"999880\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010003000001c0\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-8},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"120\",\"gasRemaining\":\"999880\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010003000001c0\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -838,7 +838,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010003000001c0\"},\"exitCode\":0,\"gasConsumed\":\"75\",\"gasRemaining\":\"999925\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010003000001c0\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010003000001c0\"},\"exitCode\":0,\"gasConsumed\":\"75\",\"gasRemaining\":\"999925\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010003000001c0\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -853,7 +853,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"76\",\"gasRemaining\":\"999924\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":2}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"76\",\"gasRemaining\":\"999924\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":2}\n",
         "stderr": ""
       },
       "fift": {
@@ -868,7 +868,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"76\",\"gasRemaining\":\"999924\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-2},\"steps\":2}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"76\",\"gasRemaining\":\"999924\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-2},\"steps\":2}\n",
         "stderr": ""
       },
       "fift": {
@@ -883,7 +883,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"384\",\"gasRemaining\":\"999616\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"63\"},{\"int\":\"0\"},{\"int\":\"1\"}],\"vmRaw\":-1},\"steps\":9}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"384\",\"gasRemaining\":\"999616\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"63\"},{\"int\":\"0\"},{\"int\":\"1\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":9}\n",
         "stderr": ""
       },
       "fift": {
@@ -898,7 +898,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"308\",\"gasRemaining\":\"999692\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"308\",\"gasRemaining\":\"999692\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -913,7 +913,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"704\",\"gasRemaining\":\"999296\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"},{\"int\":\"9\"},{\"int\":\"4\"}],\"vmRaw\":-1},\"steps\":12}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"704\",\"gasRemaining\":\"999296\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"},{\"int\":\"9\"},{\"int\":\"4\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":12}\n",
         "stderr": ""
       },
       "fift": {
@@ -928,7 +928,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"179\",\"gasRemaining\":\"999821\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"-128\"},{\"null\":true},{\"cell\":\"b5ee9c72010101010003000001c0\"}],\"vmRaw\":-1},\"steps\":9}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"179\",\"gasRemaining\":\"999821\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"-128\"},{\"null\":true},{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":9}\n",
         "stderr": ""
       },
       "fift": {
@@ -943,7 +943,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"123\",\"gasRemaining\":\"999877\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"tuple\":[{\"tuple\":[{\"tuple\":[]},{\"int\":\"-1\"},{\"null\":true}]}]}],\"vmRaw\":-1},\"steps\":7}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"123\",\"gasRemaining\":\"999877\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"tuple\":[{\"tuple\":[{\"tuple\":[]},{\"int\":\"-1\"},{\"null\":true}]}]}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":7}\n",
         "stderr": ""
       },
       "fift": {
@@ -958,7 +958,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"95\",\"gasRemaining\":\"999905\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2\"}],\"vmRaw\":-1},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"95\",\"gasRemaining\":\"999905\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -973,7 +973,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"121\",\"gasRemaining\":\"999879\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-6},\"steps\":4}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"121\",\"gasRemaining\":\"999879\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-6},\"steps\":4}\n",
         "stderr": ""
       },
       "fift": {
@@ -988,7 +988,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"102\",\"gasRemaining\":\"999898\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-8},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"102\",\"gasRemaining\":\"999898\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -1003,7 +1003,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"33\",\"gasRemaining\":\"999967\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"tuple\":[{\"int\":\"-9\"},{\"null\":true}]}],\"vmRaw\":-1},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"33\",\"gasRemaining\":\"999967\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"tuple\":[{\"int\":\"-9\"},{\"null\":true}]}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -1018,7 +1018,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"85\",\"gasRemaining\":\"999915\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"85\",\"gasRemaining\":\"999915\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -1033,7 +1033,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"783\",\"gasRemaining\":\"999217\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":11}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"783\",\"gasRemaining\":\"999217\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":11}\n",
         "stderr": ""
       },
       "fift": {
@@ -1048,7 +1048,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"783\",\"gasRemaining\":\"999217\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":11}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"783\",\"gasRemaining\":\"999217\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":11}\n",
         "stderr": ""
       },
       "fift": {
@@ -1063,7 +1063,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"1283\",\"gasRemaining\":\"998717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010102010007000101580100012b\"}],\"vmRaw\":-1},\"steps\":11}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"1283\",\"gasRemaining\":\"998717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010102010007000101580100012b\"],\"vmRaw\":-1},\"steps\":11}\n",
         "stderr": ""
       },
       "fift": {
@@ -1078,7 +1078,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2283\",\"gasRemaining\":\"997717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c7201010501001300020120010201012003010120040001c000012b\"}],\"vmRaw\":-1},\"steps\":11}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2283\",\"gasRemaining\":\"997717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c7201010501001300020120010201012003010120040001c000012b\"],\"vmRaw\":-1},\"steps\":11}\n",
         "stderr": ""
       },
       "fift": {
@@ -1093,7 +1093,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2527\",\"gasRemaining\":\"997473\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"int\":\"0\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":13}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2527\",\"gasRemaining\":\"997473\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"0\"},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":13}\n",
         "stderr": ""
       },
       "fift": {
@@ -1108,7 +1108,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2527\",\"gasRemaining\":\"997473\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c720101010100030000012b\"},{\"int\":\"1\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":13}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2527\",\"gasRemaining\":\"997473\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"1\"},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
         "stderr": ""
       },
       "fift": {
@@ -1123,7 +1123,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"3843\",\"gasRemaining\":\"996157\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c720101010100040000038540\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":19}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"3843\",\"gasRemaining\":\"996157\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100040000038540\"],\"vmRaw\":-1},\"steps\":19}\n",
         "stderr": ""
       },
       "fift": {
@@ -1138,7 +1138,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"148\",\"gasRemaining\":\"999852\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-6},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"148\",\"gasRemaining\":\"999852\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-6},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -1153,7 +1153,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":10,\"gasConsumed\":\"230\",\"gasRemaining\":\"999770\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-11},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":10,\"gasConsumed\":\"230\",\"gasRemaining\":\"999770\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-11},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -1168,7 +1168,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c720101010100030000012b\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":13}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
         "stderr": ""
       },
       "fift": {
@@ -1183,7 +1183,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c720101010100030000012b\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":13}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
         "stderr": ""
       },
       "fift": {
@@ -1198,7 +1198,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c720101010100030000012b\"},{\"int\":\"-1\"}],\"vmRaw\":-1},\"steps\":13}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
         "stderr": ""
       },
       "fift": {
@@ -1213,7 +1213,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2283\",\"gasRemaining\":\"997717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010105010013000201200102010120030101200400012b0001c0\"}],\"vmRaw\":-1},\"steps\":11}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2283\",\"gasRemaining\":\"997717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010105010013000201200102010120030101200400012b0001c0\"],\"vmRaw\":-1},\"steps\":11}\n",
         "stderr": ""
       },
       "fift": {
@@ -1228,7 +1228,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"85\",\"gasRemaining\":\"999915\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"85\",\"gasRemaining\":\"999915\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -1243,7 +1243,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -1258,7 +1258,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {
@@ -1273,7 +1273,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-278\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"vmRaw\":13},\"steps\":9}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-278\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":9}\n",
         "stderr": ""
       },
       "fift": {
@@ -1288,7 +1288,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"177\",\"gasRemaining\":\"999823\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":\"b5ee9c72010101010003000001c0\"},{\"cell\":\"b5ee9c72010101010003000001c0\"}],\"vmRaw\":-1},\"steps\":6}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"177\",\"gasRemaining\":\"999823\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":6}\n",
         "stderr": ""
       },
       "fift": {
@@ -1303,7 +1303,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"342\",\"gasRemaining\":\"999658\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"}],\"vmRaw\":-1},\"steps\":19}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"342\",\"gasRemaining\":\"999658\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":19}\n",
         "stderr": ""
       },
       "fift": {
@@ -1318,7 +1318,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"64\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"64\"}],\"vmRaw\":13},\"steps\":3}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"64\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"64\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
         "stderr": ""
       },
       "fift": {
@@ -1333,7 +1333,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"358\",\"gasRemaining\":\"999642\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2\"},{\"int\":\"0\"}],\"vmRaw\":-1},\"steps\":8}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"358\",\"gasRemaining\":\"999642\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
         "stderr": ""
       },
       "fift": {
@@ -1348,7 +1348,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"188\",\"gasRemaining\":\"999812\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"vmRaw\":-2},\"steps\":5}\n",
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"188\",\"gasRemaining\":\"999812\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-2},\"steps\":5}\n",
         "stderr": ""
       },
       "fift": {

@@ -34,9 +34,22 @@
   },
   "type": "object",
   "additionalProperties": false,
+  "oneOf": [
+    { "properties": { "schema": { "const": "tvm.cells-trace.v1" }, "prefixes": false } },
+    {
+      "properties": { "schema": { "const": "tvm.cells-trace-delta.v1" }, "prefixes": { "type": "array" } },
+      "required": ["prefixes"]
+    }
+  ],
   "required": ["schema", "requestSha256", "cells", "frames", "tuples", "states", "events"],
   "properties": {
-    "schema": { "const": "tvm.cells-trace.v1" },
+    "schema": { "type": "string" },
+    "prefixes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 513,
+      "items": { "type": "integer", "minimum": 0, "maximum": 8192 }
+    },
     "requestSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
     "cells": {
       "type": "array",

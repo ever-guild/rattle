@@ -31,7 +31,18 @@ export function validateRequest(raw: unknown): Request {
 
 export function validateTrace(raw: unknown): Trace {
     requireEvidence(traceSchema(raw), ajv.errorsText(traceSchema.errors))
+    requireEvidence((raw as Trace).schema === 'tvm.cells-trace.v1', 'Expected complete cell states')
     return raw as Trace
+}
+
+export function validateRecord(
+    raw: Omit<Trace, 'schema'> & { schema: 'tvm.cells-trace-delta.v1'; prefixes: number[] }
+) {
+    requireEvidence(
+        traceSchema(raw) && raw.prefixes.length === raw.states.length,
+        'Invalid cell stack deltas'
+    )
+    return raw
 }
 
 export function validateOutcome(raw: unknown): Observation | Stop {

@@ -55,13 +55,14 @@ test('validates Lean reference halt and cutoff records and rejects malformed tag
             exitCode: 0,
             gasConsumed: '5',
             gasRemaining: '995',
+            stackCells: [boc],
             stack: [
                 { int: '0' },
                 { null: true },
                 { nan: true },
-                { cell: boc },
-                { slice: boc },
-                { builder: boc },
+                { cell: 0 },
+                { slice: 0 },
+                { builder: 0 },
                 { tuple: [{ int: '42' }] }
             ],
             committed: true,

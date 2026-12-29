@@ -163,3 +163,53 @@ test('replay rejects stale index pins and cross-profile request substitutions', 
     })
     assert.throws(() => replayRun(forged.bundle, forged.indexSha256), incomplete)
 })
+
+const code = (hex: string, refs: number[] = []): Cell => ({
+    bits: [...Buffer.from(hex, 'hex')].map((b) => b.toString(2).padStart(8, '0')).join(''),
+    refs
+})
+
+test('replays 201 full builders under the bundle limit and detects a reindexed prefix edit', (t) => {
+    const dir = scratch(t)
+    const codeBocHex = encodeBoc([
+        code('89c8ce' + '20'.repeat(100), [1, 2]),
+        { bits: '1'.repeat(1023), refs: [] },
+        code('20'.repeat(100))
+    ])
+    const saved = save(dir, { ...program('empty'), codeBocHex, gasLimit: '1000000', fuel: 256 })
+    assert.equal(saved.status, 0)
+    assert('observation' in saved)
+    assert.equal(saved.observation.stack.length, 201)
+    const { index, files } = filesFrom(saved.bundle)
+    const record = files['trace.json']
+    assert.equal(record.schema, 'tvm.cells-trace-delta.v1')
+    assert(index.files.find((f) => f.path === 'trace.json')!.bytes < 1 << 20)
+    let stack: unknown[] = []
+    for (const [i, state] of record.states.entries())
+        stack = [...stack.slice(0, record.prefixes[i]), ...state.stack]
+    assert.deepEqual(stack, saved.observation.stack)
+    assert.equal(replayRun(saved.bundle, saved.indexSha256).status, 0)
+    const lastPush = record.prefixes.indexOf(200)
+    assert(lastPush >= 0)
+    record.prefixes[lastPush]--
+    const changed = publish(dir, index.schema, files)
+    assert.throws(() => replay(changed.bundle, changed.indexSha256), incomplete)
+})
+
+test('an empty tuple is a node at the projection boundary, a scalar is a leaf', (t) => {
+    const dir = scratch(t)
+    for (const [head, n, status] of [
+        ['70', 64, 0],
+        ['6f00', 63, 0],
+        ['6f00', 64, 2]
+    ] as const) {
+        const codeBocHex = encodeBoc([code(head + '6f01'.repeat(60), [1]), code('6f01'.repeat(n - 60))])
+        const saved = save(dir, { ...program('empty'), codeBocHex, gasLimit: '1000000', fuel: 128 })
+        assert.equal(saved.status, status)
+        if (status === 2) {
+            assert('stop' in saved)
+            assert.equal(saved.stop.stage, 'projection')
+        }
+        assert.equal(replayRun(saved.bundle, saved.indexSha256).status, status)
+    }
+})

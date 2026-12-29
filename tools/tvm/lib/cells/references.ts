@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import { readCellsFift, type ProjectedValue } from '../../../../tvm-model/reference/fift/cells.ts'
+import { readCellsFift } from '../../../../tvm-model/reference/fift/cells.ts'
 import { canonical, digest, Failure, identity, model, parse, read, requireEvidence } from '../data.ts'
 import { fits } from '../profile.ts'
 import { runnerFields, validReferences, type References } from '../reference-set.ts'
-import { lock } from '../sources.ts'
+import { effectiveFiftSha256, lock, referenceOutputBytes } from '../sources.ts'
 import type { Capture } from '../references.ts'
 import { type Cell, cellInfo, decodeBoc } from './boc.ts'
 import { suffix } from './machine.ts'
@@ -13,7 +13,14 @@ import { validateLean } from './validate.ts'
 export const fixtures = join(model, 'fixtures', profile)
 const adapter = join(model, 'reference/lean/Cells.lean')
 const captureFile = join(fixtures, 'captures.json')
-type Value = ProjectedValue | { nan: true }
+type Value =
+    | { int: string }
+    | { null: true }
+    | { nan: true }
+    | { cell: number }
+    | { slice: number }
+    | { builder: number }
+    | { tuple: Value[] }
 type Lean = {
     steps: number
     observation: {
@@ -22,6 +29,7 @@ type Lean = {
         gasConsumed: string
         gasRemaining: string
         stack: Value[]
+        stackCells: string[]
         committed: boolean
         liveC4: string
         liveC5: string
@@ -60,13 +68,35 @@ function leanCell(hex: string) {
     return shape(cells, cells[0])
 }
 
-function leanValue(x: Value): unknown {
-    if ('int' in x) requireEvidence(fits(BigInt(x.int)), 'Out-of-range Lean integer')
-    if ('tuple' in x) return { tuple: x.tuple.map(leanValue) }
-    if ('cell' in x) return { cell: leanCell(x.cell) }
-    if ('builder' in x) return { builder: leanCell(x.builder) }
-    if ('slice' in x) return { slice: leanCell(x.slice) }
-    return x
+function leanStack(a: Lean['observation']) {
+    const cells = a.stackCells.map(leanCell)
+    const unique = new Set(cells.map(canonical))
+    requireEvidence(unique.size === cells.length, 'Duplicate Lean stack cell')
+    let next = 0,
+        count = 0
+    function visit(x: Value, depth: number) {
+        requireEvidence(++count <= 8192, 'Too many projected Lean items')
+        if ('int' in x) requireEvidence(fits(BigInt(x.int)), 'Out-of-range Lean integer')
+        if ('tuple' in x) {
+            requireEvidence(depth < 64, 'Lean tuple depth exceeded')
+            for (const child of x.tuple) visit(child, depth + 1)
+        }
+        const id = 'cell' in x ? x.cell : 'builder' in x ? x.builder : 'slice' in x ? x.slice : undefined
+        if (id !== undefined) {
+            requireEvidence(id <= next && id < cells.length, 'Dangling or reordered Lean stack cell')
+            if (id === next) next++
+        }
+    }
+    for (const entry of a.stack) visit(entry, 0)
+    requireEvidence(next === cells.length, 'Unused Lean stack cell')
+    return cells
+}
+
+// One root, a one-byte reference index, at most two payload-size bytes.
+// The projection shares values by structure even across distinct type tags.
+function hexBytes(x: ReturnType<typeof shape>) {
+    const payload = x.table.reduce((n, r) => n + 2 + Math.ceil(r.bits.length / 8) + r.refs.length, 0)
+    return 2 * (12 + payload)
 }
 
 // A tuple can duplicate an earlier tuple, so bounding the length of the
@@ -74,6 +104,8 @@ function leanValue(x: Value): unknown {
 export function projection(o: Observation) {
     let count = 0
     const cache = new Map<Cell, ReturnType<typeof shape>>()
+    const stackCells: ReturnType<typeof shape>[] = []
+    const indices = new Map<string, number>()
     function describe(row: Cell) {
         let s = cache.get(row)
         if (!s) {
@@ -83,22 +115,40 @@ export function projection(o: Observation) {
         return s
     }
     function value(v: Item, hashOnly: boolean, depth: number): unknown {
-        if (depth > 64 || ++count > 8192) outside('Stack projection exceeds the tuple depth or size limit')
+        if (('tuple' in v && depth >= 64) || ++count > 8192)
+            outside('Stack projection exceeds the tuple depth or size limit')
         if ('cont' in v) return outside('Final continuations have no common runner projection')
         if ('tuple' in v) return { tuple: o.tuples[v.tuple].map((x) => value(x, hashOnly, depth + 1)) }
         if ('int' in v || 'null' in v) return v
         const tag = 'builder' in v ? 'builder' : 'slice' in v ? 'slice' : 'cell'
         const row = 'cell' in v ? o.cells[v.cell] : 'slice' in v ? suffix(o.cells, v.slice) : v.builder
         const info = describe(row)
-        return { [tag]: hashOnly ? info.hash : info }
+        if (hashOnly) return { [tag]: info.hash }
+        const key = canonical(info)
+        let id = indices.get(key)
+        if (id === undefined) {
+            id = stackCells.push(info) - 1
+            indices.set(key, id)
+        }
+        return { [tag]: id }
     }
     const stack = o.stack.map((v) => value(v, false, 0))
     count = 0
     const hashes = o.stack.map((v) => value(v, true, 0))
     const cell = (id: number) => describe(o.cells[id])
     const c = o.committedState
+    // Include the four register BoCs and bound the fixed JSON keys, scalar
+    // metadata and newline. Refuse a wide projection before starting a runner.
+    const registers = [o.liveC4, o.liveC5, ...(c ? [c.c4, c.c5] : [])]
+    const bytes =
+        1024 +
+        JSON.stringify(stack).length +
+        stackCells.reduce((n, x) => n + 3 + hexBytes(x), 0) +
+        registers.reduce((n, id) => n + hexBytes(cell(id)), 0)
+    if (bytes > referenceOutputBytes) outside('Lean stack projection exceeds the runner byte limit')
     return {
         stack,
+        stackCells,
         hashes,
         liveC4: cell(o.liveC4),
         liveC5: cell(o.liveC5),
@@ -116,7 +166,10 @@ export function inspectPair(c: Candidate, capture: Capture) {
     )
     for (const result of [capture.lean, capture.fift])
         requireEvidence(
-            result.status === 0 && result.signal === null && result.error === undefined,
+            result.status === 0 &&
+                result.signal === null &&
+                result.error === undefined &&
+                Buffer.byteLength(result.stdout) <= referenceOutputBytes,
             'Runner did not finish'
         )
     const lean = validateLean(parse(capture.lean.stdout)) as Lean
@@ -130,7 +183,7 @@ export function inspectPair(c: Candidate, capture: Capture) {
         'Inconsistent Lean exit, gas or commit'
     )
     const expected = projection(o)
-    const actual = a.stack.map(leanValue)
+    const stackCells = leanStack(a)
     const live4 = leanCell(a.liveC4),
         live5 = leanCell(a.liveC5)
     const snapshot = a.committedState
@@ -145,12 +198,13 @@ export function inspectPair(c: Candidate, capture: Capture) {
     field('/exitCode', o.exitCode, a.exitCode)
     field('/exitCode', o.exitCode, b.exitCode, 'fift')
     field('/vmRaw', o.vmRaw, a.vmRaw)
-    field('/stack/length', expected.stack.length, actual.length)
+    field('/stack/length', expected.stack.length, a.stack.length)
     field('/stack/length', expected.stack.length, b.stack.length, 'fift')
     for (const [i, x] of expected.stack.entries()) {
-        field('/stack/' + i, x, actual[i])
+        field('/stack/' + i, x, a.stack[i])
         field('/stack/' + i, expected.hashes[i], b.stack[i], 'fift')
     }
+    field('/stackCells', expected.stackCells, stackCells)
     field('/gasConsumed', o.gasConsumed, a.gasConsumed)
     field('/gasConsumed', o.gasConsumed, b.gasConsumed, 'fift')
     field('/gasRemaining', o.gasRemaining, a.gasRemaining)
@@ -209,11 +263,7 @@ export function readPairs(value: unknown, cases: Request[], fift?: string) {
         const expected = cases.length === 1 ? archived(cases[0]) : archive()
         requireEvidence(expected && canonical(value) === canonical(expected), 'Changed pinned cell capture')
         requireEvidence(!fift || value.binaries.fift === fift, 'Unexpected archive Fift identity')
-    } else
-        requireEvidence(
-            value.binaries.fift === (fift ?? lock.fift.referenceBuildSha256),
-            'Wrong Fift identity'
-        )
+    } else requireEvidence(value.binaries.fift === effectiveFiftSha256(fift), 'Wrong Fift identity')
     for (const [i, input] of cases.entries())
         requireEvidence(identity(input) === value.runs[i].inputSha256, 'Misbound capture for ' + input.case)
     return value

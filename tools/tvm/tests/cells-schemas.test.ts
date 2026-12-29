@@ -86,12 +86,8 @@ test('cells wire schemas accept hand-built valid payloads and reject invalid var
             exitCode: 0,
             gasConsumed: '5',
             gasRemaining: '-4',
-            stack: [
-                { cell: 'b5ee9c72010101010002000000' },
-                { slice: 'b5ee9c72010101010002000000' },
-                { builder: 'b5ee9c72010101010002000000' },
-                { tuple: [{ int: '42' }, { null: true }] }
-            ],
+            stackCells: ['b5ee9c72010101010002000000'],
+            stack: [{ cell: 0 }, { slice: 0 }, { builder: 0 }, { tuple: [{ int: '42' }, { null: true }] }],
             committed: false,
             liveC4: 'b5ee9c72010101010002000000',
             liveC5: 'b5ee9c72010101010002000000',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { archive, compare, inspectPair, readPairs } from '../lib/cells/references.ts'
+import { archive, compare, inspectPair, projection, readPairs } from '../lib/cells/references.ts'
 import { candidate } from '../lib/cells/gate.ts'
 import { encodeBoc } from '../lib/cells/boc.ts'
 import { Failure, identity, model, read } from '../lib/data.ts'
@@ -96,10 +96,10 @@ test('keeps committed cells distinct from changed live C4/C5', () => {
 
 test('compares bit order from the canonical BoC, not only a stack tag', () => {
     const { result } = inspected('tuples', (output) => {
-        output.observation.stack[2].cell = encodeBoc([{ bits: '0', refs: [] }])
+        output.observation.stackCells[output.observation.stack[2].cell] = encodeBoc([{ bits: '0', refs: [] }])
     })
     assert.equal(result.comparison, 'mismatch')
-    assert.equal(result.firstDifference?.path, '/stack/2')
+    assert.equal(result.firstDifference?.path, '/stackCells')
 })
 
 test('detects changed tuple nesting and changed nested value type', () => {
@@ -118,7 +118,7 @@ test('detects changed tuple nesting and changed nested value type', () => {
 test('classifies a noncanonical BoC as incomplete evidence', () => {
     const { c, altered } = alteredPair('tuples', (output) => {
         const valid = encodeBoc([{ bits: '1', refs: [] }])
-        output.observation.stack[2].cell = valid.slice(0, -2) + '80'
+        output.observation.stackCells[output.observation.stack[2].cell] = valid.slice(0, -2) + '80'
     })
     assert.throws(() => inspectPair(c, altered), Failure)
     assert.equal(compare(c, { ...pairs, origin: 'fresh', runs: [altered] }).comparison, 'incomplete')
@@ -150,4 +150,59 @@ test('does not allow a pinned pair to be rebound to a different request identity
     const run = json(capture)
     run.inputSha256 = identity(rebound)
     assert.throws(() => readPairs({ ...json(pinned), runs: [run] }, [rebound]), Failure)
+})
+
+test('4096 large leaves use one exact BoC in the Lean transport', () => {
+    const hex = '88' + '206f02'.repeat(12)
+    const bits = [...Buffer.from(hex, 'hex')].map((b) => b.toString(2).padStart(8, '0')).join('')
+    const data = { bits: '1'.repeat(1023), refs: [] }
+    const input = {
+        ...item('empty').input,
+        case: 'large-tuple',
+        codeBocHex: encodeBoc([{ bits, refs: [1] }, data]),
+        gasLimit: '1000000',
+        fuel: 512
+    }
+    const { outcome } = candidate(input)
+    assert.equal(outcome.kind, 'halt')
+    if (outcome.kind !== 'halt') return
+    const view = projection(outcome)
+    assert.equal(view.stackCells.length, 1)
+    assert.deepEqual(view.stackCells[0].table, [data])
+    assert.equal(JSON.stringify(view.stack).match(/"cell":0/g)?.length, 4096)
+    assert(JSON.stringify({ stack: view.stack, stackCells: [encodeBoc([data])] }).length < 100000)
+})
+
+test('incomplete Lean tables cannot hide behind an unchanged result', () => {
+    for (const mutate of [
+        (o: any) => {
+            o.stackCells = []
+        },
+        (o: any) => {
+            o.stackCells.push(o.stackCells[0])
+        },
+        (o: any) => {
+            o.stackCells.push(encodeBoc([{ bits: '110101', refs: [] }]))
+        },
+        (o: any) => {
+            o.stack[2].cell = o.stackCells.length
+        }
+    ]) {
+        const { c, altered } = alteredPair('tuples', (r) => mutate(r.observation))
+        assert.throws(() => inspectPair(c, altered), Failure)
+    }
+})
+
+test('a wide table of distinct subgraphs stops at projection before spawning Lean', () => {
+    const { outcome } = candidate(item('empty').input)
+    assert.equal(outcome.kind, 'halt')
+    if (outcome.kind !== 'halt') return
+    const cells = Array.from({ length: 63 }, (_, i) => ({
+        bits: i.toString(2).padStart(1023, '0'),
+        refs: i ? [i - 1] : []
+    }))
+    const stack = Array.from({ length: 64 }, (_, i) => ({
+        builder: { bits: i.toString(2).padStart(7, '0'), refs: [62] }
+    }))
+    assert.throws(() => projection({ ...outcome, cells, stack }), /runner byte limit/)
 })

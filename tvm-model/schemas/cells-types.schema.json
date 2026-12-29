@@ -242,19 +242,19 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["cell"],
-          "properties": { "cell": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" } }
+          "properties": { "cell": { "type": "integer", "minimum": 0, "maximum": 8191 } }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["slice"],
-          "properties": { "slice": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" } }
+          "properties": { "slice": { "type": "integer", "minimum": 0, "maximum": 8191 } }
         },
         {
           "type": "object",
           "additionalProperties": false,
           "required": ["builder"],
-          "properties": { "builder": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" } }
+          "properties": { "builder": { "type": "integer", "minimum": 0, "maximum": 8191 } }
         },
         {
           "type": "object",

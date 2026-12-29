@@ -8,8 +8,8 @@ import { captureAll, type References } from '../reference-set.ts'
 import { checkEvidence, lock } from '../sources.ts'
 import { assumptions, candidate, contract, environment, prepare, request } from './gate.ts'
 import { archived, compare, readPairs } from './references.ts'
-import { profile, type Candidate, type Observation } from './types.ts'
-import { validateOutcome } from './validate.ts'
+import { profile, type Candidate, type Observation, type Trace } from './types.ts'
+import { validateOutcome, validateRecord } from './validate.ts'
 
 type Mode = 'run' | 'prove' | 'compare'
 const schema = (name: string) => read<object>(join(model, 'schemas', 'cells-' + name + '.schema.json'))
@@ -23,6 +23,27 @@ const skipped: Judgment = {
     coreRecheck: 'not-run'
 }
 type Prepared = ReturnType<typeof prepare>
+
+// A stack commonly changes only at its top. Retain the longest equal
+// bottom prefix of the previous state and store just the new suffix.
+// Replay rebuilds this representation from execution, never from untrusted
+// prefix counts. AnTT and the proof digest still see every complete state.
+function record(trace: Trace) {
+    const prefixes: number[] = []
+    const states = trace.states.map((state, i) => {
+        const previous = trace.states[i - 1]?.stack ?? []
+        let keep = 0
+        while (
+            keep < previous.length &&
+            keep < state.stack.length &&
+            isDeepStrictEqual(previous[keep], state.stack[keep])
+        )
+            keep++
+        prefixes.push(keep)
+        return { ...state, stack: state.stack.slice(keep) }
+    })
+    return validateRecord({ ...trace, schema: 'tvm.cells-trace-delta.v1', prefixes, states })
+}
 
 function documents(
     mode: Mode,
@@ -105,7 +126,7 @@ function documents(
         'environment.json': environment,
         'lock.json': lock,
         'request.json': input,
-        'trace.json': trace,
+        'trace.json': record(trace),
         'report.json': report,
         [halted ? 'observation.json' : 'stop.json']: outcome,
         ...(proof ? { 'proof.json': proof } : {}),

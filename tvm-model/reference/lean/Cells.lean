@@ -10,16 +10,24 @@ private def cellBocHex (c : Cell) : IO Json := do
   | some hex => pure (.str hex)
   | none => throw (IO.userError "cellToBocHex failed")
 
-private def valueJson : Nat → Value → IO Json
+-- A tuple can repeat the same large leaf thousands of times. Keep exact
+-- BoCs once, in first-use order, and preserve the type tag at each use.
+private def intern (c : Cell) : StateT (Array Cell) IO Json := do
+  let cells ← get
+  if let some i := cells.findIdx? (· == c) then return toJson i
+  set (cells.push c)
+  return toJson cells.size
+
+private def valueJson : Nat → Value → StateT (Array Cell) IO Json
   | _, .null => pure <| Json.mkObj [("null", .bool true)]
   | _, .int .nan => pure <| Json.mkObj [("nan", .bool true)]
   | _, .int (.num n) => pure <| Json.mkObj [("int", .str (toString n))]
   | _, .cell c => do
-      pure <| Json.mkObj [("cell", ← cellBocHex c)]
+      pure <| Json.mkObj [("cell", ← intern c)]
   | _, .slice s => do
-      pure <| Json.mkObj [("slice", ← cellBocHex s.toCellRemaining)]
+      pure <| Json.mkObj [("slice", ← intern s.toCellRemaining)]
   | _, .builder b => do
-      pure <| Json.mkObj [("builder", ← cellBocHex b.finalize)]
+      pure <| Json.mkObj [("builder", ← intern b.finalize)]
   | 0, .tuple _ => throw (IO.userError "tuple projection depth exceeded")
   | fuel + 1, .tuple values => do
       let projected ← values.mapM (valueJson fuel)
@@ -33,7 +41,7 @@ private def observe (raw : Int) (st : VmState) (steps : Nat) : IO Json := do
   let committed ← if st.cstate.committed then
     cellPairJson st.cstate.c4 st.cstate.c5
   else pure Json.null
-  let stack ← st.stack.mapM (valueJson tupleProjectionFuel)
+  let (stack, cells) ← (st.stack.mapM (valueJson tupleProjectionFuel)).run #[]
   return Json.mkObj [
     ("steps", toJson steps),
     ("observation", Json.mkObj [
@@ -41,7 +49,7 @@ private def observe (raw : Int) (st : VmState) (steps : Nat) : IO Json := do
       ("vmRaw", toJson raw), ("exitCode", toJson (-1 - raw)),
       ("gasConsumed", .str (toString st.gas.gasConsumed)),
       ("gasRemaining", .str (toString st.gas.gasRemaining)),
-      ("stack", .arr stack),
+      ("stack", .arr stack), ("stackCells", .arr (← cells.mapM cellBocHex)),
       ("committed", .bool st.cstate.committed),
       ("liveC4", ← cellBocHex st.regs.c4), ("liveC5", ← cellBocHex st.regs.c5),
       ("committedState", committed)

@@ -15,6 +15,7 @@
         "gasConsumed",
         "gasRemaining",
         "stack",
+        "stackCells",
         "committed",
         "liveC4",
         "liveC5",
@@ -27,6 +28,11 @@
         "exitCode": { "type": "integer" },
         "gasConsumed": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
         "gasRemaining": { "$ref": "cells-types.schema.json#/$defs/decimal" },
+        "stackCells": {
+          "type": "array",
+          "maxItems": 8192,
+          "items": { "type": "string", "pattern": "^(?:[0-9a-f]{2})+$" }
+        },
         "stack": {
           "type": "array",
           "maxItems": 8192,

@@ -16,7 +16,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"396\",\"gasRemaining\":\"999604\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c720101010100030000012b\",\"liveC5\":\"b5ee9c720101010100040000038540\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"vmRaw\":-8},\"steps\":12}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"396\",\"gasRemaining\":\"999604\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c720101010100030000012b\",\"liveC5\":\"b5ee9c720101010100040000038540\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":12}\n",
         "stderr": ""
       },
       "fift": {
@@ -44,7 +44,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-1178\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"vmRaw\":13},\"steps\":9}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-1178\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":9}\n",
         "stderr": ""
       },
       "fift": {
@@ -72,7 +72,7 @@
       "lean": {
         "status": 0,
         "signal": null,
-        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-778\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"vmRaw\":13},\"steps\":9}\n",
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-778\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":9}\n",
         "stderr": ""
       },
       "fift": {

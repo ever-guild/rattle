@@ -25,6 +25,8 @@
     "order": "bottom-first",
     "maxTupleDepth": 64,
     "maxExpandedItems": 8192,
+    "maxRunnerBytes": 1048576,
+    "leanStackCells": "first-use order, structurally interned BoCs",
     "maxCellsPerValue": 64,
     "values": ["int257", "null", "cell", "slice", "builder", "tuple"],
     "slice": "remaining bits and references",

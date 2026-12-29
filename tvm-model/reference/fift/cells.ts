@@ -12,7 +12,6 @@ export type ProjectedValue =
 const MAX_TUPLE_DEPTH = 64
 
 function value(token: string, depth = 0): ProjectedValue {
-    requireEvidence(depth <= MAX_TUPLE_DEPTH, 'Fift tuple depth exceeded')
     if (token === 'null') return { null: true }
     const integer = /^int:(0|-?[1-9][0-9]{0,77})$/.exec(token)?.[1]
     if (integer !== undefined) {
@@ -33,6 +32,7 @@ function value(token: string, depth = 0): ProjectedValue {
     // nested tuple cannot be mistaken for outer tuple elements.
     const header = /^tuple\[(0|[1-9][0-9]*)\]\{/.exec(token)
     requireEvidence(header, 'Invalid Fift stack value')
+    requireEvidence(depth < MAX_TUPLE_DEPTH, 'Fift tuple depth exceeded')
     const count = Number(header[1])
     requireEvidence(Number.isSafeInteger(count) && count <= 1024, 'Invalid Fift tuple count')
     let pos = header[0].length
