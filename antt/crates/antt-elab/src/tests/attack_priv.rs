@@ -1890,7 +1890,14 @@ fn a_leaf_that_comes_with_a_term_is_read_as_a_files_and_begins_at_a_library() {
         ("F.AdvisedForAPathTaken", ""),
         (
             "F.NoKit",
-            "`omega` builds its proofs from theorems that come with the native extension `nat`, and this call does not have them; if `nat` is on, add `from Prim.Native.Nat.Arith use arith`",
+            concat!(
+                "`omega` builds its proofs from theorems that come with the native extension `nat`, ",
+                "and this call does not have them. antt cannot tell what a path or a tactic's call ",
+                "in this module means, since it leads into a module that cannot be used here ",
+                "(module `Prim.Native.Nat.Arith`: the tactic requires the set `Prim.Native.Nat.Arith.arith`, ",
+                "but the declared set could not be resolved through this module's imports); ",
+                "if `nat` is on, add `from Prim.Native.Nat.Arith use arith`",
+            ),
         ),
         (
             "F.PrivateChild",
