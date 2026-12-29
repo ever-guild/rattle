@@ -11,7 +11,10 @@ trap 'rm -f "$inputs"' EXIT
 git ls-files --format="$PWD/%(path)" -- tools/tvm tvm-model spec/tvm.spec.md spec/k.spec.md >> "$inputs"
 for file in tools/tvm/lib/acceptance.ts tvm-model/consumer/src/P09.antt \
     tvm-model/antt/src/Observation.antt tvm-model/schemas/acceptance.schema.json \
-    tvm-model/profiles/oracle60-v1.json tvm-model/sources.lock.json; do
+    tvm-model/profiles/oracle60-v1.json tvm-model/sources.lock.json \
+    tools/tvm/lib/cells/qualification.ts tvm-model/consumer/src/Cells.antt \
+    tvm-model/antt/src/CellStep.antt tvm-model/schemas/cells-acceptance.schema.json \
+    tvm-model/reference/lean/Cells.lean tvm-model/fixtures/cp0-cells-v1/origins.json; do
     grep -Fxq "$PWD/$file" "$inputs"
 done
 printf '%s\n' "$PWD/antt/Cargo.lock" "$PWD/antt/crates/antt-core/src/main.rs" >> "$inputs"

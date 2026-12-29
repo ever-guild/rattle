@@ -443,7 +443,7 @@ jobs:
         run: |
           test -x antt/target/debug/antt-core
           node tools/tvm/rounding.ts --antt antt/target/debug/antt
-      - name: Check P01 through P09 and all 280 concrete programs with both kernels
+      - name: Check P01 through P09, 280 arithmetic programs and 90 cell programs with both kernels
         if: needs.changes.outputs.warm_only != 'true'
         env:
           RATTLE_TVM_ANTT: antt/target/debug/antt
@@ -451,7 +451,8 @@ jobs:
         run: |
           node --test --test-concurrency=1 tools/tvm/tests/p01.test.ts \
             tools/tvm/tests/p02.test.ts tools/tvm/tests/rules.test.ts tools/tvm/tests/mixed.test.ts \
-            tools/tvm/tests/proof.test.ts tools/tvm/tests/acceptance.test.ts
+            tools/tvm/tests/proof.test.ts tools/tvm/tests/acceptance.test.ts \
+            tools/tvm/tests/cells-proof.test.ts
       - name: Compare all steps and reject two changed rules
         if: needs.changes.outputs.warm_only != 'true'
         run: |
@@ -481,7 +482,7 @@ jobs:
       - name: Build and test the independent runners
         if: steps.donors.outcome == 'success'
         run: bash tools/tvm/reference-build.sh
-      - name: Qualify the merged arithmetic profile and verify the receipt offline
+      - name: Qualify the merged arithmetic profile
         if: steps.donors.outcome == 'success'
         run: |
           set -euo pipefail
@@ -493,11 +494,27 @@ jobs:
           pin=$(jq -er '.receiptSha256' "$out/qualification.json")
           test "$(jq -er .revision "$receipt")" = "$GITHUB_SHA"
           cp -R "$(dirname "$receipt")" "$out/"
-          env -u TVM_SOURCES node tools/tvm/cli.ts verify-receipt --receipt "$out/cp0-arith-v1/receipt.json" \
-            --receipt-sha256 "$pin" --json | tee "$out/verification.json"
-          tar -C antt/target/debug -czf "$out/checkers.tar.gz" antt antt-core
           printf 'TVM cp0-arith-v1 at %s (12/919)\n\nReceipt SHA-256 %s\n' "$GITHUB_SHA" "$pin" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish the verified receipt, raw evidence and matching checkers
+      - name: Qualify ordinary cells and verify both receipts offline
+        if: steps.donors.outcome == 'success'
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/tvm-qualification"
+          baseline=$(jq -er '.receiptSha256' "$out/qualification.json")
+          fift=$(sha256sum < "$TVM_SOURCES/build/crypto/fift" | cut -d' ' -f1)
+          node tools/tvm/cli.ts accept --profile cp0-cells-v1 --baseline-sha256 "$baseline" \
+            --fift-sha256 "$fift" --json | tee "$out/cells-qualification.json"
+          receipt=$(jq -er '.receipt' "$out/cells-qualification.json")
+          pin=$(jq -er '.receiptSha256' "$out/cells-qualification.json")
+          test "$(jq -er .revision "$receipt")" = "$GITHUB_SHA"
+          cp -R "$(dirname "$receipt")" "$out/"
+          env -u TVM_SOURCES node tools/tvm/cli.ts verify-receipt --receipt "$out/cp0-cells-v1/receipt.json" \
+            --receipt-sha256 "$pin" --json | tee "$out/cells-verification.json"
+          jq -e --arg pin "$baseline" '.baselineVerification | select(.verified and .receiptSha256 == $pin)' \
+            "$out/cells-verification.json" > "$out/verification.json"
+          tar -C antt/target/debug -czf "$out/checkers.tar.gz" antt antt-core
+          printf 'TVM cp0-cells-v1 at %s (36 bounded variants)\n\nReceipt SHA-256 %s\n' "$GITHUB_SHA" "$pin" >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish both verified receipts, raw evidence and matching checkers
         if: steps.donors.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
