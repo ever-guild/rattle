@@ -111,7 +111,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["id", "sites", "reached"],
+        "required": ["id", "sites", "reached", "exhausted"],
         "properties": {
           "id": {
             "enum": ["implicit-ret", "implicit-jmpref"]
@@ -124,6 +124,11 @@
           "reached": {
             "type": "integer",
             "minimum": 1,
+            "maximum": 46080
+          },
+          "exhausted": {
+            "type": "integer",
+            "minimum": 0,
             "maximum": 46080
           }
         }

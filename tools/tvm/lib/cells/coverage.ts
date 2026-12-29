@@ -21,6 +21,7 @@ type EvidenceRow = {
     sites: number
     positive: string[]
     exceptions: string[]
+    exhausted: string[]
 }
 
 type ImplicitStep = {
@@ -31,6 +32,7 @@ type ImplicitStep = {
     bit?: number
     ref?: number
     event?: number
+    exhausted?: boolean
     path: string
 }
 
@@ -116,6 +118,7 @@ function checkCandidate(candidate: Candidate, byId: Map<string, LedgerRow>) {
 
     const positive = new Map<string, Set<string>>()
     const exceptions = new Map<string, Set<string>>()
+    const exhausted = new Map<string, Set<string>>()
     for (const [eventIndex, event] of trace.events.entries()) {
         const eventPath = `${path}/trace/events/${eventIndex}`
         requireEvidence(
@@ -147,6 +150,32 @@ function checkCandidate(candidate: Candidate, byId: Map<string, LedgerRow>) {
         )
 
         const id = event.instruction.id
+        const after = trace.states[event.after]
+        if (event.kind === 'exhaustion') {
+            requireEvidence(
+                after &&
+                    'halted' in after.cc &&
+                    after.cc.halted === -14 &&
+                    eventIndex === trace.events.length - 1 &&
+                    BigInt(after.paid) > BigInt(input.gasLimit) &&
+                    event.gasBefore === String(BigInt(input.gasLimit) - BigInt(pcState.paid)) &&
+                    event.gasAfter === String(BigInt(input.gasLimit) - BigInt(after.paid)) &&
+                    event.charge === String(BigInt(after.paid) - BigInt(pcState.paid)) &&
+                    canonical(after.stack) === canonical([{ int: after.paid }]) &&
+                    candidate.outcome.kind === 'halt' &&
+                    candidate.outcome.exitCode === -14 &&
+                    candidate.outcome.vmRaw === 13 &&
+                    candidate.outcome.gasConsumed === after.paid &&
+                    candidate.outcome.gasRemaining === event.gasAfter,
+                `${eventPath}/exhaustion`
+            )
+        } else {
+            requireEvidence(after && !('halted' in after.cc), `${eventPath}/halted transition`)
+            requireEvidence(
+                (event.kind === 'exception') === (event.exception !== null),
+                `${eventPath}/exception`
+            )
+        }
         if (isImplicit(id)) {
             requireEvidence(event.instruction.bits === '', `${eventPath}/instruction/bits`)
             requireEvidence(
@@ -160,6 +189,7 @@ function checkCandidate(candidate: Candidate, byId: Map<string, LedgerRow>) {
             implicit.push({
                 case: caseId,
                 source: 'runtime',
+                exhausted: event.kind === 'exhaustion',
                 id,
                 cell: pc.cell,
                 bit: pc.bit,
@@ -181,21 +211,24 @@ function checkCandidate(candidate: Candidate, byId: Map<string, LedgerRow>) {
             event.kind === 'instruction' || event.kind === 'exception' || event.kind === 'exhaustion',
             `${eventPath}/kind`
         )
-        if (event.kind === 'instruction') requireEvidence(event.exception === null, `${eventPath}/exception`)
-        if (event.kind === 'exception') requireEvidence(event.exception !== null, `${eventPath}/exception`)
+        if (event.kind === 'exhaustion') {
+            const cases = exhausted.get(id) ?? new Set<string>()
+            cases.add(caseId)
+            exhausted.set(id, cases)
+        }
         if (event.kind === 'instruction' || (id === 'THROW_SHORT' && event.kind === 'exception')) {
             const cases = positive.get(id) ?? new Set<string>()
             cases.add(caseId)
             positive.set(id, cases)
         }
-        if (event.kind === 'exception') {
+        if (event.exception !== null) {
             const cases = exceptions.get(id) ?? new Set<string>()
             cases.add(caseId)
             exceptions.set(id, cases)
         }
     }
 
-    return { closure, counts, positive, exceptions, implicit }
+    return { closure, counts, positive, exceptions, exhausted, implicit }
 }
 
 /** Build the bounded T4 closure and reached-step coverage overlay for cell candidates. */
@@ -211,8 +244,14 @@ export function coverage(cases: Candidate[]) {
             sites: number
             positive: Set<string>
             exceptions: Set<string>
+            exhausted: Set<string>
         }
-    >(cellIds.map((id) => [id, { sites: 0, positive: new Set(), exceptions: new Set() }]))
+    >(
+        cellIds.map((id) => [
+            id,
+            { sites: 0, positive: new Set(), exceptions: new Set(), exhausted: new Set() }
+        ])
+    )
     const closures: { case: string; bocSha256: string; closure: CodeClosure }[] = []
     const implicit: ImplicitStep[] = []
 
@@ -229,6 +268,7 @@ export function coverage(cases: Candidate[]) {
             row.sites += checked.counts.get(id) ?? 0
             for (const caseId of checked.positive.get(id) ?? []) row.positive.add(caseId)
             for (const caseId of checked.exceptions.get(id) ?? []) row.exceptions.add(caseId)
+            for (const caseId of checked.exhausted.get(id) ?? []) row.exhausted.add(caseId)
         }
     }
 
@@ -245,7 +285,8 @@ export function coverage(cases: Candidate[]) {
             family: byId.get(id)!.family,
             sites: acc.sites,
             positive,
-            exceptions: [...acc.exceptions].sort(compare)
+            exceptions: [...acc.exceptions].sort(compare),
+            exhausted: [...acc.exhausted].sort(compare)
         }
     })
 

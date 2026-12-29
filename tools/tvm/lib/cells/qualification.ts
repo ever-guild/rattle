@@ -104,7 +104,10 @@ export function cellInventory(sources?: string) {
         implicit: ['implicit-ret', 'implicit-jmpref'].map((id) => ({
             id,
             sites: ledger.implicit.filter((e) => e.id === id && e.source === 'static').length,
-            reached: ledger.implicit.filter((e) => e.id === id && e.source === 'runtime').length
+            reached: ledger.implicit.filter((e) => e.id === id && e.source === 'runtime' && !e.exhausted)
+                .length,
+            exhausted: ledger.implicit.filter((e) => e.id === id && e.source === 'runtime' && e.exhausted)
+                .length
         }))
     }
     requireEvidence(validInventory(result), 'Invalid cells inventory')

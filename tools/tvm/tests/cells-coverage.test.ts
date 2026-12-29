@@ -23,6 +23,21 @@ test('T4 coverage checks 36 IDs and derives groups from verified reached cases',
         report.rows.map((row) => row.id).toSorted()
     )
     assert.ok(report.rows.every((row) => row.sites > 0 && row.positive.length > 0))
+    const refSlice = report.rows.find((row) => row.id === 'PUSHREFSLICE')!
+    assert.ok(refSlice.exhausted.includes('load-gas-17'))
+    assert.ok(refSlice.exhausted.includes('load-gas-118'))
+    assert.ok(!refSlice.positive.includes('load-gas-17'))
+    assert.ok(refSlice.positive.includes('load-gas-118'))
+    assert.deepEqual(
+        byCase(candidates(), 'load-gas-118').trace.events.map((event) => event.kind),
+        ['instruction', 'exhaustion']
+    )
+    const exhaustedThrow = report.rows.find((row) => row.id === 'THROW_SHORT')!
+    assert.ok(exhaustedThrow.exhausted.includes('transfer-gas'))
+    assert.ok(exhaustedThrow.exceptions.includes('transfer-gas'))
+    assert.ok(!exhaustedThrow.positive.includes('transfer-gas'))
+    assert.ok(exhaustedThrow.positive.includes('throw-zero'))
+    assert.ok(exhaustedThrow.exceptions.includes('throw-zero'))
     assert.equal(report.groups.length, 7)
     assert.equal(
         report.groups.reduce((sum, group) => sum + group.covered.length, 0),
@@ -56,6 +71,10 @@ test('the offline CLI lists all per-group differences and both implicit transiti
     assert.deepEqual(result.groups, ledger.groups)
     assert.deepEqual(result.coverage, ledger.rows)
     assert.deepEqual(
+        result.implicit.map((row: { exhausted: number }) => row.exhausted),
+        [3, 0]
+    )
+    assert.deepEqual(
         result.implicit.map((r: { id: string }) => r.id),
         ['implicit-ret', 'implicit-jmpref']
     )
@@ -76,6 +95,36 @@ test('rejects a changed runtime opcode ID or exact bits at its trace path', () =
     const secondEvent = second.trace.events.find((event) => event.instruction !== null)!
     secondEvent.instruction!.bits = '00000000'
     assert.throws(() => coverage(changedBits), /\/cases\/copy-0\/trace\/events\/\d+\/instruction/)
+})
+
+test('rejects gas-exhausted steps relabeled as successful instructions or forged gas', () => {
+    const relabeled = candidates()
+    const limited = byCase(relabeled, 'load-gas-17')
+    limited.trace.events.find((row) => row.kind === 'exhaustion')!.kind = 'instruction'
+    assert.throws(() => coverage(relabeled), /\/cases\/load-gas-17\/trace\/events\/\d+\/halted transition/)
+
+    const forged = candidates()
+    const event = byCase(forged, 'load-gas-17').trace.events.find((row) => row.kind === 'exhaustion')!
+    event.gasAfter = '0'
+    assert.throws(() => coverage(forged), /\/cases\/load-gas-17\/trace\/events\/\d+\/exhaustion/)
+})
+
+test('reports exhaustion at implicit return separately from reached returns', () => {
+    const all = candidates()
+    const empty = byCase(all, 'empty').input
+    const limitedReturn = execute({ ...empty, case: 'return-gas-4', gasLimit: '4' })
+    const report = coverage([...all, limitedReturn])
+    const reached = report.implicit.find(
+        (step) => step.id === 'implicit-ret' && step.source === 'runtime' && !step.exhausted
+    )
+    const exhausted = report.implicit.filter(
+        (step) => step.id === 'implicit-ret' && step.source === 'runtime' && step.exhausted
+    )
+    assert.ok(reached)
+    assert.deepEqual(
+        exhausted.map((e) => e.case),
+        ['create-gas-536', 'load-gas-161', 'load-gas-165', 'return-gas-4']
+    )
 })
 
 test('fails when a mandatory ID loses all successful runtime events', () => {
