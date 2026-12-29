@@ -53,7 +53,7 @@ mod _ (m : Module) (slot address : ℕ) (tail : Bytes) (parent : Frame) (cs : Li
   check request base st =
       active (frame 1 (allocate tail) [] (locals request base (bytes request)) []) (parent ∷ cs) st
 
-  abbrev held : Bytes → Frame
+  abbrev pub held : Bytes → Frame
   held stack = frame 1 (taken (allocate tail)) stack (locals 0 0 2162688) [ exit 0 (allocate tail) 0 ]
 
   abbrev pub pop : Code → Store → Config
@@ -82,7 +82,7 @@ mod _ (m : Module) (slot address : ℕ) (tail : Bytes) (parent : Frame) (cs : Li
       next (plain (unary-step eqz32)) (
       rw ((eqb-eq-false_iff base 0).1 (λ bad. omega)) (next (if-skipped (missing tail)) halt)))
 
-  abbrev waiting : ℕ → Bytes → Frame
+  abbrev pub waiting : ℕ → Bytes → Frame
   waiting request stack =
       frame 1 (mapped tail) stack (locals request 0 (bytes request)) [ exit 0 tail 0 ]
 

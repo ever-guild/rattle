@@ -1,0 +1,130 @@
+-- Map a stack in the threaded guest. When fewer than 1,024 pages are
+-- missing the first attempt reserves a chunk. A refusal retries the gap.
+from Prim.Native.Nat use ℕ
+from RattleWasm.Binary use Signed32, Signed64, byte, positive, negative, more, positive64, more64
+from RattleWasm.Module use Code
+from RattleWasm.Numeric use i32, i64, ne32, eq32, shr32, sub32, lt32
+from RattleWasm.Typing use
+    Context, Expression, next, end, get, const, const64, leave, binary-op, block, br-if,
+    memory-size, memory-grow, if-then
+from RattleWasmOutput.MirDecoder use Bytes
+from std.Bool use true
+from std.List use [], ◌∷◌, ◌++◌
+from std.Option use none
+from std.Path use refl
+
+abbrev pub commit : Bytes
+commit = [ 32, 2, 36, 1, 32, 1, 173, 11 ]
+
+abbrev pub close : Bytes
+close = [ 11, 11 ] ++ commit
+
+abbrev pub decline : Bytes
+decline = [ 66, 0, 15, 11 ] ++ close
+
+abbrev pub retry : Bytes
+retry = [ 32, 2, 65, 16, 118, 63, 0, 107, 64, 0, 65, 127, 70, 4, 64 ] ++ decline
+
+abbrev pub chunk : Bytes
+chunk = [ 65, 128, 8, 64, 0, 65, 127, 71, 13, 1, 11 ] ++ retry
+
+abbrev pub gap : Bytes
+gap = [ 32, 2, 65, 16, 118, 63, 0, 107, 65, 128, 8, 73, 4, 64 ] ++ chunk
+
+abbrev pub reserve : Bytes
+reserve = [ 2, 64 ] ++ gap
+
+abbrev pub check-pages : Bytes
+check-pages = [ 32, 3, 167, 33, 2, 32, 2, 65, 16, 118, 63, 0, 75, 4, 64 ] ++ reserve
+
+abbrev pub bound : Bytes
+bound = [ 66, 128, 128, 252, 255, 15, 86, 32, 1, 35, 1, 73, 114, 4, 64, 66, 0, 15, 11 ] ++ check-pages
+
+abbrev pub round : Bytes
+round = [ 32, 1, 173, 32, 0, 124, 66, 255, 255, 3, 124, 66, 128, 128, 124, 131, 34, 3 ] ++ bound
+
+abbrev pub align : Bytes
+align = [ 35, 1, 65, 255, 255, 255, 0, 106, 65, 128, 128, 128, 127, 113, 33, 1 ] ++ round
+
+abbrev pub guard : Bytes
+guard = [ 32, 0, 80, 32, 0, 66, 128, 128, 128, 128, 4, 86, 114, 4, 64, 66, 0, 15, 11 ] ++ align
+
+abbrev pub body : Code
+body = record { locals = [ i32, i32, i64 ]; code = guard }
+
+pub block-mask : (tail : Bytes) → Signed32 5 (255 ∷ 255 ∷ 255 ∷ 0 ∷ tail) 2097151 tail
+block-mask _ =
+    more {left = 5} {high = 16383} omega omega omega (
+    more {left = 4} {high = 127} omega omega omega (
+    more {left = 3} {high = 0} omega omega omega (
+    positive {left = 2} omega omega (λ last. omega))))
+
+pub keep-block : (tail : Bytes) → Signed32 5 (128 ∷ 128 ∷ 128 ∷ 127 ∷ tail) 4292870144 tail
+keep-block _ =
+    more {left = 5} {high = 4294950912} omega omega omega (
+    more {left = 4} {high = 4294967168} omega omega omega (
+    more {left = 3} {high = 4294967295} omega omega omega (
+    negative {left = 2} omega omega omega (λ last. omega))))
+
+pub padding : (tail : Bytes) → Signed64 10 (255 ∷ 255 ∷ 3 ∷ tail) 65535 tail
+padding _ =
+    more64 {left = 10} {high = 511} omega omega omega (
+    more64 {left = 9} {high = 3} omega omega omega (
+    positive64 {left = 8} omega omega (λ last. omega)))
+
+pub last : (tail : Bytes) → Signed64 10 (128 ∷ 128 ∷ 252 ∷ 255 ∷ 15 ∷ tail) 4294901760 tail
+last _ =
+    more64 {left = 10} {high = 33553920} omega omega omega (
+    more64 {left = 9} {high = 262140} omega omega omega (
+    more64 {left = 8} {high = 2047} omega omega omega (
+    more64 {left = 7} {high = 15} omega omega omega (
+    positive64 {left = 6} omega omega (λ last. omega)))))
+
+pub batch : (tail : Bytes) → Signed32 5 (128 ∷ 8 ∷ tail) 1024 tail
+batch _ =
+    more {left = 5} {high = 8} omega omega omega (
+    positive {left = 4} omega omega (λ last. omega))
+
+pub failed : (tail : Bytes) → Signed32 5 (127 ∷ tail) 4294967295 tail
+failed _ =
+    negative {left = 5} omega omega omega (λ last. omega)
+
+abbrev ctx : Context
+ctx = record {
+    functions = []; locals = [ i64, i32, i32, i64 ]; results = [ i64 ]; globals = []; memory = true
+  }
+
+pub refusal : (tail : Bytes) → Expression ctx [ [] ] 11 (66 ∷ 0 ∷ 15 ∷ 11 ∷ tail) [] [] tail
+refusal _ = next (const64 (positive64 omega omega (λ _. omega))) (next (leave {before = []}) end)
+
+pub chunk-ok : Expression ctx [ [], [], [] ] 11 chunk [] [] retry
+chunk-ok =
+    next (const (batch _)) (
+    next (memory-grow refl (byte omega)) (
+    next (const (failed _)) (
+    next (binary-op ne32) (
+    br-if (byte omega) refl end))))
+
+pub gap-ok : Expression ctx [ [], [] ] 11 gap [] [] (11 ∷ commit)
+gap-ok =
+    next (get {ty = i32} (byte omega) refl) (
+    next (const (positive omega omega (λ last. omega))) (
+    next (binary-op shr32) (
+    next (memory-size refl (byte omega)) (
+    next (binary-op sub32) (
+    next (const (batch _)) (
+    next (binary-op lt32) (
+    if-then chunk-ok (
+    next (get {ty = i32} (byte omega) refl) (
+    next (const (positive omega omega (λ last. omega))) (
+    next (binary-op shr32) (
+    next (memory-size refl (byte omega)) (
+    next (binary-op sub32) (
+    next (memory-grow refl (byte omega)) (
+    next (const (failed _)) (
+    next (binary-op eq32) (
+    if-then (next (const64 (positive64 omega omega (λ _. omega))) (next (leave {before = []}) end))
+      end))))))))))))))))
+
+pub reserve-ok : Expression ctx [ [] ] 11 reserve [] [] commit
+reserve-ok = block {ty = none} gap-ok end

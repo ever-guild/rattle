@@ -20,7 +20,7 @@ from RattleWasm.Typing use Context, block-type, Labels, Step as Typed, Expressio
     trap, leave, discard, select, call, get, set as assign, tee, const, unary-op, binary-op, eq, lt-s, gt-u, le-u, ne,
     add32 as sum32, or32 as either32, add as sum64, sub, mul, wrap as wrap32, extend-s as signed64,
     extend-u as unsigned64, const64, float64, global-get, global-set, load, store, memory-size, memory-grow,
-    memory-copy, memory-fill, end, next, br, br-if, block, loop, if-then, if-else
+    memory-copy, memory-fill, atomic-compare, atomic-wait, end, next, br, br-if, block, loop, if-then, if-else
 
 from native.Nat use le_refl
 from RattleWasm.Module use Module
@@ -255,6 +255,8 @@ advance (memory-size _ _) n p = refl
 advance (memory-grow _ _) n p = refl
 advance (memory-copy _ _ _ _) n p = refl
 advance (memory-fill _ _ _) n p = refl
+advance (atomic-compare _) n p = refl
+advance (atomic-wait _) n p = refl
 
 -- A two-arm conditional stops the one-arm scan at the else delimiter.
 stop-at-else : (f : Words → Option Words) (answer : Option Words) (tail rest : Words) →

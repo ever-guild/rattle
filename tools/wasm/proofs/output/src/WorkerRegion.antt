@@ -1,8 +1,7 @@
 -- The host sees a page count in bytes. MIR keeps the requested size and
--- pointer provenance. Run the helper on both sides of each allocator call.
-from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌^◌, ◌≤◌, ◌<◌
-from RattleWasm.Machine use Config, Frame, Store, Run, active, frame, halt, next
-from RattleWasm.Module use Module
+-- pointer provenance. Follow the allocator through its own critical section.
+from Prim.Native.Nat use ℕ, zero, suc, ◌^◌, ◌≤◌, ◌<◌
+from RattleWasm.Machine use Config, Frame, Store, Run, active, frame
 from RattleWasmOutput.ConcurrencySimulation use spawn-import
 from RattleWasmOutput.CoreLookup use Declared
 from RattleWasmOutput.CounterImage use Image
@@ -12,33 +11,36 @@ from RattleWasmOutput.Sections use WorkerImage
 from RattleWasmOutput.WorkerDispatch use Site, Path, implementation
 from RattleWasmOutput.WorkerPost use Match, helper, operands, caller, offer, call, push
 from RattleWasmOutput.WorkerStack use
-    bytes, initial, ready, pop, popped, grow, grown, failed, lookup, tested, reuse,
+    bytes, initial, ready, pop, popped, grow, grown, waiting, failed, lookup, tested, reuse,
     pages, received, rounded, too-large, no-pages
 from RattleWasmOutput.WorkerStackCode use setup, take-region, map-pages
-from RattleWasmOutput.WorkerTurn use Shared
+from RattleWasmOutput.WorkerTurn use Shared, Turns
+from RattleWasmOutput.WorkerFreeList use Open, base, result as result-of, body
+from RattleWasmOutput.WorkerLock use state, cell, set-cell, append
+use RattleWasmOutput.WorkerMap
+from RattleWasmOutput.WorkerMapCode use body as internal
+from RattleWasmOutput.WorkerMapRun use Allocation, capacity
+from RattleWasmOutput.WorkerSteps use lift
+pub from RattleWasmOutput.WorkerSteps use join
+from RattleWasmOutput.WorkerTake use execute, Receipt
+from RattleWasmOutput.WorkerWait use Notify, Waiter
 from native.Decide use dec_lt
-from native.Nat use add-suc, suc-add
 from std.List use List, [], ◌∷◌
 from std.Option use Option, some, none
 from std.Path use ◌≡◌
 
 pub record Check (h : WorkerImage) (prefix : Bytes) : Type 0 where
   pub exact : prefix ≡ setup []
+  pub pop-body : implementation h 19 ≡ body
   pub take : Declared h.guest 19 take-region (implementation h 19)
   pub map : Declared h.guest 6 map-pages (implementation h 6)
+  pub map-body : implementation h 6 ≡ WorkerMap.body
+  pub locked : Declared h.guest 17 map-pages internal
+  pub memory : h.guest.memory ≡ some capacity
 
 abbrev pub found : Bytes → Option WorkerImage → Type 0
 found prefix (some h) = Check h prefix
 found _ none = ⊥
-
-pub join : {m : Module} {x y z : Config} {i j : ℕ} →
-    Run m i x y → Run m j y z → Run m (i + j) x z
-join {i = i} halt rest = remaining i rest
-  where
-    remaining : (a : ℕ) {m : Module} {b : ℕ} {x y : Config} → Run m b x y → Run m (a + b) x y
-    remaining a halt = halt
-    remaining a {b = suc b} (next first p) = rw (add-suc a b) (next first (remaining a p))
-join {i = suc i} {j} (next first path) rest = rw (suc-add i j) (next first (join path rest))
 
 mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
     (address : ℕ) (parent : Frame) (cs : List Frame)
@@ -92,18 +94,43 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site s
   abbrev declined : Store → Config
   declined st = active (failed parent) cs st
 
-  pub record Result (request : ℕ) : Type 0 where
-    pub ok : (base : ℕ) → 0 < base → base < 2 ^ 32 → (gs : Bytes) (sh : Shared) →
-        Sent request base gs sh ×
-        Run h.guest 9
-          (grown h.guest slot address tail parent cs request base
-            (record { globals = gs; memory = sh.memory }))
-          (wire request base gs sh)
-    pub empty : (st : Store) →
-        Run h.guest 6 (grown h.guest slot address tail parent cs request 0 st) (declined st)
+  pub data Mapped (id request : ℕ) (old : Bytes) (sh : Shared) (gs : Bytes) (now : Shared) : ℕ → Type 0 where
+    missing :
+        Turns h.guest h.imports id sh (next-pages request (state old sh))
+          now (declined (state gs now)) → Mapped id request old sh gs now 0
+    posted : (n : ℕ) → Sent request (suc n) gs now →
+        Turns h.guest h.imports id sh (next-pages request (state old sh))
+          now (wire request (suc n) gs now) → Mapped id request old sh gs now (suc n)
+
+  -- The browser or native host may refuse a grow. Cover every legal
+  -- answer, including a failed chunk followed by a smaller allocation.
+  abbrev pub Result : ℕ → Type 0
+  Result request = (id sp old : ℕ) (gs : Bytes) (sh : Shared) (heap base cursor : ℕ) (ram : Bytes) →
+      WorkerMap.Open id sh heap → Allocation heap (bytes request) (set-cell sh 1).memory base cursor ram →
+      (ws : List Waiter) (k : ℕ) → Notify cell 1 sh.sleepers ws k →
+      WorkerMap.Report sh heap (bytes request) base cursor ram ws ×
+      Mapped id request (sp ∷ old ∷ gs) sh (sp ∷ cursor ∷ gs) (WorkerMap.result sh ram cursor ws) base
+
+  -- The lock may wake a waiter. Stop before any other agent runs.
+  -- Reuse the returned address or call rt.map_pages with the new store.
+  pub data Choice (id : ℕ) (gs : Bytes) (sh : Shared) (now : Shared) : ℕ → Type 0 where
+    allocate :
+        Turns h.guest h.imports id sh
+          (pop h.guest slot address tail parent cs (implementation h 19) (state gs sh))
+          now (next-pages 0 (state gs now)) → Choice id gs sh now 0
+    cached : (n : ℕ) → Sent 0 (suc n) gs now →
+        Turns h.guest h.imports id sh
+          (pop h.guest slot address tail parent cs (implementation h 19) (state gs sh))
+          now (wire 0 (suc n) gs now) → Choice id gs sh now (suc n)
+
+  abbrev pub Reuse : Type 0
+  Reuse = (id : ℕ) (gs : Bytes) (sh : Shared) (n : ℕ) → Open id sh n →
+      (ws : List Waiter) (k : ℕ) → Notify cell 1 sh.sleepers ws k →
+      base sh n < 2 ^ 32 → Receipt sh n ws × Choice id gs sh (result-of sh n ws) (base sh n)
 
   pub data Flow (origin : Config) (st : Store) : ℕ → Type 0 where
     default :
+        Reuse →
         Run h.guest 20 origin (pop h.guest slot address tail parent cs (implementation h 19) st) →
         ((base : ℕ) → 0 < base → base < 2 ^ 32 → (gs : Bytes) (sh : Shared) →
           Sent 0 base gs sh ×
@@ -120,18 +147,50 @@ mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site s
 
   mod _ {previous : Bytes} (proof : Match h previous port index prefix operand cleanup)
       (code : Check h prefix) (small : slot < 64) (valid : address < 2 ^ 64) where
-    result : (n : ℕ) → n ≤ 1073741824 → Result n
-    result n fits = record {
-        ok = λ base nz room gs sh.
-            let ok = send n base gs sh proof small valid fits room in
-            (ok, join (received h.guest slot address tail parent cs n base nz room _) ok.loaded);
-        empty = no-pages h.guest slot address tail parent cs n
-      }
+    decide : (id : ℕ) (gs : Bytes) (sh now : Shared) (value : ℕ) → value < 2 ^ 32 →
+        Turns h.guest h.imports id sh
+          (pop h.guest slot address tail parent cs (implementation h 19) (state gs sh))
+          now (popped h.guest slot address tail parent cs value (state gs now)) →
+        Choice id gs sh now value
+    decide id gs sh now zero fits path =
+        allocate (append path (lift now (join (tested h.guest slot address tail parent cs 0 _)
+                   (pages h.guest slot address tail parent cs 0 _ code.map _))))
+    decide id gs sh now (suc n) fits path =
+        let packet = send 0 (suc n) gs now proof small valid omega fits in
+        cached n packet (append path (lift now (join (tested h.guest slot address tail parent cs (suc n) _)
+                (join (reuse h.guest slot address tail parent cs (suc n) omega _) packet.loaded))))
+
+    pub take-stack : Reuse
+    take-stack id gs sh n ok ws k picked fits =
+        let path = execute h.guest h.imports slot address tail parent cs (implementation h 19)
+                     code.pop-body id gs sh n ok ws k picked in
+        (path.0, decide id gs sh (result-of sh n ws) (base sh n) fits path.1)
+
+    complete : (id request : ℕ) → request ≤ 1073741824 →
+        (old : Bytes) (sh : Shared) (gs : Bytes) (now : Shared) (base : ℕ) → base < 2 ^ 32 →
+        Turns h.guest h.imports id sh (next-pages request (state old sh))
+          now (grown h.guest slot address tail parent cs request base (state gs now)) →
+        Mapped id request old sh gs now base
+    complete id request fits old sh gs now zero bound path =
+        missing (append path (lift now (no-pages h.guest slot address tail parent cs request _)))
+    complete id request fits old sh gs now (suc n) bound path =
+        let packet = send request (suc n) gs now proof small valid fits bound in
+        posted n packet (append path (lift now (join
+            (received h.guest slot address tail parent cs request (suc n) omega bound _) packet.loaded)))
+
+    pub result : (n : ℕ) → n ≤ 1073741824 → Result n
+    result n fits id sp old gs sh heap base cursor ram ok plan ws k picked =
+        let back = waiting h.guest slot address tail parent cs n [] in
+        let mapped = WorkerMap.run h.guest h.imports id back (parent ∷ cs) sp old gs (bytes n)
+              sh heap base cursor ram ok code.memory code.locked plan ws k picked in
+        let reply = WorkerMap.report id sh heap (bytes n) base cursor ram ok plan ws in
+        (reply, complete id n fits (sp ∷ old ∷ gs) sh (sp ∷ cursor ∷ gs)
+          (WorkerMap.result sh ram cursor ws) base reply.address (rw code.map-body mapped))
 
     plan : (origin : Config) (st : Store) (n : ℕ) →
         Run h.guest 14 origin (initial h.guest slot address tail parent cs n st) → Flow origin st n
     plan origin st zero enter =
-        default
+        default take-stack
           (join enter (lookup h.guest slot address tail parent cs _ code.take st))
           (λ base nz room gs sh.
             let ok = send 0 base gs sh proof small valid omega room in

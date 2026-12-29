@@ -314,7 +314,7 @@ When the pool stays fixed during the [scan](proofs/output/src/WorkerScan.antt), 
 
 AnTT [checks the stack size](proofs/output/src/WorkerStack.antt) for each request. With 240 bytes of thread-local storage, 65,296 bytes fit in one page. One more byte needs two pages
 
-The [proof](SECURITY.md#check-the-evidence) assumes the allocator replies and leaves execution between the calls open
+The [worker test](tests/worker-dispatch.mjs) checks which stack the guest reuses. When a new stack needs more memory, the guest can retry with fewer pages or return zero. The [proof](SECURITY.md#check-the-evidence) assumes that no other worker runs during allocation
 
 The engine has its own call stack limit, Chromium exhausted it at 6,000 nested calls in the [thread diagnostic](vendor/diagnostic/threads/main.rs)
 

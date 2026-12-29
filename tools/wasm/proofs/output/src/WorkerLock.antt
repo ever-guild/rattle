@@ -1,0 +1,222 @@
+-- Execute the allocator lock at the start of rt.region_take and rt.map_pages.
+-- The compare-exchange reads shared memory at the turn that writes the lock.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌
+from RattleWasm.Binary use Signed32, byte, more, positive, negative64
+from RattleWasm.Execution use literal, discard
+from RattleWasm.Machine use
+    Config, Store, Frame, frame, active, exit, repeat, Run, loop, again, if-taken,
+    if-skipped, end, constant64, plain, halt, next
+from RattleWasm.Module use Module
+from RattleWasm.Typing use
+    Expression, Context, next as step, end as stop, br, const, const64,
+    atomic-compare, atomic-wait, discard as discard-value, if-then
+from RattleWasmOutput.Host use Import, Site, returned-to
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.Mutex use acquire, release
+from RattleWasmOutput.WorkerSteps use lift
+from RattleWasmOutput.WorkerTurn use
+    Shared, Turns, Turn, word, comparing, compare-exchange, changed, unchanged, core,
+    waiting, mismatch, park, receive, notifying, store, notify, pause, continue
+from RattleWasmOutput.WorkerWait use Waiter, Awake, Notify, parked, selected
+from RattleWasmOutput.WorkerWords use put, written, read
+from native.List use length
+from std.Bool use true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+abbrev pub cell : ℕ
+cell = 8454144
+
+abbrev context : Context
+context = record { functions = []; locals = []; results = []; globals = []; memory = true }
+
+abbrev delayed : Bytes → Bytes
+delayed tail = 26 ∷ 12 ∷ 1 ∷ 11 ∷ 11 ∷ tail
+
+abbrev busy : Bytes → Bytes
+busy tail = 65 ∷ 128 ∷ 128 ∷ 132 ∷ 4 ∷ 65 ∷ 1 ∷ 66 ∷ 127 ∷ 254 ∷ 1 ∷ 2 ∷ 0 ∷ delayed tail
+
+abbrev test : Bytes → Bytes
+test tail = 4 ∷ 64 ∷ busy tail
+
+abbrev body : Bytes → Bytes
+body tail = 65 ∷ 128 ∷ 128 ∷ 132 ∷ 4 ∷ 65 ∷ 0 ∷ 65 ∷ 1 ∷ 254 ∷ 72 ∷ 2 ∷ 0 ∷ test tail
+
+immediate : (tail : Bytes) → Signed32 5 (128 ∷ 128 ∷ 132 ∷ 4 ∷ tail) cell tail
+immediate _ = more {left = 5} {high = 66048} omega omega omega (
+    more {left = 4} {high = 516} omega omega omega (
+    more {left = 3} {high = 4} omega omega omega (positive {left = 2} omega omega (λ _. omega))))
+
+blocked : (tail : Bytes) → Expression context [ [], [] ] 11 (busy tail) [] [] (11 ∷ tail)
+blocked _ =
+    step (const (immediate _)) (
+    step (const (positive omega omega (λ _. omega))) (
+    step (const64 (negative64 omega omega omega (λ bad. omega))) (
+    step (atomic-wait refl) (
+    step discard-value (
+    br {ty = []} {middle = []} (byte omega) refl stop)))))
+
+typed : (tail : Bytes) → Expression context [ [] ] 11 (body tail) [] [] tail
+typed _ =
+    step (const (immediate _)) (
+    step (const (positive omega omega (λ _. omega))) (
+    step (const (positive omega omega (λ _. omega))) (
+    step (atomic-compare refl) (
+    if-then (blocked _) stop))))
+
+pub record Access (id : ℕ) (sh : Shared) : Type 0 where
+  pub awake : Awake id sh.sleepers
+  pub room : cell + 4 ≤ length sh.memory
+
+abbrev pub state : Bytes → Shared → Store
+state gs sh = record { globals = gs; memory = sh.memory }
+
+abbrev pub set-cell : Shared → ℕ → Shared
+set-cell = put cell
+
+pub one : (sh : Shared) → cell + 4 ≤ length sh.memory → word (set-cell sh 1) cell ≡ 1
+one sh room = read cell sh 1 room omega
+
+pub zero : (sh : Shared) → cell + 4 ≤ length sh.memory → word (set-cell sh 0) cell ≡ 0
+zero sh room = read cell sh 0 room omega
+
+pub append : {m : Module} {imports : List Import} {id : ℕ} {a b c : Config} {s t u : Shared} →
+    Turns m imports id s a t b → Turns m imports id t b u c → Turns m imports id s a u c
+append pause rest = rest
+append (continue first tail) rest = continue first (append tail rest)
+
+mod _ (m : Module) (imports : List Import) (id arity : ℕ) (tail ls : Bytes)
+    (cs : List Frame) (gs : Bytes) where
+  abbrev pub before : Shared → Config
+  before sh = active (frame arity (acquire ++ tail) [] ls []) cs (state gs sh)
+
+  abbrev pub after : Shared → Config
+  after sh = active (frame arity tail [] ls []) cs (state gs sh)
+
+  abbrev cas : Shared → Site
+  cas sh = record { arity = arity; bytes = []; tail = test tail; stack = []; locals = ls;
+                    labels = [ repeat (body tail) 0 ]; callers = cs; store = state gs sh }
+
+  abbrev wait : Shared → Site
+  wait sh = record { arity = arity; bytes = []; tail = delayed tail; stack = []; locals = ls;
+                     labels = [ exit 0 (11 ∷ tail) 0, repeat (body tail) 0 ];
+                     callers = cs; store = state gs sh }
+
+  abbrev pub attempt : Shared → Config
+  attempt sh = comparing (cas sh) cell 0 1
+
+  abbrev pub blocked-on : Shared → Config
+  blocked-on sh = waiting (wait sh) cell 1 18446744073709551615
+
+  pub begin : (sh : Shared) → Run m 4 (before sh) (attempt sh)
+  begin sh =
+      next (loop {ty = none} (typed tail)) (
+      next (plain (literal (immediate _))) (
+      next (plain (literal (positive omega omega (λ _. omega)))) (
+      next (plain (literal (positive omega omega (λ _. omega)))) halt)))
+
+  entered : (sh : Shared) → Run m 2 (returned-to (cas sh) [ 0 ] sh.memory) (after sh)
+  entered sh = next (if-skipped (blocked tail)) (next end halt)
+
+  sleeping : (sh : Shared) → Run m 4 (returned-to (cas sh) [ 1 ] sh.memory) (blocked-on sh)
+  sleeping sh =
+      next (if-taken (blocked tail) omega) (
+      next (plain (literal (immediate _))) (
+      next (plain (literal (positive omega omega (λ _. omega)))) (
+      next (constant64 (negative64 omega omega omega (λ bad. omega))) halt)))
+
+  retry : (sh : Shared) (result : ℕ) →
+      Run m 5 (returned-to (wait sh) [ result ] sh.memory) (attempt sh)
+  retry sh result =
+      next (plain discard) (
+      next (again (byte omega) refl) (
+      next (plain (literal (immediate _))) (
+      next (plain (literal (positive omega omega (λ _. omega)))) (
+      next (plain (literal (positive omega omega (λ _. omega)))) halt))))
+
+  pub success : (sh : Shared) → Access id sh → word sh cell ≡ 0 →
+      Turns m imports id sh (attempt sh) (set-cell sh 1) (after (set-cell sh 1))
+  success sh ok free =
+      let set = set-cell sh 1 in
+      let cas-ok : Turn m imports id sh (attempt sh) set
+              (returned-to (cas sh) [ word sh cell ] set.memory) =
+            compare-exchange sh (cas sh) cell 0 1 set.memory ok.awake refl ok.room omega omega (omega (free))
+            (changed free (ok.room, refl)) in
+      continue (rw free at cas-ok) (lift set (entered set))
+
+  pub enter : (sh : Shared) → Access id sh → word sh cell ≡ 0 →
+      Turns m imports id sh (before sh) (set-cell sh 1) (after (set-cell sh 1))
+  enter sh ok free = append (lift sh (begin sh)) (success sh ok free)
+
+  pub contend : (sh : Shared) → Access id sh → word sh cell ≡ 1 →
+      Turns m imports id sh (attempt sh) sh (blocked-on sh)
+  contend sh ok held =
+      let cas-no : Turn m imports id sh (attempt sh) sh
+              (returned-to (cas sh) [ word sh cell ] sh.memory) =
+            compare-exchange sh (cas sh) cell 0 1 sh.memory ok.awake refl ok.room omega omega (omega (held))
+            (unchanged (λ bad. omega)) in
+      continue (rw held at cas-no) (lift sh (sleeping sh))
+
+  -- A release can fall between the failing comparison and the wait.
+  -- Recheck the new memory. A stale copy of the word would park the caller.
+  pub missed : (previous sh : Shared) → Access id sh → (word sh cell ≡ 1 → ⊥) →
+      Turns m imports id sh (blocked-on previous) sh (attempt sh)
+  missed previous sh ok free =
+      continue (mismatch sh (wait previous) cell 1 18446744073709551615
+          ok.awake refl ok.room omega omega free) (lift sh (retry sh 1))
+
+  pub sleep : (previous sh : Shared) → Access id sh → word sh cell ≡ 1 →
+      Turn m imports id sh (blocked-on previous)
+        (record sh { sleepers = sh.sleepers ++ [ parked id cell ] }) (blocked-on previous)
+  sleep previous sh ok held =
+      park sh (wait previous) cell 1 18446744073709551615 ok.awake refl ok.room omega omega held
+
+  pub wake : (previous sh : Shared) (left right : List Waiter) →
+      sh.sleepers ≡ left ++ (selected id cell ∷ right) →
+      Turns m imports id sh (blocked-on previous)
+        (record sh { sleepers = left ++ right }) (attempt sh)
+  wake previous sh left right receipt =
+      continue (receive sh (wait previous) cell 1 18446744073709551615 left right receipt)
+        (lift (record sh { sleepers = left ++ right }) (retry sh 0))
+
+  -- The page helper leaves a result under the lock operands. The region
+  -- helper keeps it in a local. Preserve the stack in both cases.
+  mod _ (stack : Bytes) where
+    abbrev pub leaving : Shared → Config
+    leaving sh = active (frame arity (release ++ tail) stack ls []) cs (state gs sh)
+
+    abbrev pub left : Shared → Config
+    left sh = active (frame arity tail stack ls []) cs (state gs sh)
+
+    abbrev clear : Shared → Site
+    clear sh = record { arity = arity; bytes = [];
+        tail = 65 ∷ 128 ∷ 128 ∷ 132 ∷ 4 ∷ 65 ∷ 1 ∷ 254 ∷ 0 ∷ 2 ∷ 0 ∷ 26 ∷ tail;
+        stack = stack; locals = ls; labels = []; callers = cs; store = state gs sh }
+
+    abbrev signal : Shared → Site
+    signal sh = record { arity = arity; bytes = []; tail = 26 ∷ tail;
+        stack = stack; locals = ls; labels = []; callers = cs; store = state gs sh }
+
+    pub unlock : (sh : Shared) → cell + 4 ≤ length sh.memory →
+        Turns m imports id sh (leaving sh)
+          (set-cell sh 0) (notifying (signal (set-cell sh 0)) cell 1)
+    unlock sh room =
+        let free = set-cell sh 0 in
+        continue (core sh (plain (literal (immediate _)))) (
+        continue (core sh (plain (literal (positive omega omega (λ _. omega))))) (
+        continue (store sh (clear sh) cell 0 free.memory refl omega (written cell sh 0 room).old) (
+        continue (core free (plain (literal (immediate _)))) (
+        continue (core free (plain (literal (positive omega omega (λ _. omega))))) pause))))
+
+    pub leave : (sh : Shared) → cell + 4 ≤ length sh.memory →
+        (sleepers : List Waiter) (k : ℕ) → Notify cell 1 sh.sleepers sleepers k →
+        Turns m imports id sh (leaving sh) (record (set-cell sh 0) { sleepers = sleepers })
+          (left (set-cell sh 0))
+    leave sh room sleepers k picked =
+        let free = set-cell sh 0 in
+        let now = record free { sleepers = sleepers } in
+        append (unlock sh room) (
+        continue (notify free (signal free) cell 1 k sleepers refl
+            (omega ((written cell sh 0 room).same)) omega picked) (
+        continue (core now (plain discard)) pause))

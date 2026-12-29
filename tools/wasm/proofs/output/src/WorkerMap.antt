@@ -1,0 +1,221 @@
+-- Copy the shared heap cursor into a private global under the lock.
+-- Copy it back before waking another worker.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌%◌, ◌<◌, ◌≤◌
+from RattleWasm.Binary use Signed32, more, positive, byte
+from RattleWasm.Execution use get-local, literal
+from RattleWasm.Machine use
+    Config, Frame, frame, active, Run, load, store, plain, call, global-get, global-set,
+    next, halt, back, by-end, blank, little
+from RattleWasm.Module use Module, Code
+from RattleWasmOutput.CoreLookup use Declared, resolve
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.Mutex use wrapper, map-pages as helper, release
+from RattleWasmOutput.WorkerFreeList use direct
+from RattleWasmOutput.WorkerLock use
+    cell, Access, state, set-cell, enter, after, leave, leaving, left, append
+from RattleWasmOutput.WorkerMapCode use body as internal
+from RattleWasmOutput.WorkerMapGuard use entry, send
+from RattleWasmOutput.WorkerMapRun use
+    capacity, Allocation, Change, same, grew, Outcome, refused, allocated, execute, outcome, change, longer
+from RattleWasmOutput.WorkerStackCode use map-pages
+from RattleWasmOutput.WorkerSteps use lift
+from RattleWasmOutput.WorkerTurn use Shared, Turns, word
+from RattleWasmOutput.WorkerWait use Waiter, Notify
+from RattleWasmOutput.WorkerWords use put, written, above, read
+from native.List use length, take, drop, take-append_of_le, drop-take, take-take
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some
+from std.Path use refl, ◌≡◌, ◌∙◌, ap, sym
+
+abbrev pub body : Code
+body = record { locals = []; code = drop 1 (wrapper helper 6) }
+
+abbrev pub location : ℕ
+location = 8454148
+
+abbrev write : Bytes
+write = [ 65, 132, 128, 132, 4, 35, 1, 54, 0, 0 ] ++ release ++ [ 11 ]
+
+abbrev read-cursor : Bytes
+read-cursor = [ 65, 132, 128, 132, 4, 40, 0, 0, 36, 1, 32, 0, 16, 17 ] ++ write
+
+immediate : (tail : Bytes) → Signed32 5 (132 ∷ 128 ∷ 132 ∷ 4 ∷ tail) location tail
+immediate _ = more {left = 5} {high = 66048} omega omega omega (
+    more {left = 4} {high = 516} omega omega omega (
+    more {left = 3} {high = 4} omega omega omega (positive {left = 2} omega omega (λ _. omega))))
+
+abbrev pub result : Shared → Bytes → ℕ → List Waiter → Shared
+result sh ram cursor ws =
+    record (set-cell (put location (record sh { memory = ram }) cursor) 0) { sleepers = ws }
+
+pub record Open (id : ℕ) (sh : Shared) (heap : ℕ) : Type 0 where
+  pub access : Access id sh
+  pub free : word sh cell ≡ 0
+  pub space : location + 4 ≤ length sh.memory
+  pub value : word sh location ≡ heap
+  pub past : location + 4 ≤ heap
+  pub fits : heap < 4294967296
+
+-- The free count and the saved stacks live after the cursor. A larger
+-- memory still contains the bytes that were present on entry.
+unchanged : (sh : Shared) (ram : Bytes) (at : ℕ) → Change sh.memory ram →
+    at + 4 ≤ length sh.memory → word (record sh { memory = ram }) at ≡ word sh at
+unchanged sh _ at same room = refl
+unchanged sh _ at (grew n) room =
+    let prefix = take-append_of_le (at + 4) sh.memory (blank (n * 65536)) room in
+    let eq : (xs : Bytes) → take 4 (drop at (take (at + 4) xs)) ≡ take 4 (drop at xs) =
+          λ xs. ap (take 4) (drop-take at (at + 4) xs)
+          ∙ take-take 4 (at + 4 - at) (drop at xs)
+          ∙ ap (λ k. take k (drop at xs)) {y = 4} omega in
+    ap little (sym (eq _) ∙ ap (λ xs. take 4 (drop at xs)) prefix ∙ eq sh.memory)
+
+pub record Report (sh : Shared) (heap size base cursor : ℕ) (ram : Bytes) (ws : List Waiter) : Type 0 where
+  pub decision : Outcome heap size (set-cell sh 1).memory base cursor ram
+  pub space : length (result sh ram cursor ws).memory ≡ length ram
+  pub free : word (result sh ram cursor ws) cell ≡ 0
+  pub value : word (result sh ram cursor ws) location ≡ cursor
+  pub limit : cursor < 4294967296
+  pub monotone : heap ≤ cursor
+  pub address : base < 4294967296
+  pub kept : (at : ℕ) → location + 4 ≤ at → at + 4 ≤ length sh.memory →
+      word (result sh ram cursor ws) at ≡ word sh at
+
+within : {heap size base cursor : ℕ} {a b : Bytes} → heap < 4294967296 →
+    Outcome heap size a base cursor b → (cursor < 4294967296) × (heap ≤ cursor) × (base < 4294967296)
+within fits refused = (fits, omega, omega)
+within fits (allocated ok layout _ _ _) =
+    (omega (ok.high), omega (layout.previous, layout.last), omega (ok.high, layout.last))
+
+pub report : (id : ℕ) (sh : Shared) (heap size base cursor : ℕ) (ram : Bytes) →
+    Open id sh heap → Allocation heap size (set-cell sh 1).memory base cursor ram →
+    (ws : List Waiter) → Report sh heap size base cursor ram ws
+report id sh heap size base cursor ram ok plan ws =
+    let pick = outcome plan in
+    let bounds = within ok.fits pick in
+    let hot = set-cell sh 1 in
+    let mid = record hot { memory = ram } in
+    let done = put location mid cursor in
+    let same = (written cell sh 1 ok.access.room).same in
+    let enough : location + 4 ≤ length ram = omega (longer (change pick), same, ok.space) in
+    let wrote = (written location mid cursor enough).same in
+    let clear : cell + 4 ≤ length done.memory = omega (wrote, enough) in
+    record {
+      decision = pick;
+      space = (written cell done 0 clear).same ∙ wrote;
+      free = read cell done 0 clear omega;
+      value = above cell done 0 location clear omega ∙ read location mid cursor enough bounds.0;
+      limit = bounds.0; monotone = bounds.1; address = bounds.2;
+      kept = λ at past inside. above cell done 0 at clear omega
+          ∙ above location mid cursor at enough past
+          ∙ unchanged hot ram at (change pick) (omega (same, inside))
+          ∙ above cell sh 1 at ok.access.room omega
+    }
+
+-- A nonzero reply describes the exact reserved interval. On a refusal
+-- both the shared cursor and the memory size stay where they were.
+pub record Bounds (heap size base cursor : ℕ) (memory : Bytes) : Type 0 where
+  pub start : heap ≤ base
+  pub gap : base < heap + 2097152
+  pub aligned : base % 2097152 ≡ 0
+  pub whole : cursor % 65536 ≡ 0
+  pub end : base + size ≤ cursor
+  pub slack : cursor < base + size + 65536
+  pub present : cursor ≤ length memory
+
+pub data Reply (sh : Shared) (heap size base cursor : ℕ) (now : Shared) : Type 0 where
+  no : base ≡ 0 → cursor ≡ heap → length now.memory ≡ length sh.memory →
+      Reply sh heap size base cursor now
+  yes : 0 < base → Bounds heap size base cursor now.memory → Reply sh heap size base cursor now
+
+pub reply : {id : ℕ} {sh : Shared} {heap size base cursor : ℕ} {ram : Bytes} {ws : List Waiter} →
+    Open id sh heap → Report sh heap size base cursor ram ws →
+    Reply sh heap size base cursor (result sh ram cursor ws)
+reply {id} {sh} {heap} {size} {base} {cursor} {ram} {ws} ok finish =
+    show base cursor ram finish.space finish.decision
+  where
+    show : (first last : ℕ) (mem : Bytes) →
+        length (result sh mem last ws).memory ≡ length mem →
+        Outcome heap size (set-cell sh 1).memory first last mem →
+        Reply sh heap size first last (result sh mem last ws)
+    show _ _ _ space refused = no refl refl (space ∙ (written cell sh 1 ok.access.room).same)
+    show _ _ _ space (allocated valid layout _ _ fits) =
+        yes (omega (ok.past, layout.previous)) (record {
+          start = layout.previous; gap = layout.gap; aligned = layout.aligned;
+          whole = omega (layout.whole); end = layout.last; slack = layout.tight;
+          present = omega (fits, space)
+        })
+
+mod _ (m : Module) (imports : List Import) (id : ℕ) (parent : Frame) (cs : List Frame)
+    (sp old : ℕ) (gs : Bytes) (size : ℕ) where
+  abbrev globals : ℕ → Bytes
+  globals cursor = sp ∷ cursor ∷ gs
+
+  abbrev saved : Frame
+  saved = frame 1 write [] [ size ] []
+
+  abbrev pub begin : Shared → Config
+  begin sh = active (frame 1 body.code [] [ size ] []) (parent ∷ cs) (state (globals old) sh)
+
+  abbrev pub end : ℕ → ℕ → Shared → Config
+  end base cursor sh = active (send parent base) cs (state (globals cursor) sh)
+
+  abbrev held : Shared → Config
+  held sh = after m imports id 1 read-cursor [ size ] (parent ∷ cs) (globals old) sh
+
+  abbrev path : ℕ → Shared → Config
+  path heap sh = entry m saved (parent ∷ cs) sp heap gs sh.memory size
+
+  abbrev received : ℕ → ℕ → Shared → Config
+  received base cursor sh = active (send saved base) (parent ∷ cs) (state (globals cursor) sh)
+
+  abbrev returning : ℕ → ℕ → Shared → Config
+  returning base cursor sh =
+      leaving m imports id 1 [ 11 ] [ size ] (parent ∷ cs) (globals cursor) [ base ] sh
+
+  read-word : (sh : Shared) → location + 4 ≤ length sh.memory → Declared m 17 map-pages internal →
+      Run m 5 (held sh) (path (word sh location) sh)
+  read-word sh space fn =
+      next (plain (literal (immediate _))) (
+      next (load refl omega (direct _) space) (
+      next (global-set (byte omega) omega) (
+      next (plain (get-local (byte omega) refl)) (
+      next (call (byte omega) (resolve m 17 map-pages internal fn) omega) halt))))
+
+  write-word : (sh : Shared) (base cursor : ℕ) → location + 4 ≤ length sh.memory →
+      Run m 3 (received base cursor sh) (returning base cursor (put location sh cursor))
+  write-word sh base cursor space =
+      next (plain (literal (immediate _))) (
+      next (global-get (byte omega) refl) (
+      next (store refl omega (direct _) (written location sh cursor space).old) halt))
+
+  finish : (p : Frame) (base cursor : ℕ) (sh : Shared) →
+      Run m 1 (left m imports id 1 [ 11 ] [ size ] (p ∷ cs) (globals cursor) [ base ] sh)
+        (active (send p base) cs (state (globals cursor) sh))
+  finish (frame r code stack ls labels) base cursor sh = next (back by-end) halt
+
+  pub run : (sh : Shared) (heap base cursor : ℕ) (ram : Bytes) → Open id sh heap →
+      m.memory ≡ some capacity → Declared m 17 map-pages internal →
+      Allocation heap size (set-cell sh 1).memory base cursor ram →
+      (ws : List Waiter) (k : ℕ) → Notify cell 1 sh.sleepers ws k →
+      Turns m imports id sh (begin sh) (result sh ram cursor ws)
+        (end base cursor (result sh ram cursor ws))
+  run sh heap base cursor ram ok bounds fn plan ws k picked =
+      let hot = set-cell sh 1 in
+      let entered = enter m imports id 1 read-cursor [ size ] (parent ∷ cs) (globals old) sh ok.access ok.free in
+      let space : location + 4 ≤ length hot.memory = omega ((written cell sh 1 ok.access.room).same, ok.space) in
+      let initial = read-word hot space fn in
+      let loaded = above cell sh 1 location ok.access.room omega ∙ ok.value in
+      let mapped = execute m saved (parent ∷ cs) sp heap gs hot.memory size bounds plan in
+      let more = longer (change (outcome plan)) in
+      let mid = record hot { memory = ram } in
+      let room : location + 4 ≤ length ram = omega in
+      let done = put location mid cursor in
+      let clear : cell + 4 ≤ length done.memory = omega ((written location mid cursor room).same, room) in
+      let leave-lock = leave m imports id 1 [ 11 ] [ size ] (parent ∷ cs) (globals cursor)
+            [ base ] done clear ws k picked in
+      append entered (
+      append (lift hot (rw loaded at initial)) (
+      append (lift hot mapped.2) (
+      append (lift mid (write-word mid base cursor room)) (
+      append leave-lock (lift (result sh ram cursor ws) (finish parent base cursor (result sh ram cursor ws)))))))

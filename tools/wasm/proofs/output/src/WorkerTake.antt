@@ -1,0 +1,64 @@
+-- Relate a physical pop to the region history. Only live slots matter.
+-- The returned address must be the last one saved and still available.
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌
+from RattleWasm.Machine use Frame
+from RattleWasm.Module use Module, Code
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.Regions use Event, Execution, Valid, valid, take, miss, taken, empty
+from RattleWasmOutput.WorkerFreeList use
+    Open, Restored, run, body, remaining, base, result, preserve, index
+from RattleWasmOutput.WorkerLock use cell, state
+from RattleWasmOutput.WorkerStack use held, pop, popped
+from RattleWasmOutput.WorkerTurn use Shared, Turns, word
+from RattleWasmOutput.WorkerWait use Waiter, Notify
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌, ◌∙◌
+
+abbrev event : Shared → ℕ → Event
+event sh zero = empty
+event sh (suc n) = taken (base sh (suc n))
+
+pub record Matches (sh : Shared) (n : ℕ) (slots : ℕ → ℕ) (log : List Event) : Type 0 where
+  pub history : Execution n slots log
+  pub live : (i : ℕ) → i < n → word sh (index i) ≡ slots i
+
+pub history : (sh : Shared) (n : ℕ) (slots : ℕ → ℕ) (log : List Event) →
+    Matches sh n slots log → Execution (remaining n) slots (event sh n ∷ log)
+history sh zero slots log ok = miss ok.history
+history sh (suc n) slots log ok = rw (ok.live n omega) (take ok.history)
+
+pub record Receipt (sh : Shared) (n : ℕ) (ws : List Waiter) : Type 0 where
+  pub memory : Restored sh n ws
+  pub next : (slots : ℕ → ℕ) (log : List Event) → Matches sh n slots log →
+      Matches (result sh n ws) (remaining n) slots (event sh n ∷ log) ×
+      Valid (remaining n) slots (event sh n ∷ log)
+
+pub receipt : (id : ℕ) (sh : Shared) (n : ℕ) → Open id sh n → (ws : List Waiter) → Receipt sh n ws
+receipt id sh n ok ws =
+    let yes = preserve id sh n ok ws in
+    record {
+      memory = yes;
+      next = λ slots log old.
+          let step = history sh n slots log old in
+          (record { history = step; live = λ i p. yes.slots i ∙ old.live i (smaller n i p) }, valid step)
+    }
+  where
+    smaller : (n i : ℕ) → i < remaining n → i < n
+    smaller zero i p = p
+    smaller (suc n) i p = omega
+
+mod _ (m : Module) (imports : List Import) (slot address : ℕ) (tail : Bytes)
+    (parent : Frame) (cs : List Frame) (c : Code) where
+  abbrev pub Reads : Type 0
+  Reads = (id : ℕ) (gs : Bytes) (sh : Shared) (n : ℕ) → Open id sh n →
+      (ws : List Waiter) (k : ℕ) → Notify cell 1 sh.sleepers ws k →
+      Receipt sh n ws ×
+      Turns m imports id sh (pop m slot address tail parent cs c (state gs sh))
+        (result sh n ws) (popped m slot address tail parent cs (base sh n) (state gs (result sh n ws)))
+
+  pub execute : c ≡ body → Reads
+  execute same id gs sh n ok ws k picked =
+      (receipt id sh n ok ws,
+       rw same (run m imports id (held m slot address tail parent cs []) (parent ∷ cs)
+          gs sh n ok ws k picked))

@@ -1,0 +1,183 @@
+-- Check the request and both address guards before considering growth.
+-- The two refusals return to the same caller with the original store.
+from Prim.Native.Nat use ℕ, ◌<◌, bit_or
+from RattleWasm.Binary use byte, positive64
+from RattleWasm.Execution use get-local, set-local, tee-local, literal, binary-step, unary-step
+from RattleWasm.Machine use
+    Config, Store, Frame, frame, active, Run, global-get, plain, constant64,
+    if-taken, if-skipped, back, by-return, next, halt
+from RattleWasm.Module use Module
+from RattleWasm.Numeric use eqz64, extend-u, gt64, lt32, or32, add32, add64, and32, and64
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.WorkerMapCode use
+    guard, align, round, bound, check-pages, block-mask, keep-block, padding, last, refusal
+from RattleWasmOutput.WorkerMapPlan use start, limit, aligned, rounded, Request, Room
+from RattleWasmOutput.WorkerStackCode use maximum, mask
+from RattleWasmOutput.WorkerSteps use join
+from native.Bool use eqb, ltb, eqb-eq-false_iff, ltb-eq-true_iff, ltb-eq-false_iff
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ap, ◌≡◌
+from std.Option use some
+
+abbrev flag : Bool → ℕ
+flag b = cond b 1 0
+
+abbrev either : Bool → Bool → ℕ
+either a b = bit_or (flag a) (flag b)
+
+abbrev reject : Bytes → Bytes
+reject tail = 4 ∷ 64 ∷ 66 ∷ 0 ∷ 15 ∷ 11 ∷ tail
+
+abbrev pub send : Frame → ℕ → Frame
+send (frame r code stack ls labels) value = frame r code (value ∷ stack) ls labels
+
+abbrev pub store : ℕ → ℕ → Bytes → Bytes → Store
+store sp heap gs ram = record { globals = sp ∷ heap ∷ gs; memory = ram }
+
+mod _ (m : Module) (parent : Frame) (cs : List Frame) (sp heap : ℕ) (gs ram : Bytes) (size : ℕ) where
+  abbrev st : Store
+  st = store sp heap gs ram
+
+  abbrev pub entry : Config
+  entry = active (frame 1 guard [] [ size, 0, 0, 0 ] []) (parent ∷ cs) st
+
+  abbrev pub refused : Config
+  refused = active (send parent 0) cs st
+
+  abbrev initial : ℕ → Config
+  initial bit =
+      active (frame 1 (reject align) [ bit ] [ size, 0, 0, 0 ] []) (parent ∷ cs) st
+
+  initial-flag : Run m 6 entry (initial (either (eqb size 0) (ltb 1073741824 size)))
+  initial-flag =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step eqz64)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (constant64 (maximum _)) (
+      next (plain (binary-step gt64 refl)) (
+      next (plain (binary-step or32 refl)) halt)))))
+
+  reject-size : Run m 3 (initial 1) refused
+  reject-size = return parent
+    where
+      return : (p : Frame) →
+          Run m 3 (active (frame 1 (reject align) [ 1 ] [ size, 0, 0, 0 ] []) (p ∷ cs) st)
+            (active (send p 0) cs st)
+      return (frame r code stack ls labels) =
+          next (if-taken (refusal _) omega) (
+          next (constant64 (positive64 omega omega (λ _. omega))) (
+          next (back by-return) halt))
+
+  abbrev prepared : Config
+  prepared =
+      active (frame 1 round [] [ size, start heap, 0, 0 ] []) (parent ∷ cs) st
+
+  position : Run m 7 (initial 0) prepared
+  position =
+      next (if-skipped (refusal _)) (
+      next (global-get (byte omega) refl) (
+      next (plain (literal (block-mask _))) (
+      next (plain (binary-step add32 refl)) (
+      next (plain (literal (keep-block _))) (
+      next (plain (binary-step {z = start heap} and32 (ap some (aligned heap)))) (
+      next (plain (set-local (byte omega) omega)) halt))))))
+
+  abbrev footprint : Config
+  footprint =
+      active (frame 1 bound [ limit heap size ] [ size, start heap, 0, limit heap size ] [])
+        (parent ∷ cs) st
+
+  amount : Request size → Run m 9 prepared footprint
+  amount request =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step extend-u)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (binary-step add64 refl)) (
+      next (constant64 (padding _)) (
+      next (plain (binary-step add64 refl)) (
+      next (constant64 (mask _)) (
+      next (plain (binary-step {z = limit heap size} and64 (ap some (rounded heap size request.small)))) (
+      next (plain (tee-local (byte omega) omega)) halt))))))))
+
+  pub bad-size : 1073741824 < size → Run m 9 entry refused
+  bad-size large =
+      let tested = initial-flag in
+      join (rw ((eqb-eq-false_iff size 0).1 (λ bad. omega),
+                (ltb-eq-true_iff 1073741824 size).1 large) at tested) reject-size
+
+  pub no-bytes : size ≡ 0 → Run m 9 entry refused
+  no-bytes empty =
+      let tested = initial-flag in
+      let no : either (eqb size 0) (ltb 1073741824 size) ≡ 1 = rw empty refl in
+      join (rw no at tested) reject-size
+
+  abbrev check : ℕ → Config
+  check bit =
+      active (frame 1 (reject check-pages) [ bit ] [ size, start heap, 0, limit heap size ] [])
+        (parent ∷ cs) st
+
+  abbrev invalid : ℕ
+  invalid = either (ltb 4294901760 (limit heap size)) (ltb (start heap) heap)
+
+  assess : Run m 6 footprint (check invalid)
+  assess =
+      next (constant64 (last _)) (
+      next (plain (binary-step gt64 refl)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (global-get (byte omega) refl) (
+      next (plain (binary-step lt32 refl)) (
+      next (plain (binary-step or32 refl)) halt)))))
+
+  range : Request size → Run m 28 entry (check invalid)
+  range ok =
+      let nz = ok.positive in
+      let tested = initial-flag in
+      let first : either (eqb size 0) (ltb 1073741824 size) ≡ 0 =
+            rw ((eqb-eq-false_iff size 0).1 (λ bad. omega),
+                (ltb-eq-false_iff 1073741824 size).1 ok.small) refl in
+      join (rw first at tested) (join position (join (amount ok) assess))
+
+  refuse : Run m 3 (check 1) refused
+  refuse = return parent
+    where
+      return : (p : Frame) →
+          Run m 3 (active (frame 1 (reject check-pages) [ 1 ] [ size, start heap, 0, limit heap size ] [])
+            (p ∷ cs) st) (active (send p 0) cs st)
+      return (frame r code stack ls labels) =
+          next (if-taken (refusal _) omega) (
+          next (constant64 (positive64 omega omega (λ _. omega))) (
+          next (back by-return) halt))
+
+  pub wrapped : Request size → start heap < heap → Run m 31 entry refused
+  wrapped ok bad =
+      let tested = range ok in
+      let failed : invalid ≡ 1 = rw ((ltb-eq-true_iff (start heap) heap).1 bad) (right _) in
+      join (rw failed at tested) refuse
+    where
+      right : (b : Bool) → either b true ≡ 1
+      right false = refl
+      right true = refl
+
+  pub beyond : Request size → 4294901760 < limit heap size → Run m 31 entry refused
+  beyond ok bad =
+      let tested = range ok in
+      let failed : invalid ≡ 1 =
+            rw ((ltb-eq-true_iff 4294901760 (limit heap size)).1 bad) (left _) in
+      join (rw failed at tested) refuse
+    where
+      left : (b : Bool) → either true b ≡ 1
+      left false = refl
+      left true = refl
+
+  abbrev pub checked : Config
+  checked = active (frame 1 check-pages [] [ size, start heap, 0, limit heap size ] [])
+        (parent ∷ cs) st
+
+  pub accept : Room heap size → Run m 29 entry checked
+  accept ok =
+      let tested = range ok.request in
+      let valid : invalid ≡ 0 =
+            rw ((ltb-eq-false_iff 4294901760 (limit heap size)).1 ok.high,
+                (ltb-eq-false_iff (start heap) heap).1 ok.low) refl in
+      join (rw valid at tested) (next {budget = 0} (if-skipped (refusal _)) halt)

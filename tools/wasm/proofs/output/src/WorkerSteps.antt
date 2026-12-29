@@ -1,6 +1,7 @@
 -- A worker takes its first step from the current shared memory. Every
 -- later turn sees the memory of the preceding instruction in this run.
-from Prim.Native.Nat use ℕ, suc
+from Prim.Native.Nat use ℕ, suc, ◌+◌
+from native.Nat use add-suc, suc-add
 from RattleWasm.Machine use Config, Step, Run, active, finished, faulted, halt, next
 from RattleWasm.Module use Module
 from RattleWasmOutput.ConcurrencySimulation use
@@ -10,6 +11,15 @@ from RattleWasmOutput.Host use Import
 from RattleWasmOutput.Must use store-of
 from RattleWasmOutput.WorkerTurn use Shared, Turn, Turns, core, pause, continue
 from std.List use List, ◌∷◌, ◌++◌
+
+pub join : {m : Module} {x y z : Config} {i j : ℕ} →
+    Run m i x y → Run m j y z → Run m (i + j) x z
+join {i = i} halt rest = remaining i rest
+  where
+    remaining : (a : ℕ) {m : Module} {b : ℕ} {x y : Config} → Run m b x y → Run m (a + b) x y
+    remaining a halt = halt
+    remaining a {b = suc b} (next first p) = rw (add-suc a b) (next first (remaining a p))
+join {i = suc i} {j} (next first path) rest = rw (suc-add i j) (next first (join path rest))
 
 abbrev Words : Type 0
 Words = List ℕ

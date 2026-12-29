@@ -184,6 +184,16 @@ pub mod WorkerTransfer
 pub mod WorkerStackCode
 pub mod WorkerStack
 pub mod WorkerRegion
+pub mod WorkerWords
+pub mod WorkerLock
+pub mod WorkerFreeList
+pub mod WorkerTake
+pub mod WorkerMapCode
+pub mod WorkerMapPlan
+pub mod WorkerMapGuard
+pub mod WorkerMapGrow
+pub mod WorkerMapRun
+pub mod WorkerMap
 pub mod WordMethod
 pub mod WordCode
 pub mod WrappingSource

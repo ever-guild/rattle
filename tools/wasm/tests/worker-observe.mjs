@@ -14,7 +14,12 @@ function unexpected() {
 
 function spawn(slot, address, base, size) {
     assert.ok(jobs.length < 2)
-    jobs.push([slot >>> 0, BigInt.asUintN(64, address).toString(), base >>> 0, size >>> 0])
+    const view = new DataView(memory.buffer, 8454144, 12)
+    assert.equal(view.getUint32(0, true), 0)
+    assert.equal(view.getUint32(8, true), 0)
+    const cursor = view.getUint32(4, true)
+    assert.ok(cursor <= memory.buffer.byteLength)
+    jobs.push([slot >>> 0, BigInt.asUintN(64, address).toString(), base >>> 0, size >>> 0, cursor])
     instance().rattle_thread(slot, address, base, size)
     return 1
 }

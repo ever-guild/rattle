@@ -193,7 +193,18 @@ ${resolve(table, labels, helper, substitute)}`
     ]
 }
 
-export function instances(app, labels, helper) {
+// Use the observed address, capacity and next cursor in the conclusion.
+// The earlier cursor can be anywhere in the same aligned block.
+function allocated(name, target, helper, caller, [slot, address, base, size, cursor]) {
+    const relay = caller === 0 ? 'relay' : 'nested-relay'
+    const args = `image site ${slot} ${target} ${name}-path ${address} ${helper} ${relay} ${caller}`
+    return `
+pub ${name}-stack : CheckStack ${args} ${base} ${size} ${cursor}
+${name}-stack = check-stack ${args} ${base - 1} omega omega omega omega
+`
+}
+
+export function instances(app, labels, helper, jobs, outer, inner) {
     const files = mirFiles().map((file) => read(file))
     const table = rows(app, files)
     const request = `record { exact = refl; small = omega; local = omega;
@@ -209,14 +220,23 @@ binary = record { entry = refl; start-id = refl; different = refl;
                   labels = labels; symbols = refl;
                   root = ${target}; nested = ${target} }
 `
+    const [imports, ...mapping] = read(new URL('./worker-mapping.antt', import.meta.url), 'utf8').split('\n\n')
     const claim = `pub mod Proof
+${imports}
 from Application.Proof use rows, tasks, image, site, outer-path, inner-path, resolved, separate, binary, relay
 from Application.Kit use joined
 from RattleWasmOutput.WorkerInstances use Certificate, accept
 from RattleWasmOutput.MirStartup use Host, target
 from RattleWasmOutput.WorkerTransfer use Linked, connect
+from RattleWasmOutput.WorkerTable use determined
 from std.Path use refl
 ${libraryClaim(app, libraries(), 'threads')}
+${mapping.join('\n\n')}
+abbrev nested-relay : Helper inner-path.image ${helper}
+nested-relay = subst (λ h. Helper h ${helper})
+    (determined image outer-path.image outer-path.decoded inner-path.image inner-path.decoded) relay
+${allocated('outer', outer, helper, 0, jobs[0])}
+${allocated('inner', inner, helper, 1, jobs[1])}
 pub bindings : Certificate rows image site tasks verified joined outer-path inner-path
 bindings = record {
     selected = (${verified(functions)}, ${verified(implementations)});

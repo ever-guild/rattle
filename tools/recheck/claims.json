@@ -439,9 +439,36 @@
       "RattleWasmOutput.WorkerStack.no-pages": "8d69f17bf1e336614cf447005e31f1f2c18b239692b9164b2efac6922f2672b9",
       "RattleWasmOutput.WorkerRegion.send": "c8f8470e4a7fa249f8b003f4ef3ab362d24476c046bcb410b9cbe1b8a22f492a",
       "RattleWasmOutput.WorkerRegion.prepare": "15cc9f2e3eaf9217dc98a839511310e54beba8d4ae232631c38a563c3b1ec420",
-      "RattleWasmOutput.WorkerRegion.route": "f3f33e000e3907cc4b3c7dc60f7493222788b452e94ce29006d4344c6088e030"
+      "RattleWasmOutput.WorkerRegion.route": "f3f33e000e3907cc4b3c7dc60f7493222788b452e94ce29006d4344c6088e030",
+      "RattleWasmOutput.WorkerWords.read": "b2823b529eb0a46e331de01c61e33949e039a9d273f2e6a180871ed18ee2700a",
+      "RattleWasmOutput.WorkerWords.above": "31db928ca84dd38126e815723bd6883ac4cf8adcb657d14859ef7855b2b75145",
+      "RattleWasmOutput.WorkerWords.below": "e0aea8201a772c5e078490a988bd782c78beede5760ea90ad9b7f6123c283551",
+      "RattleWasmOutput.WorkerLock.enter": "867e8712a2e0fd745cf10485ed5ae8f47859ed7d61e725e2ea6ee5b1c0259d87",
+      "RattleWasmOutput.WorkerLock.contend": "1e032b6a2f4ffed4e53dc01956102987fe5f144cde4181dc33c78f8705dc4884",
+      "RattleWasmOutput.WorkerLock.missed": "83ed02c39717412e6c940f1a02791b7c4c2b2ad21cb2594956b99710b69dc35b",
+      "RattleWasmOutput.WorkerLock.sleep": "1fce96a094b59cfa704fc0417271b30d533c01ac8c79a98c66af9000cdfedc07",
+      "RattleWasmOutput.WorkerLock.wake": "20d343e3fc12cc817e2277bc26059566d13222b23c8424747d5a6cdbf21fb776",
+      "RattleWasmOutput.WorkerLock.leave": "2680f8af22a1c129fb1883794987859be7bec8858c78baddfcc5a1b93d88cb07",
+      "RattleWasmOutput.WorkerFreeList.run": "1586fd6bd16c7a4a04f75d6d3b499f841b84d784448c2aace97de5c74d14f653",
+      "RattleWasmOutput.WorkerFreeList.preserve": "5bc947c0ca5e0b6f5dceec9ca5ac227344e7d43b82e544d76dc548de440431a1",
+      "RattleWasmOutput.WorkerTake.execute": "5225981d58b0b26e47aba42aafe493a3872eb899461e92ea05357386e41f01f5",
+      "RattleWasmOutput.WorkerRegion.take-stack": "46b402ec5d48ac92ef242474040e277ba571d907417193f135bd8055cc0ba094",
+      "RattleWasmOutput.WorkerMapPlan.mapped": "2afc7864e8e0fda30e7beb3dbfe33fd3511382b4a0f5e621f9c17c4c21c9e5f9",
+      "RattleWasmOutput.WorkerMapPlan.backed": "bf111486d895064e3df68844c786e5851bad00c373a999eeb41fdd51aa63872a",
+      "RattleWasmOutput.WorkerMapGuard.accept": "918fef28ed904b3f0d4734adaf238fd36eb3f5f89316b3e88d7a3728af249b30",
+      "RattleWasmOutput.WorkerMapGrow.batch-ok": "1fe908d874c78e71a82dd35d3d76a226c36265ac126a47c60edeccd2c28fe78a",
+      "RattleWasmOutput.WorkerMapGrow.exact-ok": "6a385811dfb55fd614dd406122c44c4e71b5ca82862245f181db253ddc2c1e57",
+      "RattleWasmOutput.WorkerMapGrow.exact-no": "cd9320cb8dd38552a987b633c0ed34c6a4095d7de1b259880465b49601357598",
+      "RattleWasmOutput.WorkerMapRun.possible": "b61d20b31e1a7b5f68ee4a82f0f106462f0ef13f7381165875cd97cc08d6c088",
+      "RattleWasmOutput.WorkerMapRun.execute": "05dc33900d4d516e1b3777921f4ddf50dc2a94fdb8b9165f33a3dafb0d030f18",
+      "RattleWasmOutput.WorkerMapRun.outcome": "41e5623a33943ce911056c80308b34dadf5bbd56215f19c395325ee03ce84a51",
+      "RattleWasmOutput.WorkerMapRun.preserves": "cea03a648deb9c9d2e19f7860907ca7036f5889912d733a001b3358e6498c6b1",
+      "RattleWasmOutput.WorkerMap.run": "7627029acd1da5fb536fc9055a4f56d6cdb43c150bcfe2de1f99c23d61c88abf",
+      "RattleWasmOutput.WorkerMap.report": "f7cd918b09601f1245e3a59790bb9d8c29d804ce689ee78b97be781f82408710",
+      "RattleWasmOutput.WorkerMap.reply": "432275cd7bc8ed0a8985eb4b590ac98ed0b3ddaefc5c48ea2db34f4f0ac00636",
+      "RattleWasmOutput.WorkerRegion.result": "a021c4e4573bd77aeddb1502d0bcbd304e62def706741b61a97b352ad066740e"
     },
-    "closure": "ff2b19ce37d8f938b2de4a9bed9ffcf127c6f20230e35ba23d41d904fce7271c"
+    "closure": "7fb1124f4a3db411b70df2ed0c230172fdf515a96c7049cd058a21d21aaad220"
   },
   "contracts": {
     "native": [

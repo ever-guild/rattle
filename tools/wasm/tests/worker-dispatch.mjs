@@ -57,7 +57,10 @@ accepted = record { function = (refl, refl, refl); instruction = byte omega; bin
     fits = (omega, (omega, (omega, (omega, tt)))) }
 
 abbrev region-code : WorkerRegion.found setup (read image)
-region-code = record { exact = refl; take = (refl, refl, refl); map = (refl, refl, refl) }
+region-code = record {
+    exact = refl; pop-body = refl; take = (refl, refl, refl); map = (refl, refl, refl);
+    map-body = refl; locked = (refl, refl, refl); memory = refl
+  }
 
 pub relay : Helper outer-path.image ${spawn}
 relay = attach image outer-path.image outer-path.decoded first-args 5 ${spawn}
@@ -197,6 +200,55 @@ function replace(bytes, body, original, replacement) {
     return changed
 }
 
+// A host may cap imported memory below the declared maximum. The same
+// guest can then grow by the exact gap or refuse the request entirely.
+function mapProbe(bytes, maximum) {
+    const memory = new WebAssembly.Memory({ initial: 1, maximum, shared: true })
+    function unexpected() {
+        assert.fail('Unexpected import in the page allocator')
+    }
+    const { exports } = new WebAssembly.Instance(new WebAssembly.Module(bytes), {
+        env: { memory },
+        rattle: { abort: unexpected, trap: unexpected, remainder: unexpected, spawn: unexpected },
+        sys: { write: unexpected, report: unexpected }
+    })
+    exports.rattle_init()
+    const page = 65536
+    const block = 32 * page
+    const pages = () => memory.buffer.byteLength / page
+    const header = () => new DataView(memory.buffer, 8454144, 16)
+    const heap = header().getUint32(4, true)
+    const start = Math.ceil(heap / block) * block
+    const before = pages()
+    header().setUint32(12, 42, true)
+    function check(cursor) {
+        const view = header()
+        assert.deepEqual([0, 4, 8, 12].map(i => view.getUint32(i, true)), [0, cursor, 0, 42])
+    }
+    for (const n of [0n, 1073741824n, 1073741825n, -1n]) {
+        assert.equal(exports.rattle_map(n), 0n)
+        assert.equal(pages(), before)
+        check(heap)
+    }
+    const first = exports.rattle_map(1n)
+    if (maximum < start / page + 1) {
+        assert.equal(first, 0n)
+        check(heap)
+        assert.equal(pages(), before)
+        return 0
+    }
+    assert.equal(first, BigInt(start))
+    check(start + page)
+    assert.equal(new DataView(memory.buffer).getUint32(start, true), 0)
+    const added = pages() - before
+    if (maximum === 4096) {
+        assert.equal(exports.rattle_map(65537n), BigInt(start + block))
+        check(start + block + 2 * page)
+        assert.equal(pages(), before + added)
+    }
+    return added
+}
+
 // Expose the two existing helpers in a copy. Only the export indices change.
 // The test calls the original code without scheduling another worker.
 function stackProbe(bytes, labels) {
@@ -232,16 +284,33 @@ function stackProbe(bytes, labels) {
         assert.ok(base > 0 && base + size <= memory.buffer.byteLength)
         return { base, size }
     }
-    const region = request(0n)
-    assert.equal(region.size, 33 * 65536)
-    assert.equal(exports.rattle_thread(region.base), 1)
-    assert.deepEqual(request(0n), region)
+    // The lock, page cursor and free count share three adjacent words.
+    // Allocate each stack through the same guest before returning it.
+    function header() {
+        const view = new DataView(memory.buffer, 8454144, 12)
+        return [0, 4, 8].map(offset => view.getUint32(offset, true))
+    }
+    const regions = Array.from({ length: 33 }, () => request(0n))
+    assert.ok(regions.every(region => region.size === 33 * 65536))
+    assert.equal(new Set(regions.map(region => region.base)).size, 33)
+    const [, cursor] = header()
+    assert.deepEqual(header(), [0, cursor, 0])
+    for (const [i, region] of regions.entries()) {
+        assert.equal(exports.rattle_thread(region.base), Number(i < 32))
+        assert.deepEqual(header(), [0, cursor, Math.min(i + 1, 32)])
+    }
+    for (let i = 31; i >= 0; i--) {
+        assert.deepEqual(request(0n), regions[i], 'Expected the last stack returned to the free list')
+        assert.deepEqual(header(), [0, cursor, i])
+    }
+    assert.ok(request(0n).base >= cursor)
+    assert.ok(header()[1] > cursor)
     assert.equal(request(1n).size, 65536)
     assert.equal(request(65296n).size, 65536)
     const crossing = request(65297n).size
 
-    // Exactly 1 GiB exceeds this memory's maximum. A larger request
-    // fails the size check before the helper calls the page allocator.
+    // TLS pushes a 1 GiB stack past the page allocator’s size limit.
+    // Larger requests fail before the call.
     for (const n of [1073741824n, 1073741825n, -1n]) {
         assert.equal(exports.rattle_map(4, address, n), 0)
         assert.equal(posts.length, 0)
@@ -323,7 +392,7 @@ from std.Bool use true
 use RattleWasmOutput.WorkerPost
 use RattleWasmOutput.WorkerRegion
 `
-    const link = instances(app, labels, spawn)
+    const link = instances(app, labels, spawn, jobs, outer, inner)
     verifyTerm(proof(image, schedule + instanceImports, `${link.source}
 ${post}
 pub empty : (ram : List ℕ) (heap : ℕ) → Trap image site 4 ${outer} outer-path 0 12884901892 0 65536 ram heap
@@ -373,12 +442,41 @@ beyond ram heap = missing image site 4 ${outer} outer-path 7 12884901892 0 65536
     const short = replace(bytes, helper, padding(239), padding(238))
     assert.deepEqual(observe(short), jobs)
     assert.equal(stackProbe(short, labels), 65536)
-    const layout = split(short)
-    const damaged = handoff(spawn, layout.definitions[spawn - functions].body, outer, inner, jobs)
-    assert.throws(
-        () => verifyTerm(proof(layout.image, schedule, damaged), undefined, limits),
-        /TypeMismatch: in `region-code`/
-    )
+    function rejectRegion(module) {
+        const layout = split(module)
+        const damaged = handoff(spawn, layout.definitions[spawn - functions].body, outer, inner, jobs)
+        assert.throws(
+            () => verifyTerm(proof(layout.image, schedule, damaged), undefined, limits),
+            /TypeMismatch: in `region-code`/
+        )
+    }
+    rejectRegion(short)
+
+    // The two workers never fill the list. Reading the wrong slot or
+    // notifying zero waiters preserves their output and both host calls.
+    const take = definitions[labels.indexOf('rt.region_take') - functions].body
+    const stride = bits => [65, bits, 116, 40, 0, 140, 128, 132, 4]
+    const wrongSlot = replace(bytes, take, stride(2), stride(3))
+    assert.deepEqual(observe(wrongSlot), jobs)
+    assert.throws(() => stackProbe(wrongSlot, labels), /Expected the last stack returned/)
+    rejectRegion(wrongSlot)
+
+    const wake = count => [65, count, 254, 0, 2, 0, 26]
+    const quiet = replace(bytes, take, wake(1), wake(0))
+    assert.deepEqual(observe(quiet), jobs)
+    rejectRegion(quiet)
+
+    // The guest tries 1,024 pages first. An extra page leaves both
+    // addresses intact and changes how much memory the host commits.
+    const locked = definitions[labels.indexOf('rt.map_pages.locked') - functions].body
+    const growth = low => [65, low, 8, 64, 0]
+    const extraPage = replace(bytes, locked, growth(128), growth(129))
+    assert.deepEqual(observe(extraPage), jobs)
+    assert.equal(mapProbe(bytes, 4096), 1024)
+    assert.equal(mapProbe(extraPage, 4096), 1025)
+    assert.equal(mapProbe(bytes, 161), 30)
+    assert.equal(mapProbe(bytes, 160), 0)
+    rejectRegion(extraPage)
 
     // Both operands are i32, so the engine accepts the size in place of the base
     const at = bytes.indexOf(helper)

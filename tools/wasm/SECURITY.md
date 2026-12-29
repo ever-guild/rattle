@@ -108,9 +108,13 @@ Starting from `main` and `_start`, AnTT [recovers both callbacks](proofs/output/
 
 For each initial request and retry, assume both callers have reached the selected sites with the same job address and stack size. AnTT runs the [MIR statements](proofs/output/src/WorkerSource.antt) and the [WASM instructions](proofs/output/src/WorkerOperands.antt) up to the [matching requests](proofs/output/src/WorkerTransfer.antt) before allocation
 
-For a job address that fits in 64 bits, AnTT [follows the helper](proofs/output/src/WorkerRegion.antt) up to each allocator call and from each reply. A zero request tries to reuse a region for the default 2 MiB stack. A positive request up to 1 GiB [rounds up](proofs/output/src/WorkerStack.antt) to a whole page after adding 240 bytes of thread-local storage. Larger requests and failed page allocations return zero
+For a job address that fits in 64 bits, AnTT [follows the helper](proofs/output/src/WorkerRegion.antt) into the allocator. A zero request tries to reuse a region for the default 2 MiB stack. A positive request up to 1 GiB [rounds up](proofs/output/src/WorkerStack.antt) to a whole page after adding 240 bytes of thread-local storage. Larger requests and failed page allocations return zero
 
-The proof assumes a successful allocation returns a nonzero 32-bit base. The [recording](tests/worker-observe.mjs) provides the base and rounded capacity for each job. Several requests can have that capacity
+The [region list](proofs/output/src/WorkerTake.antt) needs a valid history and matching live slots. The proof assumes an awake caller, a free lock and enough memory for the allocator state. Other workers take no steps during the checked call. [Contention and wakeups](proofs/output/src/WorkerLock.antt) have separate step proofs
+
+The [page allocator](proofs/output/src/WorkerMap.antt) reads the shared cursor under the lock. For each [growth decision](proofs/output/src/WorkerMapRun.antt), AnTT checks the return value, cursor and memory size. An engine can refuse to grow memory below its maximum
+
+The [recording](tests/worker-observe.mjs) gives the base, capacity and next cursor for each job. The [two default requests](tests/worker-mapping.antt) assume an empty region list, no waiters, enough pages and an earlier cursor that rounds to the recorded base. Several requests can have the same capacity
 
 AnTT [executes the worker entry](proofs/output/src/WorkerDispatch.antt) through `call_indirect`. A null slot, an index past the table or a different result type [traps](proofs/output/src/WorkerFault.antt) before the callback runs
 
@@ -134,7 +138,7 @@ With the pool held fixed during a [scan](proofs/output/src/WorkerScan.antt), a c
 
 Each successful path returns 1 to the caller and puts the job address in the first local of the callback
 
-The [general launch proof](proofs/output/src/WorkerStart.antt) still assumes the mapping and a successful allocation. The nested example leaves the allocator bodies, the paths to the call sites, the callback bodies, cleanup and other schedules open
+The [general launch proof](proofs/output/src/WorkerStart.antt) still assumes the mapping and a successful allocation. The nested example leaves the paths to the call sites, the initial allocator state, the callback bodies, cleanup and other schedules open
 
 A [worker write](proofs/output/src/WriteAdvance.antt) covers a nonempty, initialized buffer, a successful Linux write to stdout and a full reply within the output budget. The [trace](proofs/output/src/SlotTrace.antt) starts with the same events on both sides. Each new request takes the MIR thread assigned to the [physical writer](proofs/output/src/SlotWriter.antt) at that step. The reply keeps that thread even when two workers emit the same bytes. This leaves short writes, failures and the link from guest arguments to each MIR call open
 

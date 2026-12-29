@@ -14,12 +14,12 @@ Words = List ℕ
 abbrev cell : Words
 cell = [ 128, 128, 132, 4 ]
 
-abbrev acquire : Words
+abbrev pub acquire : Words
 acquire = [ 3, 64, 65 ] ++ cell ++
     [ 65, 0, 65, 1, 254, 72, 2, 0, 4, 64, 65 ] ++ cell ++
     [ 65, 1, 66, 127, 254, 1, 2, 0, 26, 12, 1, 11, 11 ]
 
-abbrev release : Words
+abbrev pub release : Words
 release = [ 65 ] ++ cell ++ [ 65, 0, 254, 23, 2, 0, 65 ] ++ cell ++
     [ 65, 1, 254, 0, 2, 0, 26 ]
 
@@ -95,7 +95,7 @@ regions = [ 65, 136, 128, 132, 4 ]
 abbrev read-count : Words
 read-count = regions ++ [ 40, 0, 0, 34, 1 ]
 
-abbrev wrapper : Helper → ℕ → Words
+abbrev pub wrapper : Helper → ℕ → Words
 wrapper map-pages k = [ 0 ] ++ acquire ++ load-break ++ [ 32, 0, 16, k + 11 ] ++
     store-break ++ release ++ [ 11 ]
 wrapper unmap-pages k = [ 0 ] ++ acquire ++ load-break ++ [ 32, 0, 32, 1, 16, k + 12 ] ++

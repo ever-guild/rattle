@@ -206,13 +206,19 @@ Starting at `_start`, [follow the calls](../tools/wasm/proofs/output/src/WorkerS
 
 At all four sites, assume the callers have reached the matching statements and instructions with the same job address and stack size. [Run both sides](../tools/wasm/proofs/output/src/WorkerTransfer.antt) up to the request before allocation. Check the callback, job address and requested size
 
-[Check the instructions](../tools/wasm/proofs/output/src/WorkerStackCode.antt) of `rt.spawn` and resolve both allocator calls in the same module. For a job address that fits in 64 bits, [follow the helper](../tools/wasm/proofs/output/src/WorkerRegion.antt) up to each allocator call and from each reply. Keep the requested size in local 2. Pass the rounded size in local 4 to the host
+[Check the instructions](../tools/wasm/proofs/output/src/WorkerStackCode.antt) of `rt.spawn` and resolve both allocator calls in the same module. For a job address that fits in 64 bits, [follow the helper](../tools/wasm/proofs/output/src/WorkerRegion.antt) through each allocator call. Keep the requested size in local 2. Pass the rounded size in local 4 to the host
 
 - A zero request selects the default 2 MiB stack. Try the region pool first. If it returns zero, request 33 pages
 - For a positive request up to 1 GiB, [round up](../tools/wasm/proofs/output/src/WorkerStack.antt) after adding 240 bytes for thread-local storage
 - For a larger request or a zero reply from `rt.map_pages`, return zero before calling the host
 
-The allocator bodies remain open. On success assume a nonzero 32-bit base. The host sees the capacity and cannot recover the original request
+With an awake caller and a free lock, [take the last saved region](../tools/wasm/proofs/output/src/WorkerTake.antt) or return zero for an empty list. Check the count and remaining slots against the region history. Leave the shared cursor unchanged. Check a [contended lock](../tools/wasm/proofs/output/src/WorkerLock.antt) separately, including a change before the wait and a subsequent wakeup
+
+[Read the shared cursor](../tools/wasm/proofs/output/src/WorkerMap.antt) under the lock. Align the base to 2 MiB and the end to 64 KiB. If fewer than 1,024 pages are missing, try to add 1,024. On refusal, [retry with the exact gap](../tools/wasm/proofs/output/src/WorkerMapGrow.antt). For a gap of 1,024 pages or more, request it directly. Check that a final refusal preserves the cursor and memory size
+
+For each [recorded job](../tools/wasm/tests/worker-observe.mjs), [check a default request](../tools/wasm/tests/worker-mapping.antt) from entry to the host. Assume an empty list, no waiters, enough pages and a cursor in the range that rounds to the recorded base. Check the address, base, capacity and next cursor. The host sees the capacity and cannot recover the original request
+
+These runs assume no other worker steps during allocation. Deriving the initial allocator state and covering every interleaving remain open
 
 [Run the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Execute [`call_indirect`](https://webassembly.github.io/spec/core/exec/instructions.html#exec-call-indirect) through table zero with the type `(i64) → ()`. The [Core step](../tools/wasm/proofs/core/src/Machine.antt) must place the address in the first local and save the return point after both immediates
 
@@ -252,6 +258,8 @@ Connecting the two states still requires the intervening callback code and alloc
 Redirect a WASM call to the other wrapper with the same name and signature. Then change only the outer retry from slot 4 to slot 5. Reject both modules even when the retry stays idle and the program still prints 42
 
 Run the helper with requests of 65,296 and 65,297 bytes. Check that the first uses one page and the second uses two. Reduce the padding by one byte. The nested example still prints 42, but the second request now gets only one page. AnTT must reject the change
+
+Fill the list with 32 different regions, refuse the next one and reuse the saved regions in reverse order. Change the slot stride, the wake count and the growth request separately. Reject all three modules even when the example still prints 42
 
 Swap the region base and size in the helper and check that AnTT rejects the changed module even though both operands have type `i32`
 

@@ -14,7 +14,7 @@ from RattleWasmOutput.Host use Import
 from RattleWasmOutput.Output use Write, exchange
 from RattleWasmOutput.SlotTurn use worker
 from RattleWasmOutput.WorkerTurn use
-    Shared, Turn, core, store, write, load, mismatch, park, notify, receive, expire, payload
+    Shared, Turn, core, store, compare-exchange, write, load, mismatch, park, notify, receive, expire, payload
 from std.List use List, [], ◌∷◌, ◌++◌
 from std.Option use some, none
 from std.Path use refl, ◌≡◌, ap
@@ -32,6 +32,7 @@ sender : {m : Module} {imports : List Import} {id : ℕ} {a b : Shared} {x y : C
     Turn m imports id a x b y → (w : Write) → b.trace ≡ a.trace ++ exchange w → id ≡ w.thread
 sender {a = a} (core _ _) w out = absurd (quiet a.trace w out)
 sender {a = a} (store _ _ _ _ _ _ _ _) w out = absurd (quiet a.trace w out)
+sender {a = a} (compare-exchange _ _ _ _ _ _ _ _ _ _ _ _ _) w out = absurd (quiet a.trace w out)
 sender {id = id} (write sh _ ptr n _ _ _ _ _) w out = writer sh.trace (payload sh id ptr n) w out
 sender {a = a} (load _ _ _ _ _) w out = absurd (quiet a.trace w out)
 sender {a = a} (mismatch _ _ _ _ _ _ _ _ _ _ _) w out = absurd (quiet a.trace w out)
