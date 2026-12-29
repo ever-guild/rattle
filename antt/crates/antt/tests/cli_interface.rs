@@ -883,3 +883,332 @@ fn a_shared_normal_form_names_what_an_interface_shows() {
     let nf = ["nf", "--shared", "--interfaces", "top/src/Lib.antt", "c"];
     room.is(&nf, 0, "c = s z");
 }
+#[cfg(unix)]
+mod linked_inputs {
+    use super::*;
+    /// The lower project names one axiom through its Foo module.
+    /// Keep a second source root with identical bytes so the project-only edit test changes no sources.
+    fn c93_foo_room(test: &str, source_is_symlink: bool) -> Room {
+        let room = Room::new(test);
+        room.write("m/antt-project.json", r#"{"name":"m","src":"src"}"#);
+        room.write("m/src/Lib.antt", "pub mod Foo\n");
+        room.write("m/other/Lib.antt", "pub mod Foo\n");
+        room.write("m/other/Foo.antt", "axiom pub ax : ⊥\n");
+        if source_is_symlink {
+            room.write("m/targets/a.antt", "axiom pub ax : ⊥\n");
+            room.write("m/targets/b.antt", "axiom pub ax : ⊥\n");
+            std::os::unix::fs::symlink("../targets/a.antt", room.0.join("m/src/Foo.antt"))
+                .expect("link source a");
+        } else {
+            room.write("m/src/Foo.antt", "axiom pub ax : ⊥\n");
+        }
+        room.write(
+            "top/antt-project.json",
+            r#"{"name":"top","mounts":{"m":"../m.iantt"}}"#,
+        );
+        room.write("top/src/Lib.antt", "boom : ⊥\nboom = m.Foo.ax\n");
+        room.is(
+            &["interface", "--allow-axioms", "m.Foo.ax", "m", "m.iantt"],
+            0,
+            "",
+        );
+        room
+    }
+
+    fn c93_foo_link(room: &Room) -> (Option<i32>, String) {
+        let record = std::fs::read(room.0.join("m.iantt.record")).expect("lower record");
+        room.write("records/m", record);
+        antt(
+            &room.0,
+            &[
+                "check",
+                "--allow-axioms",
+                "m.Foo.ax",
+                "--recheck-links",
+                "records",
+                "top",
+            ],
+        )
+    }
+
+    fn c93_report(room: &Room) -> serde_json::Value {
+        let output = Command::new(common::antt_program())
+            .current_dir(&room.0)
+            .env("ANTT_CACHE_DIR", room.0.join("cache"))
+            .args([
+                "report",
+                "--allow-axioms",
+                "m.Foo.ax",
+                "--recheck-links",
+                "records",
+                "top",
+            ])
+            .output()
+            .expect("linked report");
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).expect("report JSON")
+    }
+
+    #[test]
+    fn c93_clean_reused_and_isolated_steps_agree_on_every_assumption() {
+        let room = c93_foo_room("c93-reuse", false);
+        let other = c93_foo_room("c93-isolated", false);
+        let read = |step: &Room| {
+            let (ended, said) = c93_foo_link(step);
+            assert_eq!(ended, Some(0), "{said}");
+            let report = c93_report(step);
+            assert_eq!(report["trust"]["interfaces"]["linked"], true);
+            json!([report["verdict"], report["axioms"]])
+        };
+        let clean = read(&room);
+        assert_eq!(clean, json!(["accepted:with-axioms", ["m.Foo.ax"]]));
+        assert_eq!(read(&room), clean);
+        assert_eq!(read(&other), clean);
+
+        // A complete archive can replace its source tree. An identical
+        // build at another location still needs its own record.
+        std::fs::rename(room.0.join("m"), room.0.join("saved")).unwrap();
+        assert_eq!(read(&room), clean);
+        std::fs::copy(
+            other.0.join("m.iantt.record"),
+            room.0.join("m.iantt.record"),
+        )
+        .unwrap();
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(2), "{said}");
+        assert!(said.contains("another location"), "{said}");
+    }
+
+    #[test]
+    fn c93_link_refuses_a_new_alternative_source_and_recovers_when_removed() {
+        let room = c93_foo_room("c93-new-source-alternative", false);
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "unchanged lower step: {said}");
+
+        // The second source now competes with Foo.antt.
+        room.write("m/src/Foo/Lib.antt", "axiom pub ax : ⊥\n");
+        let (ended, said) = c93_foo_link(&room);
+        assert_ne!(
+            ended,
+            Some(0),
+            "new competing source must invalidate: {said}"
+        );
+
+        std::fs::remove_file(room.0.join("m/src/Foo/Lib.antt")).expect("remove alternative");
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "restored source inventory: {said}");
+    }
+
+    #[test]
+    fn c93_link_refuses_a_deleted_selected_source_and_recovers_when_restored() {
+        let room = c93_foo_room("c93-deleted-source", false);
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "unchanged lower step: {said}");
+
+        std::fs::remove_file(room.0.join("m/src/Foo.antt")).expect("delete selected source");
+        let (ended, said) = c93_foo_link(&room);
+        assert_ne!(
+            ended,
+            Some(0),
+            "deleted selected source must invalidate: {said}"
+        );
+
+        room.write("m/src/Foo.antt", "axiom pub ax : ⊥\n");
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "restored selected source: {said}");
+    }
+
+    #[test]
+    fn c93_link_refuses_a_project_config_only_change_and_recovers_when_restored() {
+        let room = c93_foo_room("c93-project-only", false);
+        let before = r#"{"name":"m","src":"src"}"#;
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "unchanged lower step: {said}");
+
+        // Both trees already contain byte-identical sources; only the project config changes here.
+        room.write("m/antt-project.json", r#"{"name":"m","src":"other"}"#);
+        let (ended, said) = c93_foo_link(&room);
+        assert_ne!(
+            ended,
+            Some(0),
+            "project-only change must invalidate: {said}"
+        );
+
+        room.write("m/antt-project.json", before);
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "restored project config: {said}");
+    }
+
+    #[test]
+    fn c93_pair_copied_from_another_worktree_cannot_approve_local_inputs() {
+        let original = c93_foo_room("c93-origin", false);
+        let other = c93_foo_room("c93-destination", false);
+        assert_eq!(c93_foo_link(&original).0, Some(0));
+        assert_eq!(c93_foo_link(&other).0, Some(0));
+        other.write("m/src/Foo.antt", "axiom pub ax : Type 1\n");
+        for name in ["m.iantt", "m.iantt.record"] {
+            std::fs::copy(original.0.join(name), other.0.join(name)).unwrap();
+        }
+        let (ended, said) = c93_foo_link(&other);
+        assert_ne!(ended, Some(0), "the copied pair must be refused");
+        assert!(said.contains("another location"), "{said}");
+        assert_eq!(c93_foo_link(&original).0, Some(0));
+    }
+
+    #[test]
+    fn c93_cli_link_refuses_a_record_published_without_its_archive() {
+        let room = c93_foo_room("c93-interrupted-cli-publication", false);
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "unchanged lower step: {said}");
+        let old_archive = std::fs::read(room.0.join("m.iantt")).expect("old archive");
+
+        // Change the archive without changing the axiom or the consumer.
+        room.write(
+            "m/src/Foo.antt",
+            "axiom pub ax : ⊥\npub extra : Type 1\nextra = Type 0\n",
+        );
+        room.is(
+            &["interface", "--allow-axioms", "m.Foo.ax", "m", "m.iantt"],
+            0,
+            "",
+        );
+        let new_archive = std::fs::read(room.0.join("m.iantt")).expect("new archive");
+        let new_record = std::fs::read(room.0.join("m.iantt.record")).expect("new record");
+        assert_ne!(old_archive, new_archive, "the output generation changed");
+
+        // This is the on-disk state left if publication stops after replacing
+        // the record and before replacing the archive.
+        room.write("records/m", new_record);
+        room.write("m.iantt", old_archive);
+        let (ended, said) = c93_foo_link(&room);
+        assert_ne!(
+            ended,
+            Some(0),
+            "a hybrid publication must be refused: {said}"
+        );
+
+        room.write("m.iantt", new_archive);
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "complete replacement generation: {said}");
+    }
+
+    #[test]
+    fn c93_link_refuses_a_native_extension_only_change_until_rebuilt() {
+        let room = Room::new("c93-native-extension-only");
+        room.write("m/src/Lib.antt", UNIT);
+        room.write("top/src/Lib.antt", "x : m.T\nx = m.mk\n");
+        let lower = |extensions: &str| {
+            room.write(
+                "m/antt-project.json",
+                format!(r#"{{"name":"m","native-extensions":[{extensions}]}}"#),
+            );
+        };
+        let upper = |extensions: &str| {
+            room.write(
+                "top/antt-project.json",
+                format!(
+                    r#"{{"name":"top","native-extensions":[{extensions}],"mounts":{{"m":"../m.iantt"}}}}"#
+                ),
+            );
+        };
+        lower("");
+        upper("");
+        room.is(&["interface", "m", "m.iantt"], 0, "");
+        room.links(&["m"], 0, "of one build");
+        for next in [r#""nat""#, ""] {
+            lower(next);
+            room.links(&["m"], 2, "input that changed");
+
+            room.is(&["interface", "m", "m.iantt"], 0, "");
+            room.links(&["m"], 2, "different build, extension set");
+            upper(next);
+            room.links(&["m"], 0, "of one build");
+        }
+    }
+
+    #[test]
+    fn c93_link_refuses_a_symlink_retarget_even_when_source_bytes_match() {
+        let room = c93_foo_room("c93-symlink-target", true);
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "unchanged lower step: {said}");
+
+        let source = room.0.join("m/src/Foo.antt");
+        std::fs::remove_file(&source).expect("remove old symlink");
+        std::os::unix::fs::symlink("../targets/b.antt", &source).expect("retarget source");
+        let (ended, said) = c93_foo_link(&room);
+        assert_ne!(
+            ended,
+            Some(0),
+            "changed source identity must invalidate: {said}"
+        );
+
+        std::fs::remove_file(&source).expect("remove replacement symlink");
+        std::os::unix::fs::symlink("../targets/a.antt", &source).expect("restore source link");
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "restored source identity: {said}");
+    }
+
+    #[test]
+    fn c93_counts_rebuilds_after_unrelated_edits() {
+        let room = c93_foo_room("c93-unrelated-source-reuse", false);
+        room.write("m/src/Lib.antt", "pub mod Foo\nmod Other\n");
+        room.write(
+            "m/src/Other.antt",
+            "privateType : Type 1\nprivateType = Type 0\n",
+        );
+        let rebuild = || {
+            room.is(
+                &["interface", "--allow-axioms", "m.Foo.ax", "m", "m.iantt"],
+                0,
+                "",
+            )
+        };
+        rebuild();
+        let report = || c93_report(&room);
+
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "first link: {said}");
+        let before = report();
+        assert_eq!(before["trust"]["interfaces"]["linked"], true);
+        assert_eq!(before["verdict"], "accepted:with-axioms");
+        assert_eq!(before["axioms"], json!(["m.Foo.ax"]));
+
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(ended, Some(0), "unchanged repeated link: {said}");
+        let repeated = report();
+        assert_eq!(repeated["verdict"], before["verdict"]);
+        assert_eq!(repeated["axioms"], before["axioms"]);
+
+        // Count invalidations separately from the result. A future index
+        // may show that no consumer reads this sibling.
+        room.write(
+            "m/src/Other.antt",
+            "privateType : Type 1\nprivateType = Type 0\n-- edited\n",
+        );
+        let (ended, said) = c93_foo_link(&room);
+        let mut rebuilds = 0;
+        if ended != Some(0) {
+            assert!(said.contains("input that changed"), "{said}");
+            rebuild();
+            rebuilds += 1;
+            let (ended, said) = c93_foo_link(&room);
+            assert_eq!(ended, Some(0), "link after one rebuild: {said}");
+        }
+        eprintln!("rebuilds after one unrelated source edit: {rebuilds}");
+        let after = report();
+        assert_eq!(after["trust"]["interfaces"]["linked"], true);
+        assert_eq!(after["verdict"], before["verdict"]);
+        assert_eq!(after["axioms"], before["axioms"]);
+
+        room.write("m/notes.txt", "outside the inventoried source roots\n");
+        let (ended, said) = c93_foo_link(&room);
+        assert_eq!(
+            ended,
+            Some(0),
+            "non-source edit should reuse the step: {said}"
+        );
+        let outside_edit = report();
+        assert_eq!(outside_edit["verdict"], before["verdict"]);
+        assert_eq!(outside_edit["axioms"], before["axioms"]);
+    }
+}

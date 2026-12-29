@@ -297,6 +297,10 @@ pub(super) fn read_alone(file: &Path, text: &str) -> Result<(), String> {
 /// The project of the file `file`, whose text is `text`, with all that it mounts at any remove. Its own library comes first, then the others as they are met,
 /// the nearest first. The axioms and native extensions are this file's alone.
 pub(super) fn read(file: &Path, text: &str) -> Result<Project, String> {
+    described(file, text).map(|(project, _)| project)
+}
+
+pub(super) fn described(file: &Path, text: &str) -> Result<(Project, Vec<PathBuf>), String> {
     let mut top = Declared::parse(file, text)?;
     let project = Project {
         file: file.to_path_buf(),
@@ -326,7 +330,14 @@ pub(super) fn read(file: &Path, text: &str) -> Result<Project, String> {
     let project = reading.project.held_together()?;
     match project.ill_mounted() {
         Some(why) => Err(format!("{}: {why}", file.display())),
-        None => Ok(project),
+        None => Ok((
+            project,
+            reading
+                .files
+                .sorted()
+                .map(|(_, file)| file.clone())
+                .collect(),
+        )),
     }
 }
 

@@ -105,7 +105,8 @@ impl DependencyLocations {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Project {
-    /// where it was read from
+    /// Where this project was read from. Leave this empty only for a project
+    /// assembled in memory by a host that tracks its own source inputs.
     pub file: PathBuf,
     pub libraries: Vec<Library>,
     /// The native extensions that the file enables for every check of this project, as written
@@ -642,6 +643,18 @@ impl Project {
 
     fn text(file: &Path) -> Result<String, String> {
         text_of(file).map_err(|e| format!("{}: cannot read the project file: {e}", file.display()))
+    }
+
+    /// Every file that contributed to this resolver, including mounted manifests.
+    pub(crate) fn input_paths(&self) -> Result<Vec<PathBuf>, String> {
+        let (now, files) = file::described(&self.file, &Self::text(&self.file)?)?;
+        if now != *self {
+            return Err(format!(
+                "{} changed while opening the project",
+                self.file.display()
+            ));
+        }
+        Ok(files)
     }
 
     /// Reads the project file at `file`, and the files of the projects that it mounts.

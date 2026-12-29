@@ -1163,6 +1163,7 @@ impl<'t> Entry<'t> {
                 native_exports,
                 signatures,
             },
+            writer,
         ) = match prelude_over(&mut scope_globals, (&opts, Some("")), resolve) {
             Ok(p) => p,
             Err(PreludeError::Refused(r)) => return Err(OpenError::Refused(r)),
@@ -1178,7 +1179,7 @@ impl<'t> Entry<'t> {
             natives: native_exports,
         };
         let mut graph = DepGraph::empty(&opts);
-        let lower = super::Lower::of_a_check(&opts, &table);
+        let lower = super::Lower::of_a_check(&opts, &table, writer.as_ref());
         graph.lies_over((&lower, false), opts.cache.as_ref(), resolve);
         let lines: Vec<(String, Span)> =
             (imports.iter()).map(|i| (i.module.clone(), i.at)).collect();
@@ -1211,6 +1212,7 @@ impl<'t> Entry<'t> {
         );
         graph.no_two_tie().map_err(OpenError::Refused)?;
         super::checks::was_not_given_up(start_over).map_err(OpenError::Refused)?;
+        super::checks::have_stayed(&table, &graph.below).map_err(OpenError::Refused)?;
         let rows = (modules.iter()).map(|m| (format!("{}.", m.name), m.decls.as_slice()));
         super::hold_the_rows_to_the_kernel(&globals, 0, rows);
         let held_upto = (

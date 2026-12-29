@@ -10,6 +10,8 @@
 //! outputs of lower steps in `cache_below`, and keeps its [`record`] apart from its output. A check that hands nothing on gets all the records ([`Taken::LinkedBy`]), and only its verdict counts. An output that is a folder is not taken by an entry, nor by [`crate::session::check_with`].
 //! Such a linked check refuses an accepted axiom that is not built in if anything that its library can reach is not at hand.
 
+pub(crate) mod inputs;
+
 use crate::plugin::Plugins;
 use crate::project::{Project, Source};
 use crate::session::{Archive, Below, FileBelow, Lent};
@@ -327,6 +329,14 @@ pub struct Met {
     pub files: Vec<(PathBuf, String)>,
     /// [`Taken::Linked`], [`Taken::LinkedBy`]
     pub linked: bool,
+    /// Locks that keep every step this session reads or writes on one generation for its lifetime
+    pub(crate) step_locks: crate::session::StepReaders,
+    /// An output writer lock, held until the host has captured this step's record
+    writer_lock: Mutex<Option<crate::session::StepLock>>,
+    pub(crate) inputs: inputs::Inputs,
+    pub(crate) archive_output: bool,
+    extensions: String,
+    lower_inputs: BTreeMap<String, (String, inputs::Inputs)>,
     /// of a session that wrote one and refused nothing: the modules under its root that it checked itself, and the named blocks in them at whose bodies a hash has ended
     pub(crate) checked: std::sync::OnceLock<BTreeSet<String>>,
     /// and the `mod` lines that it read in those modules, and those on which its parts rest
@@ -361,35 +371,95 @@ pub(crate) struct Witness<'w> {
 /// `mod` lines, by the child's whole name: whether it is `pub`, and the library that is mounted there.
 pub(crate) type Lines = BTreeMap<String, (bool, Option<String>)>;
 
-/// The last 32 bytes, in hexadecimal.
-fn last_of(sum: &[u8]) -> String {
-    let last = &sum[sum.len().saturating_sub(32)..];
-    last.iter().map(|byte| format!("{byte:02x}")).collect()
+/// A host may supply more than 32 bytes. Include every byte, including any
+/// prefix the host uses to distinguish generations.
+fn sum_id(bytes: &[u8]) -> String {
+    format!("sha256:{}", antt_text::hash::Sha256::digest(bytes).to_hex())
 }
 
-/// The identifier of a step's output (`C93`): for a 32-byte sum or an `.iantt` archive, its 32-byte
-/// digest in hex; for a host's longer `FileBelow::Sum`, a SHA-256 digest of the whole byte slice so
-/// two longer sums sharing their trailing 32 bytes never collide.
-fn sum_id(bytes: &[u8]) -> String {
-    if bytes.len() == 32 {
-        return last_of(bytes);
+fn output_id(root: &str, file: &[u8], archive: bool) -> Result<String, String> {
+    if !archive {
+        return (file.len() >= 32)
+            .then(|| sum_id(file))
+            .ok_or_else(|| format!("{root} has no complete output sum"));
     }
-    if let Ok((_, _, _, sum)) = places(std::io::Cursor::new(bytes), bytes.len(), true) {
-        return last_of(&sum);
+    let (build, name, _, sum) = places(std::io::Cursor::new(file), file.len(), true)?;
+    summed(file)?;
+    if name != root || build != crate::artifact::kernel_id() {
+        return Err(format!(
+            "the archive belongs to another step or build, expected {root}"
+        ));
     }
-    format!("sha256:{}", antt_text::hash::Sha256::digest(bytes).to_hex())
+    Ok(sum_id(&sum))
 }
 
 /// What the step that wrote `file` read and checked. It moves when they do, so it is an input of the link alone. `file`: what [`written`] gave, or the [`FileBelow::Sum`] of a step whose output is
 /// no such file. `root` must be unique. The record of a step that refused something links with nothing.
 pub fn record(root: &str, file: &[u8], met: &Met) -> Vec<u8> {
-    let read = BTreeSet::from_iter(met.files.iter().map(|it| &it.1));
-    let (wrote, checked, lines) = (sum_id(file), met.checked.get(), met.lines.get());
-    let mut it = serde_json::json!({"root": root, "wrote": wrote, "read": read, "checked": checked, "lines": lines});
-    if let Some(texts) = met.texts.get() {
-        it["texts"] = serde_json::json!(texts);
+    try_record(root, file, met).unwrap_or_else(|why| {
+        serde_json::json!({"root": root, "refused": why})
+            .to_string()
+            .into_bytes()
+    })
+}
+
+/// Make the link record only while the inputs and the output still belong to this check.
+pub fn try_record(root: &str, file: &[u8], met: &Met) -> Result<Vec<u8>, String> {
+    checked_record(root, file, met, None, true)
+}
+
+/// Record an interface at its publication path. A CLI check can then tell
+/// which working tree supplied it, even when two archives are byte-identical.
+pub fn archive_record(root: &str, file: &[u8], met: &Met, to: &Path) -> Result<Vec<u8>, String> {
+    checked_record(root, file, met, Some(to), false)
+}
+
+fn checked_record(
+    root: &str,
+    file: &[u8],
+    met: &Met,
+    to: Option<&Path>,
+    release: bool,
+) -> Result<Vec<u8>, String> {
+    let written = make_record(root, file, met, to, met.archive_output);
+    if release {
+        met.release_writer();
     }
-    it.to_string().into_bytes()
+    written
+}
+
+/// Release a step's writer lock after its output and record have both been
+/// published. Hosts and the CLI call this only after publication finishes.
+pub fn publication_complete(met: &Met) {
+    met.release_writer();
+}
+
+/// Record the complete [`FileBelow::Sum`] supplied by a host that stores
+/// parts in its own format. The host tracks its project inputs and must keep
+/// the table until it has published the output and record together.
+pub fn host_record(root: &str, sum: &[u8], met: &Met) -> Result<Vec<u8>, String> {
+    make_record(root, sum, met, None, false)
+}
+
+fn make_record(
+    root: &str,
+    file: &[u8],
+    met: &Met,
+    to: Option<&Path>,
+    archive: bool,
+) -> Result<Vec<u8>, String> {
+    met.inputs_unchanged()?;
+    let read = BTreeSet::from_iter(met.files.iter().map(|it| &it.1));
+    let wrote = output_id(root, file, archive)?;
+    let mut it = serde_json::json!({
+        "version": 2, "root": root, "wrote": wrote, "read": read,
+        "checked": met.checked.get(), "lines": met.lines.get(), "texts": met.texts.get(),
+        "inputs": met.inputs.saved(to)?, "kernel": crate::artifact::kernel_id(),
+        "extensions": met.extensions,
+    });
+    let generation = crate::artifact::sha256(it.to_string().as_bytes());
+    it["generation"] = generation.into();
+    Ok(it.to_string().into_bytes())
 }
 
 pub(crate) fn sums<'b>(
@@ -405,23 +475,72 @@ pub(crate) fn sums<'b>(
     below.map(sum).collect()
 }
 
-/// Whether the file `at` still has that sum.
+/// Whether this archive still carries the complete output the reader saw.
 pub(crate) fn still_has(at: &Path, sum: &str) -> bool {
-    if sum.starts_with("sha256:") {
-        return at.is_file() && std::fs::read(at).is_ok_and(|bytes| sum_id(&bytes) == sum);
-    }
-    let last = |file: std::fs::File| {
-        let (mut it, length) = ([0; 32], file.metadata()?.len());
-        (file.read_exact_at(&mut it, length.saturating_sub(32))).map(|()| it)
-    };
-    at.is_file() && (std::fs::File::open(at).and_then(last)).is_ok_and(|it| last_of(&it) == sum)
+    at.is_file()
+        && std::fs::read(at)
+            .is_ok_and(|bytes| summed(&bytes).is_ok() && sum_id(&bytes[bytes.len() - 32..]) == sum)
 }
 
 impl Met {
     /// Whether all that was read in `below` is of the outputs that [`taken`] was asked about. A folder is read by and by, and its step may run meanwhile.
     pub(crate) fn have_stayed(&self, below: &crate::session::Lower) -> bool {
-        below.folders_have_stayed(false)
-            && sums(below.steps().map(|it| it.0)).is_ok_and(|now| now == self.files)
+        self.locks_are_current()
+            && below.folders_have_stayed(false)
+            && sums(below.steps().map(|it| it.0)).is_ok_and(|mut now| {
+                self.step_locks.report(&mut now);
+                now == self.files
+            })
+    }
+
+    pub(crate) fn bind_mounts(&mut self, project: &Project) -> Result<(), String> {
+        for (root, (_, inputs)) in &mut self.lower_inputs {
+            inputs
+                .bind_mount(root, project)
+                .map_err(|why| format!("{root}: {why}"))?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn inputs_unchanged(&self) -> Result<(), String> {
+        self.inputs.check(None)?;
+        for (root, (sum, inputs)) in &self.lower_inputs {
+            inputs
+                .check(Some((root, sum)))
+                .map_err(|why| format!("{root} read an {why}"))?;
+        }
+        if !self.locks_are_current() {
+            return Err("a step's directory changed during this check".to_string());
+        }
+        Ok(())
+    }
+
+    fn locks_are_current(&self) -> bool {
+        self.step_locks.unchanged() && self.writer_is_current()
+    }
+
+    pub(crate) fn writer_is_current(&self) -> bool {
+        self.writer_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+            .is_none_or(|lock| lock.unchanged())
+    }
+
+    pub(crate) fn hold_writer(&self, lock: crate::session::StepLock) {
+        *self
+            .writer_lock
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(lock);
+    }
+
+    fn release_writer(&self) {
+        drop(
+            self.writer_lock
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .take(),
+        );
     }
 }
 
@@ -429,9 +548,11 @@ impl Met {
 pub(crate) fn taken<'b>(
     how: &Taken,
     below: impl Iterator<Item = &'b Below>,
+    extensions: String,
     differs: (Differs<'_>, Witness<'_>),
 ) -> Result<Met, String> {
     let files = sums(below)?;
+    let mut lower_inputs = BTreeMap::new();
     match (how, files.first()) {
         (Taken::No, Some((file, _))) => {
             return Err(format!(
@@ -448,12 +569,24 @@ pub(crate) fn taken<'b>(
             };
             let all = std::fs::read_dir(folder).map_err(|e| bad(folder, e))?;
             let among = format!("in {}", folder.display());
-            linked((&among, &mut all.map(read)), &files, differs)?
+            linked(
+                (&among, &mut all.map(read)),
+                &files,
+                &extensions,
+                &mut lower_inputs,
+                differs,
+            )?
         }
         (Taken::LinkedBy(all), _) => {
             let named = |(n, it): (usize, &Vec<u8>)| Ok((format!("record {n}"), it.clone()));
             let all = &mut all.iter().enumerate().map(named);
-            linked(("that were given", all), &files, differs)?
+            linked(
+                ("that were given", all),
+                &files,
+                &extensions,
+                &mut lower_inputs,
+                differs,
+            )?
         }
         _ => {}
     }
@@ -461,6 +594,8 @@ pub(crate) fn taken<'b>(
     Ok(Met {
         files,
         linked,
+        extensions,
+        lower_inputs,
         ..Met::default()
     })
 }
@@ -475,13 +610,16 @@ type Differs<'d> = &'d mut dyn FnMut(&str, &(bool, Option<String>), bool) -> Opt
 fn linked(
     (among, records): (&str, &mut dyn Iterator<Item = Result<Record, String>>),
     read: &[(PathBuf, String)],
+    extensions: &str,
+    lower_inputs: &mut BTreeMap<String, (String, inputs::Inputs)>,
     (differs, witness): (Differs<'_>, Witness<'_>),
 ) -> Result<(), String> {
     type Names = BTreeSet<String>;
     let mixed = |why: String| Err(format!("the records {among} do not show one build: {why}"));
-    let (mut steps, mut by) = (
+    let (mut steps, mut by, mut input_files) = (
         BTreeMap::<String, Names>::new(),
         BTreeMap::<_, Names>::new(),
+        BTreeMap::<String, (String, inputs::Inputs)>::new(),
     );
     let (mut modules, mut trees, mut texts) = (BTreeMap::new(), Vec::new(), BTreeMap::new());
     for it in records {
@@ -497,8 +635,29 @@ fn linked(
         if let Some(module) = checked.iter().find(|it| modules.contains_key(*it)) {
             return mixed(format!("two steps checked {module}"));
         }
-        let listed = serde_json::from_value::<Texts>(it["texts"].take());
-        texts.insert(root.clone(), listed.ok());
+        let texts_read = serde_json::from_value::<Texts>(it["texts"].clone())
+            .map_err(|_| format!("{at}: the record does not list the texts that it read"))?;
+        texts.insert(root.clone(), Some(texts_read));
+        let Some(record) = it.as_object_mut() else {
+            return Err(format!("{at}: not a step record"));
+        };
+        let generation = record.remove("generation");
+        let matches = generation
+            .and_then(|v| v.as_str().map(str::to_owned))
+            .is_some_and(|hash| hash == crate::artifact::sha256(it.to_string().as_bytes()));
+        if !matches
+            || it["version"] != 2
+            || it["kernel"] != crate::artifact::kernel_id()
+            || !crate::artifact::build_is_identified()
+            || it["extensions"] != extensions
+        {
+            return mixed(format!(
+                "{root} has a different build, extension set or incomplete record. Run that step again"
+            ));
+        }
+        let inputs = inputs::Inputs::from_record(it["inputs"].take())
+            .map_err(|why| format!("{at}: {why}"))?;
+        input_files.insert(root.clone(), (wrote.clone(), inputs));
         modules.extend(checked.into_iter().map(|it| (it, trees.len())));
         trees.push((root.clone(), lines));
         by.entry(wrote).or_default().insert(root);
@@ -580,6 +739,26 @@ fn linked(
                 "{root} and {other} did not read the same mount or `mod` line for {child}. Run the older step and those that read its file again, or delete their files and records"
             ));
         }
+    }
+    for root in below {
+        let (sum, mut inputs) = input_files.remove(root).expect("one record per root");
+        for (path, _) in read.iter().filter(|(_, observed)| *observed == sum) {
+            inputs.check_place(path)?;
+        }
+        for (module, (_, seen)) in &beneath {
+            if let Some((Some(owner), _)) = seen
+                && *owner != root
+                && texts[root]
+                    .as_ref()
+                    .is_some_and(|read| read.contains_key(*module))
+            {
+                inputs.supplied_by_owner(root, module);
+            }
+        }
+        inputs.check(Some((root, &sum))).map_err(|why| {
+            format!("the records {among} do not show one build: {root} read an {why}")
+        })?;
+        lower_inputs.insert(root.clone(), (sum, inputs));
     }
     while let Some(first) = steps.keys().next().cloned() {
         // (where several steps wrote the same, one of them is enough)

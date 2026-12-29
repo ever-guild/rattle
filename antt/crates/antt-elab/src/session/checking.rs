@@ -4293,7 +4293,9 @@ impl<'a> Checking<'a, '_> {
                         let shows = crate::artifact::Shown::of_reads(&w.shows);
                         let shows = (!in_name_only).then(|| shows.into());
                         graph.keeps_the_list(k, &w.content, shows);
-                        _ = m.written_at.set(ReadFrom::at(&m.place(cache)));
+                        _ = m
+                            .written_at
+                            .set(ReadFrom::at(&m.place(cache)).in_output(cache, &graph.below));
                         graph.wrote(k, &w.bytes);
                         if self.opts.carry.is_some() || in_name_only {
                             let head = crate::artifact::head_of(&w.bytes[..]);

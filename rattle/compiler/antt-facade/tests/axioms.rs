@@ -189,6 +189,16 @@ fn an_axiom_is_taken_only_as_the_whole_check_left_it() {
         spoil(format!("{folder}/{file}")).unwrap();
         errors_over(test, Some(&folder))
     };
+    // Even an identical module in a consumer's own cache can shadow the
+    // file we need from the earlier logic step.
+    let shadowed = checked("shadowed");
+    let (cache, _) = shadowed.rsplit_once('.').unwrap();
+    for step in ["using", "describing"] {
+        let folder = format!("{cache}.{step}");
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = "Added.Above.oantt";
+        std::fs::copy(format!("{shadowed}/{file}"), format!("{folder}/{file}")).unwrap();
+    }
     let empty = std::env::temp_dir().join(format!("antt-axioms-{}-empty", std::process::id()));
     std::fs::create_dir_all(&empty).unwrap();
     for errors in [
@@ -198,7 +208,7 @@ fn an_axiom_is_taken_only_as_the_whole_check_left_it() {
         spoiled("cut", "Added.Above.oantt", |it| std::fs::write(it, "cut")),
         spoiled("removed-below", "Added.Below.oantt", std::fs::remove_file),
         spoiled("unlisted", "filed-modules", std::fs::remove_file),
-        errors_over("bare", Some(&checked("bare"))),
+        errors_over("shadowed", Some(&shadowed)),
     ] {
         for error in errors.map(Option::unwrap) {
             assert!(error.contains("as the logic step checked it"), "{error}");

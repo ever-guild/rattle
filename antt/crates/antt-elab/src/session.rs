@@ -43,6 +43,8 @@ mod below;
 mod checking;
 pub(crate) use below::Stated;
 #[cfg(test)]
+pub(crate) use below::{lock_step_for_read, lock_step_for_write};
+#[cfg(test)]
 pub(crate) use checking::ListAhead;
 pub mod entry;
 mod fetched;
@@ -102,7 +104,7 @@ pub use texts::*;
 
 use crate::elab::around::Covered;
 pub use below::{Archive, Below, FileBelow, HandedBack, Lent, Own};
-pub(crate) use below::{Lower, ReadFrom};
+pub(crate) use below::{Lower, ReadFrom, StepLock, StepReaders};
 #[cfg(test)]
 pub(crate) use below::{lines_not_pub, part_names, parts_of};
 use checking::elaborate_graph;

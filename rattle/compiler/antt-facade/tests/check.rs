@@ -628,7 +628,11 @@ fn an_interface_has_just_the_items_that_are_passed_on() {
         project.export(&path(&["Middle"]));
         check(project, &format!("passing-{other}")).unwrap()
     };
-    assert_eq!(interface("Left"), interface("Renamed"));
+    let (left, renamed) = (interface("Left"), interface("Renamed"));
+    let (before, first) = left.split_at(antt_facade::records_length(&left));
+    let (after, second) = renamed.split_at(antt_facade::records_length(&renamed));
+    assert_ne!(before, after);
+    assert_eq!(first, second);
 
     let cite = |item| {
         let mut top = Module::default();

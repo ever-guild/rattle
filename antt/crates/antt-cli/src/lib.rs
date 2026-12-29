@@ -1971,7 +1971,13 @@ fn interface(dir: &str, to: &str, opts: CheckOptions, jobs: &Jobs) -> ExitCode {
     let bytes = antt_elab::interface::written(&root, &session.handed_back.parts);
     say_the_interfaces(&session.table);
     let met = session.table.interfaces().expect("it wrote one");
-    let record = antt_elab::interface::record(&root, &bytes, met);
+    let record = match antt_elab::interface::archive_record(&root, &bytes, met, to.as_ref()) {
+        Ok(it) => it,
+        Err(why) => {
+            say(format_args!("antt: {why}"));
+            return ExitCode::from(COULD_NOT_TELL);
+        }
+    };
     // (A check that has the old file open goes on reading that. And a link in either place is replaced, not written through.)
     let put = |at: &str, bytes: &[u8]| {
         let new = format!("{at}.{}.new", std::process::id());
@@ -1982,7 +1988,9 @@ fn interface(dir: &str, to: &str, opts: CheckOptions, jobs: &Jobs) -> ExitCode {
             .and_then(|()| std::fs::rename(&new, at))
             .inspect_err(|_| _ = std::fs::remove_file(&new))
     };
-    match put(&format!("{to}.record"), &record).and_then(|()| put(to, &bytes)) {
+    let published = put(&format!("{to}.record"), &record).and_then(|()| put(to, &bytes));
+    antt_elab::interface::publication_complete(met);
+    match published {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             say(format_args!("antt: {to}: {e}"));

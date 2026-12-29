@@ -1276,8 +1276,6 @@ fn write_parts(
     let Some(cache) = &opts.cache else {
         return Err("no parts were written: the check has no cache directory".into());
     };
-    below::remove_the_parts(&cache.dir)
-        .map_err(|e| format!("{}: {e}", cache.dir.join(below::CARRIED).display()))?;
     if opts.allow_holes {
         return Err("no parts are written under --allow-holes".into());
     }
@@ -1700,6 +1698,9 @@ fn all_was_read(table: &Table, below: &Lower) -> Result<(), SessionRefused> {
 
 pub(super) fn have_stayed(table: &Table, below: &Lower) -> Result<(), SessionRefused> {
     all_was_read(table, below)?;
+    if let Some(met) = table.interfaces() {
+        met.inputs_unchanged().map_err(SessionRefused::NotApart)?;
+    }
     match table.interfaces().is_none_or(|met| met.have_stayed(below)) {
         true => Ok(()),
         false => Err(SessionRefused::NotApart("the output of a lower step changed during this check, or too many of them are folders to tell: run it again, or hand them over as archives".into())),
@@ -1775,6 +1776,7 @@ fn check_modules_once(
             native_exports,
             signatures: prim_signatures,
         },
+        writer,
     ) = match prelude_over(&mut scope_globals, (&opts, None), resolve) {
         Ok(p) => p,
         // the environment's refusal, not any module's fault: the caller's to report
@@ -1822,7 +1824,7 @@ fn check_modules_once(
     let mut reached = std::collections::BTreeMap::new();
     let mut expanded = Vec::new();
     let mut extra = std::collections::BTreeSet::new();
-    let mut lower = Lower::of_a_check(&opts, &table);
+    let mut lower = Lower::of_a_check(&opts, &table, writer.as_ref());
     have_stayed(&table, &lower)?;
     // Internal build steps carry selected parts, possibly without the
     // source library. Their visibility is handled by take_what_is_shown.
@@ -2256,6 +2258,16 @@ fn check_modules_once(
     // (no more than the process's memory limits leave room for, and at most 15: more gain little here)
     let helpers = || antt_text::Pool::new(road.helpers(&opts)).helpers().min(15);
     let mut globals = globals;
+    let still_held = || {
+        if writer.as_ref().is_some_and(|lock| !lock.unchanged()) {
+            return Err(SessionRefused::NotApart(
+                "the output directory changed during this check".into(),
+            ));
+        }
+        Ok(())
+    };
+    still_held()?;
+    have_stayed(&table, &graph.below)?;
     let carried = opts.carry.as_ref().map(|own| {
         // (a part states which `mod` lines above its module are not `pub`; a line that was skipped for want of stack is read now)
         for m in &graph.mods {
@@ -2275,19 +2287,27 @@ fn check_modules_once(
             (&mut handed_back, &idle),
         )
     });
-    if let (Some(Ok(written)), Some(met)) = (&carried, table.interfaces())
-        && let Some(checked) = met.checked.get()
-    {
-        let shown = graph.shown_above.iter().flat_map(|it| it.keys());
-        let shown = shown.map(|&k| &graph.mods[k].text.name);
-        let lines = graph.tree.lines_to((checked, written), shown, resolve);
-        _ = met.lines.set(lines);
-        if met.lists_texts {
-            _ = met.texts.set(graph.texts_read(&idle, resolve));
+    if let Some(met) = table.interfaces() {
+        let texts = graph.texts_read(&idle, resolve);
+        if let (Some(Ok(written)), Some(checked)) = (&carried, met.checked.get()) {
+            let shown = graph.shown_above.iter().flat_map(|it| it.keys());
+            let shown = shown.map(|&k| &graph.mods[k].text.name);
+            let lines = graph.tree.lines_to((checked, written), shown, resolve);
+            _ = met.lines.set(lines);
+        }
+        if met.lists_texts || met.linked || opts.writes_an_interface() {
+            _ = met.texts.set(texts);
         }
     }
+    still_held()?;
     have_stayed(&table, &graph.below).inspect_err(|_| {
-        (opts.cache.iter()).for_each(|cache| _ = below::remove_the_parts(&cache.dir));
+        if let Some(cache) = &opts.cache
+            && carried.as_ref().is_some_and(Result::is_ok)
+            && opts.carry.as_ref().is_some_and(|own| !own.hands_back)
+            && table.interfaces().is_none_or(|met| met.writer_is_current())
+        {
+            _ = below::remove_the_parts(&cache.dir);
+        }
     })?;
     // (Nothing reads these now, and the `imports` below need the room. Threads are worth starting only for a large graph.)
     let done = std::mem::take(&mut graph.done);
@@ -2606,6 +2626,7 @@ fn check_faulted(
             native_exports,
             signatures: prim_signatures,
         },
+        writer,
     ) = match prelude_over(&mut scope_globals, (&opts, Some(module)), resolve) {
         Ok(p) => p,
         // the environment's refusal, not the file's fault: the caller's to report
@@ -2634,7 +2655,7 @@ fn check_faulted(
         module,
         resolve,
         opts.cache.as_ref(),
-        &Lower::of_a_check(&opts, &table),
+        &Lower::of_a_check(&opts, &table, writer.as_ref()),
         &opts,
     );
     let header = tree::Header::of_cst(src, &toks, &cst);
@@ -2724,7 +2745,7 @@ fn check_faulted(
         resolve,
         &opts,
     );
-    all_was_read(&checked.table, &graph.below)?;
+    have_stayed(&checked.table, &graph.below)?;
     signatures_led_into(
         (&checked.resolutions, &checked.info, &checked.table),
         &mut checked.signatures,

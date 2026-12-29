@@ -2328,7 +2328,8 @@ impl DepGraph {
         (name, source): (&str, &str),
         cache: &Cache,
     ) -> Option<(ReadFrom, CachedFile)> {
-        let place = (self.has_second_places).then(|| ReadFrom::second_place(cache, name))?;
+        let place = (self.has_second_places)
+            .then(|| ReadFrom::second_place(cache, name).in_output(cache, &self.below))?;
         let file = CachedFile::read(&place, self.leave_unopened, self.allow_holes).ok()?;
         (file.is_of(source) && file.head().part().is_none()).then_some((place, file))
     }

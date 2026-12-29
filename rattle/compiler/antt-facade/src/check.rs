@@ -18,7 +18,7 @@ use std::sync::Once;
 use antt_elab::artifact::sha256;
 use antt_elab::elab::Table;
 use antt_elab::interface::Taken;
-use antt_elab::interface::record;
+use antt_elab::interface::host_record;
 use antt_elab::items::KernelItems;
 use antt_elab::panic_hook::quiet_resource_limit_unwinds;
 use antt_elab::passes;
@@ -178,7 +178,9 @@ fn run(
         return Err(refused);
     }
 
-    let filed = Filed::needed_by(&project, &cache);
+    // A missing logic step or a module already in the consumer's cache
+    // invalidates this check before it can read or write any modules.
+    let filed = Filed::needed_by(&project, &cache).map_err(fail)?;
     project.stand_in_tables = add_stand_ins(&mut project.libraries, &project.homes);
 
     // antt wouldn't miss a lost definition that nothing cites, such as a description's check.
@@ -246,7 +248,7 @@ fn run(
     let (modules, names, mut held) = (attempt.modules, attempt.names, attempt.checked);
     drop(attempt.libraries);
     let roots = Vec::from_iter(modules.keys().chain(&project.whole));
-    let Some(checked) = &mut held.0 else {
+    let Some(checked) = &mut held else {
         return Err(fail("antt didn't check the project".to_string()));
     };
     let Project {
@@ -293,7 +295,7 @@ fn run(
         return Err(fail(message));
     }
 
-    filed.and_then(|it| it.were_taken(&checked.modules)).map_err(fail)?;
+    filed.were_taken(&checked.modules).map_err(fail)?;
 
     // Only antt's verdict counts, so a failure that has no error above is still a failure.
     let used = axioms_rested_on(roots.iter().filter_map(|root| checked.module(root)));
@@ -327,22 +329,25 @@ fn run(
 
     // What the interface doesn't need goes first, to leave room for it.
     let parts = std::mem::take(&mut checked.handed_back.parts);
-    let (table, rest) = held.0.take().map(|it| (it.table, (it.globals, it.modules))).unzip();
+    let (table, rest) = held.take().map(|it| (it.table, (it.globals, it.modules))).unzip();
     drop(FreedAside(rest));
-    let table = FreedAside(table);
-    let read = table.0.as_ref().and_then(Table::interfaces);
+    // The table holds the build locks. Drop it on this thread after
+    // publishing the record, before a caller can reuse the same cache.
+    let read = table.as_ref().and_then(Table::interfaces);
     let read = || read.ok_or_else(|| fail("antt kept no record of the check".to_string()));
-    let with_own = |name: &str, wrote: &[u8], read| records.encode_with(record(name, wrote, read));
+    let with_own = |name: &str, wrote: &[u8], read| {
+        host_record(name, wrote, read).map(|own| records.encode_with(own))
+    };
     let interface = match leaves {
         Leaves::Interface(name) => {
             let (all, read) = (with_passed_on(parts, &interfaces).map_err(fail)?, read()?);
-            encode_interface(all, (&floors, &homes), |hash| with_own(&name, hash, read))
+            encode_interface(all, (&floors, &homes), |hash| with_own(&name, hash, read)).map_err(fail)?
         }
         Leaves::Cache => {
             // A build may check several sets of folders, so each is named by its sum.
             let cannot = |error| fail(format!("can't use {}: {error}", cache.display()));
             let sum = std::fs::read(cache.join("carried/sum")).map_err(cannot)?;
-            let all = with_own(&format!("the folders {}", sha256(&sum)), &sum, read()?);
+            let all = with_own(&format!("the folders {}", sha256(&sum)), &sum, read()?).map_err(fail)?;
             std::fs::write(cache.join(IN_CACHE), all).map_err(cannot)?;
             filed::add(&cache, names).map_err(cannot)?;
             sum
@@ -505,7 +510,7 @@ struct Attempt {
     leaves: Leaves,
     modules: BTreeMap<String, u32>,
     names: Paths,
-    checked: FreedAside<LibraryChecked>,
+    checked: Option<LibraryChecked>,
     libraries: Libraries,
 }
 
@@ -530,7 +535,7 @@ impl Attempt {
             leaves,
             modules,
             names,
-            checked: FreedAside(Some(checked)),
+            checked: Some(checked),
             libraries,
         })
     }
@@ -538,7 +543,7 @@ impl Attempt {
     /// Whether they may read otherwise than those of whole modules. An error in a layer names its module's other
     /// items by their paths, two pieces' errors come in another order, and a module that stopped says nothing.
     fn errors_show_layers(&self, handles: &Handles) -> bool {
-        let reports = || self.checked.0.iter().flat_map(|it| &it.modules);
+        let reports = || self.checked.iter().flat_map(|it| &it.modules);
         let failed = reports().filter(|it| it.verdict() != Verdict::Accepted);
         let in_layers = failed.filter_map(|report| {
             let (library, _) = report.name.split_once('.')?;
@@ -559,16 +564,16 @@ impl Attempt {
     }
 
     fn has_fault(&self) -> bool {
-        self.checked.0.iter().any(|it| !it.all_caught().is_empty())
+        self.checked.iter().any(|it| !it.all_caught().is_empty())
     }
 
     fn has_failed(&self) -> bool {
-        let mut reports = self.checked.0.iter().flat_map(|it| &it.modules);
+        let mut reports = self.checked.iter().flat_map(|it| &it.modules);
         reports.any(|it| !matches!(it.verdict(), Verdict::Accepted | Verdict::AcceptedWithAxioms))
     }
 
     fn into_libraries(mut self) -> Result<Vec<Library>, String> {
-        drop(self.checked.0.take());
+        drop(self.checked.take());
         let shared = self.libraries.0.take().into_iter().flatten();
         let shared = shared.filter(|it| it.name != ABOVE_ALL);
         let all = shared.map(Arc::into_inner).collect::<Option<_>>();

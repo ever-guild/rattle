@@ -63,7 +63,9 @@ pub(super) fn lies_at(
         .or_else(|| {
             let in_part = (line.says).is_some_and(|says| !matches!(says[6], "" | "[]"));
             let may = now.second_places && (in_part || line.over_in_part);
-            let at = may.then(|| below::ReadFrom::second_place(cache, name))?;
+            let at = may.then(|| {
+                below::ReadFrom::second_place(cache, name).in_output(cache, &now.places.1)
+            })?;
             (at.length().ok()? == Some(line.bytes) && at.is_marked(line.sum?)).then_some(at)
         })
 }

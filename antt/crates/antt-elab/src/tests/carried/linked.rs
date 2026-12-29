@@ -3,6 +3,8 @@
 
 //! A host's steps hand on interfaces, and the last check links them ([`crate::interface`], A HOST).
 
+mod generation;
+
 use super::by_need::Library;
 use super::*;
 use crate::interface::Taken;
@@ -112,6 +114,120 @@ fn an_edit_of_an_abstract_body_moves_nothing_above_and_the_link_holds_the_steps_
     let (_, later, _) = over_core(&aa("s z", "s z"));
     refused(linked(&[&of_core, &later, &of_b]), "that no step wrote");
     refused(linked(&[&of_core, &of_a, &later, &of_b]), "two records");
+}
+
+/// A host's sum is an identity of all its bytes, including bytes before the trailing digest.
+#[test]
+fn a_host_sum_with_a_shared_suffix_cannot_link_different_lower_generations() {
+    let room = Room::new("linked-host-sum");
+    let (core, of_core, _) = interface_of(&room, ("Core", HEAD), (&[], &[]), &[]);
+    let build_aa = |text: &str, prefix: u8| {
+        let _ = std::fs::remove_dir_all(room.0.join("Aa"));
+        let hand = vec![
+            ("Core", core.clone()),
+            ("Aa", vec![("Aa.Top", text.to_string())]),
+        ];
+        let made = showing(Some("Aa"), || {
+            step(&room, "Aa", &["Aa.Top"], hand, &["Core"])
+        });
+        assert!(matches!(made.carried, Some(Ok(_))), "{}", brief(&made));
+        let mut sum = vec![prefix; 32];
+        sum.extend_from_slice(&[9; 32]);
+        std::fs::write(room.0.join("Aa/carried/sum"), &sum).expect("host sum");
+        let met = made.table.interfaces().expect("interface");
+        assert!(crate::interface::host_record("Aa", &sum[..31], met).is_err());
+        let published = crate::interface::host_record("Aa", &sum, met).expect("host record");
+        assert_eq!(published, crate::interface::record("Aa", &sum, met));
+        published
+    };
+
+    let of_a1 = build_aa(&aa("z", "z"), 1);
+    let c = format!("{USE}from Aa.Top use k, law\n\npub c : Path N k z\nc = law\n");
+    let link = |a: &Vec<u8>| {
+        last(
+            &room,
+            &core,
+            &c,
+            Taken::LinkedBy(vec![of_core.clone(), a.clone()]),
+        )
+    };
+    let unchanged = link(&of_a1);
+    assert!(
+        unchanged.is_ok(),
+        "unchanged lower sum remains linkable: {}",
+        unchanged.err().unwrap_or_default()
+    );
+
+    let _of_a2 = build_aa(&aa("s z", "s z"), 2);
+    let why = link(&of_a1).err().unwrap_or_default();
+    assert!(why.contains("no step wrote"), "{why}");
+}
+
+/// Readers retain shared ownership until their session drops, excluding a concurrent step writer.
+#[test]
+fn lower_step_readers_and_writers_hold_exclusive_generations() {
+    use std::sync::Barrier;
+
+    let room = Room::new("linked-step-lock");
+    let dir = room.0.join("Aa");
+    let (_, record, _) = interface_of(&room, ("Aa", HEAD), (&[], &[]), &[]);
+    let entered = Arc::new(Barrier::new(2));
+    let release = Arc::new(Barrier::new(2));
+    let writer = {
+        let dir = dir.clone();
+        let entered = entered.clone();
+        let release = release.clone();
+        std::thread::spawn(move || {
+            let lock = crate::session::lock_step_for_write(&dir).expect("writer lock");
+            entered.wait();
+            release.wait();
+            drop(lock);
+        })
+    };
+    entered.wait();
+    assert!(
+        crate::session::lock_step_for_read(&dir)
+            .unwrap_err()
+            .contains("still running")
+    );
+    assert!(
+        crate::session::lock_step_for_write(&dir)
+            .unwrap_err()
+            .contains("already being written")
+    );
+    release.wait();
+    writer.join().expect("writer finished");
+
+    let reader = crate::session::lock_step_for_read(&dir).expect("reader lock");
+    assert!(
+        crate::session::lock_step_for_write(&dir)
+            .unwrap_err()
+            .contains("already being written")
+    );
+    drop(reader);
+    assert!(crate::session::lock_step_for_write(&dir).is_ok());
+
+    let held = crate::session::lock_step_for_write(&dir).expect("step writer lock");
+    let handed = vec![
+        ("Aa", Vec::new()),
+        (
+            "Cc",
+            vec![(
+                "Cc.Top",
+                format!("{USE}from Aa.Top use N, z\n\npub c : N\nc = z\n"),
+            )],
+        ),
+    ];
+    TAKEN.set(Taken::LinkedBy(vec![record.clone()]));
+    let blocked = step_if_it_opens(&room, ("Cc", &["Cc.Top"]), handed.clone(), &["Aa"], false);
+    TAKEN.set(Taken::No);
+    assert!(blocked.err().unwrap_or_default().contains("still running"));
+
+    drop(held);
+    TAKEN.set(Taken::LinkedBy(vec![record]));
+    let available = step_if_it_opens(&room, ("Cc", &["Cc.Top"]), handed, &["Aa"], false);
+    TAKEN.set(Taken::No);
+    assert!(available.is_ok(), "valid immutable lower step should open");
 }
 
 /// Also where nothing of them would enter, over what a linked check has left in the cache.

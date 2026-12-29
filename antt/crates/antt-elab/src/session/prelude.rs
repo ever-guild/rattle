@@ -46,18 +46,13 @@ pub(super) fn prelude_over(
     scope: &mut GlobalTable,
     (opts, entry): (&CheckOptions, Option<&str>),
     resolve: &mut Resolve<'_>,
-) -> Result<(CheckOptions, Prelude), PreludeError> {
+) -> Result<(CheckOptions, Prelude, Option<below::StepLock>), PreludeError> {
     let (mut opts, plugins, looks_again) = (opts.clone(), resolve.plugins(), entry.is_none());
     if opts.cache.is_some() && !resolve.names_are_fixed() {
         let why = "this check has a cache, and a name may mean another module than when the cache was filled: give each library a name of its own, have a resolver of your own say `names_are_fixed`, or run without the cache";
         return Err(SessionRefused::NotApart(why.into()).into());
     }
     use crate::interface::{Taken, is_reached};
-    let steps = Vec::from_iter(
-        (opts.cache_below.iter())
-            .filter(|it| it.is_a_steps())
-            .cloned(),
-    );
     let (writes, how) = (opts.writes_an_interface(), &opts.interfaces);
     // (only the caller that looks again writes parts, and none are written where holes are allowed)
     let hands_on = writes && looks_again && !opts.allow_holes;
@@ -65,11 +60,25 @@ pub(super) fn prelude_over(
     // (a folder may become a step's output while the check runs)
     let over_interfaces =
         writes || !plugins.interfaces().is_empty() || takes_steps && !opts.cache_below.is_empty();
+    let step_locks = if over_interfaces {
+        if let Some(words) = below::overlap(opts.cache.as_ref(), &opts.cache_below) {
+            return Err(SessionRefused::NotApart(words).into());
+        }
+        below::StepReaders::pin(&mut opts.cache_below).map_err(SessionRefused::NotApart)?
+    } else {
+        below::StepReaders::default()
+    };
+    let steps = Vec::from_iter(
+        opts.cache_below
+            .iter()
+            .filter(|it| it.is_a_steps())
+            .cloned(),
+    );
     let asks = over_interfaces || matches!(how, Taken::Unlinked);
     if let Some(step) = steps.first().filter(|_| asks && !takes_steps) {
         return Err(SessionRefused::NotApart(format!(
             "{} is the output of a build step: a check takes that as an interface only if it is given the records of all steps, or writes an interface itself and is told to take them on trust",
-            step.dir.display()
+            step_locks.name(&step.dir).display()
         ))
         .into());
     }
@@ -77,7 +86,7 @@ pub(super) fn prelude_over(
     if let Some(folder) = folder {
         return Err(SessionRefused::NotApart(format!(
             "{} is a folder: this kind of check takes a build step's output as an interface only from an archive",
-            folder.dir.display()
+            step_locks.name(&folder.dir).display()
         ))
         .into());
     }
@@ -113,6 +122,19 @@ pub(super) fn prelude_over(
         .into());
     }
     let lists_texts = matches!(files_alone, Some((_, None)));
+    let extensions = if over_interfaces {
+        let over = opts
+            .over(resolve.project().map(|(p, _)| p))
+            .map_err(PreludeError::Project)?;
+        let names = over
+            .natives
+            .iter()
+            .map(|(_, ext)| ext.name())
+            .collect::<std::collections::BTreeSet<_>>();
+        format!("{names:?} {}", files::added_natives(over.natives))
+    } else {
+        String::new()
+    };
     let reader = std::cell::RefCell::new((tree::Tree::new(opts.limits.stack), &mut *resolve));
     let differs = &mut |child: &str, line: &_, is_read: bool| {
         let (tree, resolve) = &mut *reader.borrow_mut();
@@ -139,17 +161,66 @@ pub(super) fn prelude_over(
     };
     let witness = crate::interface::Witness { axioms, here };
     let below = steps.chain(plugins.interfaces());
-    let met = crate::interface::taken(how, below, (differs, witness));
+    let met = crate::interface::taken(how, below, extensions, (differs, witness));
     let mut met = met.map_err(SessionRefused::NotApart)?;
+    if let Some((project, _)) = resolve.project() {
+        met.bind_mounts(project).map_err(SessionRefused::NotApart)?;
+    }
+    step_locks.report(&mut met.files);
+    met.step_locks = step_locks;
+    met.archive_output = opts.carry.as_ref().is_some_and(|own| own.hands_back);
+    // Rattle constructs its project in memory and checks the source bytes
+    // itself. Only a file-backed project has manifests to read again.
+    if hands_on
+        && let Some((project, _)) = resolve.project()
+        && !project.file.as_os_str().is_empty()
+    {
+        met.inputs = crate::interface::inputs::Inputs::read(project).map_err(|why| {
+            let finding = crate::matter::no_module::Finding::ProjectFileCannotBeUsed {
+                file: found::file(&project.file),
+                why: found::said_of_the_project_file(&why),
+            };
+            PreludeError::Project(ElabError::of(Span::default(), finding))
+        })?;
+    }
     (met.by_texts, met.lists_texts) = (by_texts, lists_texts);
-    // (Whatever this check writes into its cache directory, the parts that an earlier check left there were made from what lay there
-    // before. So they go first, and a check that carries writes them anew at its end: no new file ever lies beside an old part.)
-    if let Some(cache) = &opts.cache {
-        below::remove_the_parts(&cache.dir).map_err(|e| {
-            let at = cache.dir.join(below::CARRIED);
+    // Retire old parts before changing their checked files. The first publication
+    // needs the same lock as a replacement, including a step without an interface.
+    let publishes =
+        looks_again && !opts.allow_holes && opts.carry.as_ref().is_some_and(|own| !own.hands_back);
+    let mut writer = None;
+    if let Some(cache) = &mut opts.cache {
+        let at = cache.dir.join(below::CARRIED);
+        let refused = |e| {
             let why = format!("cannot remove the old parts at {}: {e}", at.display());
             SessionRefused::NotApart(why)
-        })?;
+        };
+        let old = match at.symlink_metadata() {
+            Ok(_) => true,
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory
+                ) =>
+            {
+                false
+            }
+            Err(e) => return Err(refused(e).into()),
+        };
+        if publishes || old {
+            let lock = below::lock_step_for_write(&cache.dir).map_err(SessionRefused::NotApart)?;
+            met.step_locks
+                .pin_output(&lock, cache)
+                .map_err(SessionRefused::NotApart)?;
+            below::remove_the_parts(&cache.dir).map_err(refused)?;
+            // An interface writer keeps the lock until the host takes the record.
+            // A plain step holds it only for the duration of this check.
+            if publishes && writes {
+                met.hold_writer(lock);
+            } else {
+                writer = Some(lock);
+            }
+        }
     }
     if let Some(why) = tree::Tree::new(opts.limits.stack).a_mount_is_refused(resolve) {
         let why = found::said_by_the_loader(&why);
@@ -195,7 +266,7 @@ pub(super) fn prelude_over(
     if over_interfaces {
         prelude.table.rests().will_be_over(met);
     }
-    Ok((opts, prelude))
+    Ok((opts, prelude, writer))
 }
 
 /// Elaborate the built-in prelude into fresh kernel and elaborator tables whose scope entries

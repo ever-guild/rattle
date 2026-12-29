@@ -63,8 +63,16 @@ fn a_new_proof_changes_no_interface() {
     let above = step("B", &[&first], &lemma_from("A")).unwrap();
 
     let second = step("A", &[], &lemma("let h : 1 ≤ 2 = omega in h")).unwrap();
-    assert!(first == second);
-    step("Last", &[&second, &above], &lemma_from("B")).unwrap();
+    assert!(without_records(&first) == without_records(&second));
+    assert_ne!(&first[..records_length(&first)], &second[..records_length(&second)]);
+
+    let last = lemma_from("B");
+    step("Last", &[&first, &above], &last).unwrap();
+    refused(&[&second, &above], &last, "two records for A");
+
+    // B only read A's public interface. Give the link one current record for A.
+    let reused = step("B", &[without_records(&first)], &lemma_from("A")).unwrap();
+    step("Last", &[&second, &reused], &last).unwrap();
 }
 
 #[test]

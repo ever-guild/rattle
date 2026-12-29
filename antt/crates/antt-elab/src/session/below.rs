@@ -232,8 +232,12 @@ impl Below {
         (self.archive.as_ref()).is_none_or(|archive| archive.has_rests())
     }
 
-    fn checked_file_of(&self, name: &str) -> ReadFrom {
+    fn checked_file_of(&self, name: &str, readers: &StepReaders) -> ReadFrom {
         ReadFrom {
+            reported: readers
+                .names
+                .get(&self.dir)
+                .map(|dir| FileBelow::Checked(name).place_in(dir)),
             path: FileBelow::Checked(name).place_in(&self.dir),
             below: true,
             second: false,
@@ -279,9 +283,183 @@ impl Below {
     }
 }
 
+/// A directory descriptor keeps the locked generation alive even if its path moves.
+/// Readers can open a read-only build tree without creating a lock file in it.
+#[derive(Debug)]
+pub(crate) struct StepLock {
+    dir: std::path::PathBuf,
+    // A lower cache can be empty on the first run. Remember its absence
+    // without creating an input directory on behalf of the reader.
+    file: Option<std::fs::File>,
+}
+
+impl StepLock {
+    pub(crate) fn unchanged(&self) -> bool {
+        use std::os::unix::fs::MetadataExt as _;
+        let identity = |it: std::fs::Metadata| (it.dev(), it.ino());
+        let Some(file) = &self.file else {
+            return self
+                .dir
+                .symlink_metadata()
+                .is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound);
+        };
+        file.metadata().is_ok_and(|held| {
+            self.dir
+                .metadata()
+                .is_ok_and(|now| now.is_dir() && identity(held) == identity(now))
+        })
+    }
+
+    /// Keep every read and write under the directory we locked. On Linux
+    /// the descriptor stays valid if the path is replaced during the check.
+    fn pinned(&self) -> Result<std::path::PathBuf, String> {
+        #[cfg(target_os = "linux")]
+        if let Some(file) = &self.file {
+            use std::os::fd::AsRawFd as _;
+            use std::os::unix::fs::MetadataExt as _;
+            let root = std::path::PathBuf::from(format!("/proc/self/fd/{}", file.as_raw_fd()));
+            let id = |m: std::fs::Metadata| (m.dev(), m.ino());
+            if root
+                .metadata()
+                .is_ok_and(|m| file.metadata().is_ok_and(|f| id(m) == id(f)))
+            {
+                return Ok(root);
+            }
+            return Err(format!(
+                "cannot use {} through its locked directory",
+                self.dir.display()
+            ));
+        }
+        Ok(self.dir.clone())
+    }
+
+    fn take(dir: &std::path::Path, write: bool) -> Result<Self, String> {
+        let why = |e| format!("{}: {e}", dir.display());
+        let file = match std::fs::File::open(dir) {
+            Ok(file) => file,
+            Err(e) if !write && e.kind() == std::io::ErrorKind::NotFound => {
+                let absent = Self {
+                    dir: dir.into(),
+                    file: None,
+                };
+                if absent.unchanged() {
+                    return Ok(absent);
+                }
+                return Err(why(e));
+            }
+            Err(e) => return Err(why(e)),
+        };
+        let result = if write {
+            file.try_lock()
+        } else {
+            file.try_lock_shared()
+        };
+        match result {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => {
+                let reason = if write {
+                    "is already being written or read by another build step"
+                } else {
+                    "is the output of a build step that is still running"
+                };
+                return Err(format!("{} {reason}", dir.display()));
+            }
+            Err(std::fs::TryLockError::Error(e)) => return Err(why(e)),
+        }
+        let lock = Self {
+            dir: dir.into(),
+            file: Some(file),
+        };
+        if !lock.unchanged() {
+            return Err(format!(
+                "{} changed while opening a build step",
+                dir.display()
+            ));
+        }
+        Ok(lock)
+    }
+}
+
+pub(crate) fn lock_step_for_read(dir: &std::path::Path) -> Result<StepLock, String> {
+    StepLock::take(dir, false)
+}
+
+pub(crate) fn lock_step_for_write(dir: &std::path::Path) -> Result<StepLock, String> {
+    std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    StepLock::take(dir, true)
+}
+
+/// A check reads each lower step through the directory it locked. Keep the
+/// supplied names for reports, including paths through a symlink.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct StepReaders {
+    held: Arc<[StepLock]>,
+    names: Arc<BTreeMap<std::path::PathBuf, std::path::PathBuf>>,
+}
+
+impl StepReaders {
+    pub(crate) fn pin(below: &mut Vec<Below>) -> Result<Self, String> {
+        let mut held = Vec::new();
+        let mut names = BTreeMap::new();
+        let mut available = Vec::with_capacity(below.len());
+        for mut step in std::mem::take(below) {
+            if step.archive.is_none() {
+                let lock = lock_step_for_read(&step.dir)?;
+                let present = lock.file.is_some();
+                if present {
+                    let root = lock.pinned()?;
+                    names.insert(root.clone(), std::mem::replace(&mut step.dir, root));
+                }
+                held.push(lock);
+                // Leave an absent input out of all reads, even if a writer
+                // briefly creates it between the two generation checks.
+                if !present {
+                    continue;
+                }
+            }
+            available.push(step);
+        }
+        *below = available;
+        Ok(Self {
+            held: held.into(),
+            names: Arc::new(names),
+        })
+    }
+
+    pub(super) fn pin_output(&mut self, lock: &StepLock, cache: &mut Cache) -> Result<(), String> {
+        let root = lock.pinned()?;
+        self.remember(&root, lock);
+        cache.dir = root;
+        Ok(())
+    }
+
+    fn remember(&mut self, root: &std::path::Path, lock: &StepLock) {
+        if root != lock.dir {
+            Arc::make_mut(&mut self.names).insert(root.to_path_buf(), lock.dir.clone());
+        }
+    }
+
+    pub(crate) fn unchanged(&self) -> bool {
+        self.held.iter().all(StepLock::unchanged)
+    }
+
+    pub(crate) fn name<'a>(&'a self, root: &'a std::path::Path) -> &'a std::path::Path {
+        self.names.get(root).map_or(root, |name| name.as_path())
+    }
+
+    pub(crate) fn report(&self, files: &mut [(std::path::PathBuf, String)]) {
+        for (root, _) in files {
+            if let Some(name) = self.names.get(root) {
+                root.clone_from(name);
+            }
+        }
+    }
+}
+
 /// The directories below, with an index by library, so that a look for a module does not ask each of them.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Lower {
+    readers: StepReaders,
     all: Arc<[Below]>,
     /// by library: the places of those that may hold a module of it, in the order in which they are asked
     by_library: Arc<BTreeMap<String, Vec<usize>>>,
@@ -378,8 +556,20 @@ impl Lower {
     }
 
     /// [`Lower::of`], for a check under `opts`.
-    pub(crate) fn of_a_check(opts: &super::CheckOptions, table: &crate::elab::Table) -> Lower {
+    pub(crate) fn of_a_check(
+        opts: &super::CheckOptions,
+        table: &crate::elab::Table,
+        writer: Option<&StepLock>,
+    ) -> Lower {
+        let mut readers = table
+            .interfaces()
+            .map(|met| met.step_locks.clone())
+            .unwrap_or_default();
+        if let (Some(lock), Some(cache)) = (writer, &opts.cache) {
+            readers.remember(&cache.dir, lock);
+        }
         Lower {
+            readers,
             limits: Some(opts.limits),
             over_interfaces: table.rests().over_interfaces(),
             ..Lower::of(&opts.cache_below)
@@ -391,6 +581,7 @@ impl Lower {
         let mut order: Vec<usize> = (0..self.len()).collect();
         order.sort_by_key(|&at| last(&self[at]));
         Lower {
+            readers: self.readers.clone(),
             unread: Arc::clone(&self.unread),
             damaged: Arc::clone(&self.damaged),
             listed: Arc::clone(&self.listed),
@@ -435,6 +626,7 @@ impl Lower {
             }
         }
         Lower {
+            readers: StepReaders::default(),
             limits: None,
             over_interfaces: false,
             stating: (all.iter().zip(0..))
@@ -531,6 +723,7 @@ fn library_of(name: &str) -> &str {
 /// The place of a module's checked file, for reading alone.
 #[derive(Clone, Debug)]
 pub(crate) struct ReadFrom {
+    reported: Option<std::path::PathBuf>,
     path: std::path::PathBuf,
     /// in a directory below the cache, and not in the cache's own
     below: bool,
@@ -622,23 +815,38 @@ impl ReadFrom {
 
     /// The place, for a message.
     pub(crate) fn display(&self) -> std::path::Display<'_> {
-        self.path.display()
+        self.reported.as_ref().unwrap_or(&self.path).display()
     }
 
     /// The place, as a datum of a message: the text that [`Self::display`] gives, and no path that anything could be written to.
     pub(crate) fn in_a_message(&self) -> Box<crate::matter::FilePath> {
-        super::found::file(&self.path)
+        super::found::file(self.reported.as_ref().unwrap_or(&self.path))
     }
 
     /// The place, for a report ([`super::ModuleReport::checked_file_at`]): a copy, which the session keeps no hold of.
     pub(crate) fn told(&self) -> std::path::PathBuf {
-        self.path.clone()
+        self.reported.as_ref().unwrap_or(&self.path).clone()
+    }
+
+    /// A report can outlive the file descriptor used during the check.
+    pub(super) fn in_output(mut self, cache: &Cache, lower: &Lower) -> Self {
+        if !self.below
+            && let Some(root) = lower.readers.names.get(&cache.dir)
+        {
+            self.reported = self
+                .path
+                .strip_prefix(&cache.dir)
+                .ok()
+                .map(|suffix| root.join(suffix));
+        }
+        self
     }
 
     /// A place in a cache's own directory.
     pub(crate) fn at(path: &std::path::Path) -> ReadFrom {
         ReadFrom {
             path: path.to_path_buf(),
+            reported: None,
             below: false,
             second: false,
             archived: None,
@@ -1119,7 +1327,7 @@ pub(crate) fn read_first(
     head_alone: bool,
     allow_holes: bool,
 ) -> (ReadFrom, Read) {
-    let own = ReadFrom::at(&cache.path_of(name));
+    let own = ReadFrom::at(&cache.path_of(name)).in_output(cache, below);
     let in_own = CachedFile::read(&own, head_alone, allow_holes);
     if !absent(&in_own) {
         return (own, in_own);
@@ -1150,8 +1358,11 @@ pub(crate) fn met_first(
 ) -> Option<(ReadFrom, u64)> {
     use std::io::ErrorKind::{NotADirectory, NotFound};
     let own = cache.map(|cache| ReadFrom::at(&cache.path_of(name)));
-    let lower = below.into_iter().flat_map(|below| below.holders(name));
-    let lower = lower.map(|b| b.checked_file_of(name));
+    let lower = below.into_iter().flat_map(|below| {
+        below
+            .holders(name)
+            .map(move |b| b.checked_file_of(name, &below.readers))
+    });
     for place in own.into_iter().chain(lower) {
         match place.length() {
             Ok(length) => return length.map(|length| (place, length)),
@@ -1199,7 +1410,7 @@ pub(crate) fn read_below(
 ) -> Option<(ReadFrom, Read)> {
     (below.holders(name))
         .map(|b| {
-            let place = b.checked_file_of(name);
+            let place = b.checked_file_of(name, &below.readers);
             let read = CachedFile::read(&place, head_alone, allow_holes);
             (place, read)
         })

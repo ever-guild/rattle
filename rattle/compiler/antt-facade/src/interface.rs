@@ -88,8 +88,8 @@ impl Part<'_> {
 pub(crate) fn encode_interface(
     parts: Parts<'_>,
     (floors, homes): (&Floors, &str),
-    records: impl Fn(&[u8]) -> Vec<u8>,
-) -> Vec<u8> {
+    records: impl Fn(&[u8]) -> Result<Vec<u8>, String>,
+) -> Result<Vec<u8>, String> {
     let mut head = (floors.encode() + homes + "\0").into_bytes();
     head.extend((parts.len() as u64).to_le_bytes());
     for (module, part) in &parts {
@@ -101,7 +101,7 @@ pub(crate) fn encode_interface(
     // The parts go straight to their final place, since any hash gives records of one length.
     let length = parts.values().map(|part| part.len()).sum::<usize>();
     let mut sums = vec![[0; 8]; length.div_ceil(BLOCK)];
-    let start = records(&[0; HASH_LENGTH]).len() + 2 * NUMBER_LENGTH + head.len() + 8 * sums.len();
+    let start = records(&[0; HASH_LENGTH])?.len() + 2 * NUMBER_LENGTH + head.len() + 8 * sums.len();
     let mut all = vec![0; start + length + HASH_LENGTH];
     let (body, last) = all[start..].split_at_mut(length);
     move_parts(parts, body);
@@ -123,9 +123,9 @@ pub(crate) fn encode_interface(
     last.copy_from_slice(&hash);
 
     let sum = in_hexadecimal(checksum(&[head_length.as_bytes(), &head, &hash]));
-    let before = [records(&hash), sum.into(), head_length.into(), head];
+    let before = [records(&hash)?, sum.into(), head_length.into(), head];
     all.splice(..start, before.concat());
-    all
+    Ok(all)
 }
 
 /// Each is freed once it is copied.

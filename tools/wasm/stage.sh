@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# The reference release and the candidate differ in the loop bound of
-# rattle/logic/semantics/machine/tests/src/Script.antt
+# Match the compiler to a reviewed Rattle source tree
 check_rattle_tree() {
     case $1 in
+        f53c459b184c674a1f7613485ce2bb80bc0002c7) ;; # Linked steps
         2d295ef1b13ca03a0868d0ac61e4f2f8fe92d9a5|1d0a4be8db33b0718b19c26f32d8a4ea59bf83a4) ;;
         *) echo "Unreviewed Rattle tree $1" >&2; return 1 ;;
     esac
