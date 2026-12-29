@@ -396,3 +396,242 @@ covered = zero M2.+ zero
     assert!(!errors.is_empty(), "expected an error");
     assert!(errors.iter().all(is_covered_module_operator), "{errors:?}");
 }
+
+fn refused_at(
+    text: &str,
+    modules: &[(&str, &str)],
+    start: usize,
+    expected: impl Fn(&antt_elab::matter::scope::Unbound) -> bool,
+) {
+    let errors = findings(text, "Test", modules);
+    assert!(
+        errors.iter().any(|e| {
+            e.span.start as usize == start
+                && matches!(e.message.matter(), Some(Matter::Scope(f))
+                    if matches!(&**f, Finding::NotInScope { what } if expected(&what.why)))
+        }),
+        "expected a scope refusal at byte {start} in {text}: {errors:?}"
+    );
+}
+
+#[test]
+fn the_same_operator_is_covered_above_a_use_line_in_both_spellings() {
+    use antt_elab::matter::scope::Unbound;
+
+    let ops = r#"infixl 20 ◌⊗◌!
+abbrev pub ◌⊗◌! : Type 0 → Type 0 → Type 0
+A ⊗ B ! = Unit {0}
+"#;
+    let modules = [("p", "pub mod Ops\n"), ("p.Ops", ops)];
+    let text = r#"abbrev U : Type 0
+U = Unit {0}
+
+infixl 20 ◌⊗◌
+abbrev ◌⊗◌ : Type 0 → Type 0 → Type 0
+A ⊗ B = ⊥
+
+infixl 30 ◌!
+abbrev ◌! : Type 0 → Type 0
+A ! = A
+
+mod _ where
+  before : U ⊗ U ! → ⊥
+  before x = x
+
+  from p.Ops use ◌⊗◌!
+
+  after : U ⊗ U !
+  after = tt
+"#;
+    let after = text.replace("  before : U ⊗ U ! → ⊥\n  before x = x\n\n", "");
+    let errors = findings(&after, "Test", &modules);
+    assert!(errors.is_empty(), "{errors:?}");
+    for (spelling, offset) in [("◌⊗◌! U U", 0), ("U ⊗ U !", 2)] {
+        let before = text.replacen("U ⊗ U !", spelling, 1);
+        let start = before.find(spelling).unwrap() + offset;
+        refused_at(&before, &modules, start, |why| {
+            matches!(why, Unbound::OpenedFurtherDown { .. })
+        });
+    }
+}
+
+#[test]
+fn a_bare_word_is_still_part_of_the_hidden_record_name() {
+    use antt_elab::matter::scope::Unbound;
+
+    let text = r#"abbrev U : Type 0
+U = Unit {0}
+
+abbrev by : Type 0 → Type 0
+by X = X
+
+abbrev K : (Type 0 → Type 0) → Type 0 → Type 0
+K f A = ⊥
+
+infix 20 ◌by◌
+record ◌by◌ (A : (Type 0 → Type 0) → Type 0 → Type 0) (B : Type 0) : Type 1 where
+  f : A by B
+
+fromField : ◌by◌ K U → ⊥
+fromField ax = ax.f
+"#;
+    let application = text.replace("A by B", "A (by) B");
+    let errors = findings(&application, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+    refused_at(text, &[], text.find("by B").unwrap(), |why| {
+        matches!(
+            why,
+            Unbound::InItsOwnFields { .. } | Unbound::InItsOwn { .. }
+        )
+    });
+}
+
+#[test]
+fn a_hidden_prefix_leaves_binary_minus_in_scope() {
+    use antt_elab::matter::scope::Unbound;
+
+    let text = r#"data N : Type 0 where
+  z : N
+
+infixl 6 ◌-◌
+◌-◌ : N → N → N
+x - y = x
+
+infix 8 -◌
+-◌ : N → N
+- x = go x
+  where
+    go : N → N
+    go y = z - y
+"#;
+    let errors = findings(text, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+    for term in ["- y", "z - - y"] {
+        let prefix = text.replace("z - y", term);
+        refused_at(&prefix, &[], prefix.rfind("- y").unwrap(), |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}
+
+#[test]
+fn a_hidden_postfix_leaves_infix_uses_in_scope() {
+    use antt_elab::matter::scope::Unbound;
+
+    let text = r#"data N : Type 0 where
+  z : N
+
+infix 8 -◌
+-◌ : N → N
+- y = y
+
+infixl 6 ◌!◌
+◌!◌ : N → N → N
+x ! y = x
+
+infixl 6 ◌!
+◌! : N → N
+x ! = go x
+  where
+    go : N → N
+    go y = z ! y
+"#;
+    for term in ["z ! y", "z ! y ! z", "z ! (y ! y)", "z ! - y"] {
+        let binary = text.replace("z ! y", term);
+        let errors = findings(&binary, "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    for term in ["y !", "z ! y !"] {
+        let postfix = text.replace("z ! y", term);
+        refused_at(&postfix, &[], postfix.rfind('!').unwrap(), |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}
+
+#[test]
+fn the_complete_qualified_operator_determines_which_field_covers_it() {
+    let lib = "pub mod Base\npub mod M\npub mod T\n";
+    let m = r#"from lib.Base use ℕ
+infixl 6 ◌+◌
+abbrev pub ◌+◌ : ℕ → ℕ → ℕ
+◌+◌ x y = x
+infixl 6 ◌+◌!
+abbrev pub ◌+◌! : ℕ → ℕ → ℕ
+◌+◌! x y = y
+"#;
+    let record = r#"from lib.Base use ℕ
+pub record M : Type 0 where
+  pub ◌+◌! : ℕ → ℕ → ℕ
+"#;
+    let term = r#"use lib.M
+from lib.T use M
+from lib.Base use ℕ, zero, suc, ◌≡◌, refl
+
+result : (zero M.+ (suc zero)) ≡ zero
+result = refl
+"#;
+    let short = record.replace("◌+◌!", "◌+◌");
+    let long = term.replace("M.+ (suc zero)) ≡ zero", "M.+ (suc zero) !) ≡ suc zero");
+    for (fields, yes, no) in [
+        (record, term, long.as_str()),
+        (short.as_str(), long.as_str(), term),
+    ] {
+        let modules = [
+            ("lib", lib),
+            ("lib.Base", BASE),
+            ("lib.M", m),
+            ("lib.T", fields),
+        ];
+        let errors = findings(yes, "Test", &modules);
+        assert!(errors.is_empty(), "{yes}: {errors:?}");
+        let errors = findings(no, "Test", &modules);
+        let at = no.find("M.+").unwrap();
+        assert!(
+            errors
+                .iter()
+                .any(|e| e.span.start as usize == at && is_covered_module_operator(e)),
+            "{no}: {errors:?}"
+        );
+    }
+}
+
+#[test]
+fn hiding_an_infix_leaves_its_prefix_and_postfix_siblings_in_scope() {
+    use antt_elab::matter::scope::Unbound;
+
+    let text = r#"data N : Type 0 where
+  z : N
+
+infixl 5 ◌+◌
+◌+◌ : N → N → N
+x + y = x
+
+infix 8 -◌
+-◌ : N → N
+- x = x
+
+infixl 6 ◌-
+◌- : N → N
+x - = x
+
+infixl 6 ◌-◌
+◌-◌ : N → N → N
+x - y = go x
+  where
+    go : N → N
+    go y = z + - y
+"#;
+    for term in ["z + - y", "z - + y", "- y", "z -"] {
+        let reading = text.replace("z + - y", term);
+        let errors = findings(&reading, "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    for term in ["z - y", "z - - y"] {
+        let infix = text.replace("z + - y", term);
+        let start = infix.rfind("z -").unwrap() + 2;
+        refused_at(&infix, &[], start, |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}

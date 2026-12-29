@@ -24,6 +24,9 @@ struct MissingSet {
 /// The items of a sequence read so far.
 pub(super) struct ReadSoFar {
     pub(super) items: Vec<SeqItem>,
+    /// A word can name an ordinary function and be part of a hidden
+    /// operator. Parentheses make the choice of function explicit.
+    pub(super) words: Vec<(usize, TokIx)>,
     /// [`fixity::closing_parts`] of the sequence, or of the Σ body being read; computed once. `None`: that reading lacked a fixity
     pub(super) closing: std::cell::OnceCell<Option<Box<[u32]>>>,
     /// What `closing` said of a part before a tactic's name that could take the next item: where the part begins, whether it closes a bracket, and the name's place. The resolved sequence must agree
@@ -31,9 +34,19 @@ pub(super) struct ReadSoFar {
 }
 
 impl ReadSoFar {
+    pub(super) fn push(&mut self, written: &Item, item: SeqItem) {
+        if let Item::Name(token) = written
+            && matches!(item, SeqItem::Operand(_))
+        {
+            self.words.push((self.items.len(), *token));
+        }
+        self.items.push(item);
+    }
+
     pub(super) fn with_room(items: usize) -> ReadSoFar {
         ReadSoFar {
             items: Vec::with_capacity(items),
+            words: Vec::new(),
             closing: Default::default(),
             taken: Default::default(),
         }
@@ -490,6 +503,7 @@ impl<'a, 't> Scoper<'a, 't> {
             items: before,
             closing,
             taken,
+            ..
         }) = before
         else {
             return Ok(true);
@@ -654,7 +668,7 @@ impl<'a, 't> Scoper<'a, 't> {
             s.takes_its_projections(&mut item, rest);
             let span = item.span(grp!(s).raw_ast_ref());
             let mut alone = ReadSoFar::with_room(1);
-            alone.items.push(item);
+            alone.push(it, item);
             s.resolve_term(start, alone, span)
         })
     }

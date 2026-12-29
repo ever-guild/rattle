@@ -168,7 +168,7 @@ impl<'a, 't> Scoper<'a, 't> {
             let read = s.reader_of_items();
             while let Some(it) = rest.next() {
                 let item = read(s, it, &mut rest, Some(&out), start)?;
-                out.items.push(item);
+                out.push(it, item);
             }
             assert_eq!(
                 generation,

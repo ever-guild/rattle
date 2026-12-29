@@ -17,6 +17,8 @@ pub(super) struct Qualified {
     path: Option<String>,
     /// with the first part as it is written, `X.*`
     pub(super) pattern: Vec<fixity::PatElem>,
+    /// A member covers this spelling only if the resolver selects the full operator.
+    pub(super) covered: Option<Box<crate::matter::scope::Finding>>,
     pub(super) info: OpInfo,
     pub(super) sites: Vec<LeadsTo>,
 }
@@ -33,6 +35,56 @@ impl Qualified {
             [_, fixity::PatElem::Part(part), ..] => (true, part),
             _ => unreachable!("holes and parts alternate"),
         }
+    }
+}
+
+impl OpsHere<'_, '_> {
+    /// A shared sign can begin an operand or continue the one on its left.
+    /// Keep a visible use in that position even if another use is hidden.
+    fn fits_here(
+        &self,
+        items: &[SeqItem],
+        at: usize,
+        part: &str,
+        pattern: &[fixity::PatElem],
+    ) -> bool {
+        use fixity::{
+            Operators,
+            PatElem::{Hole, Part},
+        };
+
+        let starts = match at.checked_sub(1).map(|i| &items[i]) {
+            None | Some(SeqItem::Joins(..) | SeqItem::Times(_) | SeqItem::SigmaBinder(..)) => true,
+            Some(SeqItem::Part { text, .. }) => self.with_part(text).into_iter().any(|op| {
+                self.pattern(op)
+                    .windows(2)
+                    .any(|p| matches!(p, [Part(word), Hole] if word == text))
+            }),
+            _ => false,
+        };
+        if !matches!(pattern.first(), Some(Hole)) {
+            return starts || !matches!(pattern.last(), Some(Hole));
+        }
+        if starts && self.starting_with(false, part).next().is_some() {
+            return false;
+        }
+        // Later parts distinguish longer names. For a single sign the
+        // next operand distinguishes an infix from a postfix.
+        if pattern.len() > 3 {
+            return true;
+        }
+        let right = match items.get(at + 1) {
+            Some(SeqItem::Operand(_) | SeqItem::SigmaBinder(..)) => true,
+            Some(SeqItem::Part { text, .. }) => self.starting_with(false, text).next().is_some(),
+            Some(SeqItem::Section { op, kept, .. }) => {
+                !matches!(self.pattern(*op).first(), Some(Hole)) || kept.first() == Some(&true)
+            }
+            _ => false,
+        };
+        matches!(pattern.last(), Some(Hole)) == right
+            || !self
+                .starting_with(true, part)
+                .any(|op| matches!(self.pattern(op).get(2), Some(Hole)) == right)
     }
 }
 
@@ -77,28 +129,23 @@ impl<'a, 't> Scoper<'a, 't> {
         };
         let near = from(first.to_string()).chain(from(format!("{}{first}", atoms::HOLE)));
         let mut rows = Vec::from_iter(near.filter(begins_so));
-        if let Some(item) = beside
-            && let Some(row) = rows.iter().find(|row| self.covers(item, row))
-        {
-            return self.finds_cold(span, |s| {
-                let owner_names =
-                    name.names[..name.names.len() - first.len()].trim_end_matches('.');
-                crate::matter::scope::Finding::CoveredModuleOperator {
+        rows.dedup_by_key(|row| &row.spelling);
+        let dot = text.rfind('.').expect("a qualified operator has a dot");
+        let module = &text[..=dot];
+        let before = &name.names[..name.names.len() - first.len()];
+        for row in &rows {
+            let covered = beside.filter(|&item| self.covers(item, row)).map(|item| {
+                let owner_names = before.trim_end_matches('.');
+                Box::new(crate::matter::scope::Finding::CoveredModuleOperator {
                     written: Self::dotted_name(name),
                     owner: Box::new(Self::dotted_name(Dotted {
                         names: owner_names,
                         ..name
                     })),
                     operator: Box::new(Self::name_spelling(&row.spelling)),
-                    of_type: Box::new(s.item_by_its_own_name(item)),
-                }
+                    of_type: Box::new(self.item_by_its_own_name(item)),
+                })
             });
-        }
-        rows.dedup_by_key(|row| &row.spelling);
-        let dot = text.rfind('.').expect("a qualified operator has a dot");
-        let module = &text[..=dot];
-        let before = &name.names[..name.names.len() - first.len()];
-        for row in &rows {
             let recorded = self.resolutions.len();
             let Named::Term(head) = self.module_member(table, &row.spelling, span, name)? else {
                 return Ok(false);
@@ -118,6 +165,7 @@ impl<'a, 't> Scoper<'a, 't> {
                 name: format!("{module}{}", row.spelling),
                 path: (!name.rooted).then(|| format!("{before}{}", row.spelling)),
                 pattern,
+                covered,
                 info: OpInfo {
                     head,
                     fixity: row.fixity,
@@ -203,10 +251,11 @@ impl<'a, 't> Scoper<'a, 't> {
     pub(super) fn resolve_seq(
         &mut self,
         watermark: usize,
-        ReadSoFar { items, taken, .. }: ReadSoFar,
+        read: ReadSoFar,
         span: Span,
     ) -> SResult<TmRef> {
-        self.refuse_hidden_operator_parts(&items)?;
+        self.refuse_hidden_operator_parts(watermark, &read)?;
+        let ReadSoFar { items, taken, .. } = read;
         if items.iter().any(|it| matches!(it, SeqItem::Joins(..))) {
             return self.joined_in_a_term(&items, span);
         }
@@ -295,9 +344,14 @@ impl<'a, 't> Scoper<'a, 't> {
                     return self.err(at, self.is_not_in_scope(name));
                 }
             }
-            if let Some(path) = ops.qualified(*op).and_then(|it| it.path.as_deref()) {
+            if let Some(it) = ops.qualified(*op) {
                 let at = parts.first().copied().unwrap_or(span);
-                self.refuse_for_the_host(Dotted::plain(path), at)?;
+                if let Some(covered) = it.covered.as_deref() {
+                    return self.finds_cold(at, |_| covered.clone());
+                }
+                if let Some(path) = it.path.as_deref() {
+                    self.refuse_for_the_host(Dotted::plain(path), at)?;
+                }
             }
             if let Head::Global(g, _) = fixity::Operators::info(&ops, *op).head {
                 self.refuse_a_bundle(g, parts.first().copied().unwrap_or(span))?;
@@ -316,9 +370,54 @@ impl<'a, 't> Scoper<'a, 't> {
 
     /// A hidden mixfix name still claims its written parts, including parts the built-in
     /// connectives consume before the operator resolver sees a sequence.
-    fn refuse_hidden_operator_parts(&self, items: &[SeqItem]) -> SResult<()> {
-        for (hidden, _) in self.hidden.iter() {
-            if !fixity::is_operator_name(hidden) {
+    fn refuse_hidden_operator_parts(&self, watermark: usize, read: &ReadSoFar) -> SResult<()> {
+        let items = &read.items;
+        if items.len() < 2 {
+            return Ok(());
+        }
+        let part_at = |at: usize| -> Option<(&str, Span)> {
+            match &items[at] {
+                SeqItem::Part { text, span } => Some((text, *span)),
+                SeqItem::Joins(and, span) => Some((if *and { "∧" } else { "∨" }, *span)),
+                SeqItem::Operand(_) => {
+                    let i = read.words.binary_search_by_key(&at, |&(pos, _)| pos).ok()?;
+                    let token = read.words[i].1;
+                    Some((self.text(token), self.span(token)))
+                }
+                _ => None,
+            }
+        };
+        // Use the same coverage rule as a reference to the full name.
+        // Look up only the operators that could start in this sequence.
+        let mut later = std::collections::BTreeSet::new();
+        for (_, frame) in self.frames.outward() {
+            if frame.operators_below.is_empty() {
+                continue;
+            }
+            for at in 0..items.len() {
+                if let Some((part, _)) = part_at(at)
+                    && let Some(names) = frame.operators_below.get(part)
+                {
+                    later.extend(names.iter().copied());
+                }
+            }
+        }
+        let own = self
+            .hidden
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .filter(|name| fixity::is_operator_name(name));
+        let covered = later
+            .into_iter()
+            .filter(|name| self.covered_below(name).is_some());
+        for hidden in own.chain(covered) {
+            // A record field can bind the spelling of the record being declared.
+            // Match the winner at this depth before looking at any shared parts.
+            if self
+                .locals
+                .lookup_among(hidden, watermark)
+                .is_some_and(|(_, local)| local.op_fixity)
+            {
                 continue;
             }
             let pattern = fixity::pattern(hidden);
@@ -333,21 +432,16 @@ impl<'a, 't> Scoper<'a, 't> {
                 fixity::PatElem::Part(part) => Some(part.as_str()),
                 fixity::PatElem::Hole => None,
             }) {
-                let Some((at, span)) =
-                    items
-                        .iter()
-                        .enumerate()
-                        .skip(cursor)
-                        .find_map(|(at, item)| match item {
-                            SeqItem::Part { text, span } if text == part => Some((at, *span)),
-                            SeqItem::Joins(and, span)
-                                if part == (if *and { "∧" } else { "∨" }) =>
-                            {
-                                Some((at, *span))
-                            }
-                            _ => None,
-                        })
-                else {
+                let Some((at, span)) = (cursor..items.len()).find_map(|at| {
+                    let (text, span) = part_at(at)?;
+                    if text != part
+                        || (first.is_none()
+                            && !self.ops_at(watermark).fits_here(items, at, part, &pattern))
+                    {
+                        return None;
+                    }
+                    Some((at, span))
+                }) else {
                     matched = false;
                     break;
                 };

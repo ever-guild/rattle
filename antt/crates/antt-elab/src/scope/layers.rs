@@ -573,7 +573,14 @@ impl<'a> Frames<'a> {
     /// From now on the block `at` takes these names further down.
     pub(super) fn cover(&mut self, at: usize, names: Below<'a>) {
         for (name, mut all) in names.into_sorted() {
-            let below = self.binding_in(at).below.entry(name).or_default();
+            let frame = self.binding_in(at);
+            if !frame.below.contains_key(name)
+                && is_operator_name(name)
+                && let Some(part) = atoms::atoms(name).next()
+            {
+                frame.operators_below.entry(part).or_default().push(name);
+            }
+            let below = frame.below.entry(name).or_default();
             all.append(below);
             *below = all;
         }

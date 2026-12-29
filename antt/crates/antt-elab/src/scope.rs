@@ -253,6 +253,9 @@ struct Frame<'a> {
     blocks: TextMap<&'a str, usize>,
     /// [`Frames::below`]
     below: layers::Below<'a>,
+    /// Operator names among `below`, by their first written part. A line
+    /// that has already been read no longer covers the name.
+    operators_below: TextMap<&'a str, Vec<&'a str>>,
     /// fixities declared in this block, by operator name, with the declaring token
     fixities: TextMap<String, (Fixity, TokIx)>,
     /// of a `mod _` block, the operators that were declared in it
@@ -504,6 +507,13 @@ impl fixity::Operators for OpsHere<'_, '_> {
 
     fn fixity(&self, op: OpId) -> Option<Fixity> {
         match self.qualified(op) {
+            // A covered spelling stays in the parser to catch a complete
+            // match. Only a visible sibling can set their shared precedence.
+            Some(it) if it.covered.is_some() => self
+                .qualified
+                .iter()
+                .find(|other| other.covered.is_none() && other.first() == it.first())
+                .map_or(it.info.fixity, |other| other.info.fixity),
             Some(it) => it.info.fixity,
             None => self.fixity_of(op, &self.winner(op)),
         }
