@@ -19,6 +19,8 @@ Count the modules in the cache root and `long/`. The kernels skip `records/`. Th
 
 When a statement changes, read the old and new types and the dependency lists. Update the reviewed hash only after checking why it changed. Rerun both exports with the candidate tools
 
+A change to the installed proof library can affect all ten [applications](applications.json). Rebuild each example from the archive, run `prove`, then use `verify --emit-antt` to review the generated files. Compare the receipt, source files, module count and dependencies even when the printed theorem stays the same
+
 The release runs `order`, `declined` and `counter` on two runners each. Each runner starts without a cache, builds the example and checks one export. [Compare both exports](split.mjs) verifies the archive, tool versions, reviewed statements and both kernel reports from the same workflow attempt. A single pass cannot approve a release. If a pair is incomplete, rerun the full workflow
 
 ## Review a candidate

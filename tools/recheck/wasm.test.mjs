@@ -206,6 +206,8 @@ test('checkProject rejects source edits and unlisted files', () => {
         writeFileSync(join(f.sourceDir, 'Lib.antt'), f.files['Lib.antt'])
         writeFileSync(join(f.sourceDir, 'Extra.antt'), 'extra module\n')
         assert.throws(() => checkProject(f.review, f.prefix, f.certificate, f.claim), /Different certificate modules/)
+        f.certificate.modules['Extra.antt'] = digest('extra module\n')
+        assert.throws(() => checkProject(f.review, f.prefix, f.certificate, f.claim), /Application sources changed/)
     } finally { rmSync(f.root, { recursive: true, force: true }) }
 })
 
