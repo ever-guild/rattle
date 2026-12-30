@@ -1135,8 +1135,9 @@ impl Front {
             .then_some(paths)
     }
 
-    /// The recorded view can be opened late only if it passes on no module.
-    pub(super) fn stands_without_module_rows(&self, name: &str) -> bool {
+    /// A named export needs its recorded route even if the plug-in
+    /// passes on no module. Only skip a view with no public forwards.
+    pub(super) fn stands_without_public_forwards(&self, name: &str) -> bool {
         let Some((index, source, k)) = self.standing_root(name) else {
             return false;
         };
@@ -1144,13 +1145,8 @@ impl Front {
             return false;
         };
         let at = source.at.get(&k).cloned().flatten();
-        Unread::read(line, at, (index, k)).is_some_and(|unread| {
-            unread.waits
-                && !unread
-                    .passes
-                    .iter()
-                    .any(|row| row.public && matches!(row.denotes, Denotes::Module(_)))
-        })
+        Unread::read(line, at, (index, k))
+            .is_some_and(|unread| unread.waits && !unread.passes.iter().any(|row| row.public))
     }
 
     /// A standing root has already had its file and all its reads checked.

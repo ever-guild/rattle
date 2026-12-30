@@ -2268,7 +2268,7 @@ impl PublicFiles {
                 && graph
                     .front
                     .as_ref()
-                    .is_some_and(|(front, _)| front.stands_without_module_rows(&root))
+                    .is_some_and(|(front, _)| front.stands_without_public_forwards(&root))
             {
                 continue;
             }
@@ -2660,15 +2660,8 @@ pub fn check_with(
     resolve: &mut Resolve<'_>,
     opts: CheckOptions,
 ) -> Checked {
-    check_faulted(
-        src,
-        module,
-        resolve,
-        opts,
-        TestFault::default(),
-        Road::Alone,
-    )
-    .unwrap_or_else(|r| r.panic())
+    check_direct(None, src, module, resolve, (opts, Gather::Nothing, false))
+        .unwrap_or_else(|r| r.panic())
 }
 
 /// [`check_with`] for an editor, handing back a refused session instead of panicking. Over a cache, what the text at `path` imports is opened by need, unless the session is wanted. `kept`: the session is asked later about each item that the text names.
@@ -2686,13 +2679,12 @@ pub(crate) fn try_check_with(
             (opts, (None, kept), Gather::Nothing),
         );
     }
-    check_faulted(
+    check_direct(
+        Some(path),
         src,
         module,
         resolve,
-        opts,
-        TestFault::default(),
-        Road::Alone,
+        (opts, Gather::Nothing, kept),
     )
 }
 

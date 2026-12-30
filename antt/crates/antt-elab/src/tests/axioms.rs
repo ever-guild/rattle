@@ -1848,6 +1848,43 @@ fn pinned_axiom_loads_opaque_dependencies_on_warm_runs() {
 }
 
 #[test]
+fn a_public_child_may_import_the_facade_unless_it_imports_the_child() {
+    use crate::session::try_check_with;
+
+    antt_terms::with_large_stack(|stack| {
+        for (src, cycle) in [
+            ("pub use Dep\n", false),
+            ("pub use Dep\nuse Dep.Child\n", true),
+        ] {
+            let resolve = || {
+                MemoryModules(Map::from_iter([
+                    ("Fac".into(), src.into()),
+                    ("Dep".into(), "pub mod Child\n".into()),
+                    ("Dep.Child".into(), "use Fac\n".into()),
+                ]))
+            };
+            let opts = CheckOptions::on(stack);
+            let host = check_with(src, "Fac", &mut resolve(), opts.clone());
+            let editor = try_check_with(
+                (std::path::Path::new("Fac.antt"), src),
+                "Fac",
+                &mut resolve(),
+                (opts, false),
+            )
+            .expect("editor session");
+            for checked in [host, editor] {
+                assert_eq!(
+                    checked.verdict().builds(),
+                    !cycle,
+                    "{src}: {:?}",
+                    checked.stopped
+                );
+            }
+        }
+    });
+}
+
+#[test]
 fn direct_hosts_and_progress_agree_on_public_children() {
     use crate::session::{Event, Progress, ProjectModules, check_project, try_check_with};
     use std::sync::{Arc, Mutex};
