@@ -1372,6 +1372,54 @@ fn facade_child_mounted_as_another_library() {
 }
 
 #[test]
+fn a_bad_header_does_not_hide_an_axiom_in_a_sibling() {
+    for (name, header) in [
+        ("Aa", "pub mod Aa\npub mod Ax\n"),
+        ("Z", "pub mod Ax\npub mod Z\n"),
+    ] {
+        let work = child_project("broken-header");
+        let bad = format!("dep/src/{name}.antt");
+        work.write(&[("dep/src/Lib.antt", header), (&bad, "pub mod\n")]);
+        for path in ["app", "app/src", "app/src/Fac.antt"] {
+            for args in [
+                &["report", "--no-cache", path][..],
+                &["report", path][..],
+                &["report", path][..],
+            ] {
+                let doc = report(&work, args, &["dep.Ax.b"]);
+                let facade = if path.ends_with(".antt") {
+                    &doc
+                } else {
+                    doc["modules"]
+                        .as_array()
+                        .expect("modules")
+                        .iter()
+                        .find(|m| m["name"] == "app.Fac")
+                        .expect("facade")
+                };
+                assert_eq!(
+                    facade["stopped"]["matter"]["module"]["whole"],
+                    format!("dep.{name}")
+                );
+                assert_eq!(
+                    facade["forwarded_children"],
+                    serde_json::json!(["dep.Ax.b"])
+                );
+                assert_eq!(
+                    facade["export_paths"]["dep.Ax.b"],
+                    serde_json::json!(["app.Fac", "dep", "dep.Ax"])
+                );
+            }
+        }
+        // Accepting the sibling's axiom cannot make the broken header valid.
+        let check = || work.antt(&["check", "--allow-axioms", "dep.Ax.b", "app"]);
+        assert_eq!(check().status.code(), Some(1));
+        work.write(&[(&bad, "")]);
+        assert_eq!(check().status.code(), Some(0));
+    }
+}
+
+#[test]
 fn facade_reports_the_failing_child() {
     let work = child_project("bad-child");
     work.write(&[("dep/src/Lib.antt", "pub mod Ax\npub mod Bad\n")]);

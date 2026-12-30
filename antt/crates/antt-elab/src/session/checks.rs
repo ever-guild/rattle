@@ -2153,7 +2153,7 @@ fn check_modules_once(
     imports.forwarded = public
         .by_root
         .into_iter()
-        .filter_map(|(root, paths)| Some((root, paths.ok()?.into_keys().collect())))
+        .map(|(root, files)| (root, files.paths.into_keys().collect()))
         .collect();
     Ok(Ok(LibraryChecked {
         #[cfg(test)]
@@ -2245,7 +2245,7 @@ fn item_paths<'a>(
 #[derive(Default)]
 pub(super) struct PublicFiles {
     items: std::collections::BTreeMap<String, Option<ExportPaths>>,
-    by_root: std::collections::BTreeMap<String, Result<ExportPaths, WhyNot>>,
+    by_root: std::collections::BTreeMap<String, tree::Forwarded>,
     exposed: std::collections::BTreeMap<String, Vec<RestedOn>>,
     missing: std::collections::BTreeMap<String, WhyNot>,
 }
@@ -2272,31 +2272,29 @@ impl PublicFiles {
             {
                 continue;
             }
-            let paths = graph.tree.forwarded_files(&root, entry, resolve);
-            if let Ok(paths) = &paths {
-                if entry.is_none()
-                    && (graph.index.contains_key(&root) || graph.front.is_some())
-                    && let Ok(Some(header)) = graph.tree.header_of(&root, resolve)
-                    && header.forwards_items()
-                {
-                    // A standing root already reports the assumptions of its named
-                    // exports. Reuse only their routes. Whole children and pinned
-                    // statements still need the checked rows of this session.
-                    let saved = graph
-                        .front
-                        .as_ref()
-                        .filter(|_| !opts.axioms.has_pins() && !graph.index.contains_key(&root))
-                        .and_then(|(front, _)| front.item_paths(&root));
-                    if saved.is_none() {
-                        wanted.insert(root.clone());
-                    }
-                    files.items.insert(root.clone(), saved);
-                } else if paths.is_empty() {
-                    continue;
+            let forwarded = graph.tree.forwarded_files(&root, entry, resolve);
+            if entry.is_none()
+                && (graph.index.contains_key(&root) || graph.front.is_some())
+                && let Ok(Some(header)) = graph.tree.header_of(&root, resolve)
+                && header.forwards_items()
+            {
+                // A standing root already reports the assumptions of its named
+                // exports. Reuse only their routes. Whole children and pinned
+                // statements still need the checked rows of this session.
+                let saved = graph
+                    .front
+                    .as_ref()
+                    .filter(|_| !opts.axioms.has_pins() && !graph.index.contains_key(&root))
+                    .and_then(|(front, _)| front.item_paths(&root));
+                if saved.is_none() {
+                    wanted.insert(root.clone());
                 }
-                wanted.extend(paths.keys().cloned());
+                files.items.insert(root.clone(), saved);
+            } else if forwarded.paths.is_empty() && forwarded.failures.is_empty() {
+                continue;
             }
-            files.by_root.insert(root, paths);
+            wanted.extend(forwarded.paths.keys().cloned());
+            files.by_root.insert(root, forwarded);
         }
         if let Some((front, _)) = &graph.front {
             wanted.retain(|name| {
@@ -2321,8 +2319,7 @@ impl PublicFiles {
     pub(super) fn keep(&self, graph: &DepGraph) -> Vec<usize> {
         self.by_root
             .values()
-            .filter_map(|s| s.as_ref().ok())
-            .flat_map(|paths| paths.keys())
+            .flat_map(|files| files.paths.keys())
             .chain(self.items.keys())
             .filter_map(|name| graph.index.get(name).copied())
             .collect()
@@ -2405,7 +2402,7 @@ impl PublicFiles {
         stopped: &mut Option<ElabError>,
     ) -> ForwardedChildren {
         let mut exposed = ForwardedChildren::default();
-        let Some(paths) = self.by_root.get(root) else {
+        let Some(files) = self.by_root.get(root) else {
             return exposed;
         };
         let mut refusal = |name: &str, why: &WhyNot| {
@@ -2417,13 +2414,10 @@ impl PublicFiles {
             ElabError::of(Span::default(), finding)
         };
         let mut axioms = std::collections::BTreeSet::new();
-        let paths = match paths {
-            Ok(paths) => paths,
-            Err(why) => {
-                stopped.get_or_insert_with(|| refusal(root, why));
-                return exposed;
-            }
-        };
+        if let Some((name, why)) = files.failures.first_key_value() {
+            stopped.get_or_insert_with(|| refusal(name, why));
+        }
+        let paths = &files.paths;
         // One bad child stops the facade. Keep the assumptions of every
         // sibling we could check, regardless of which one came first.
         for (name, path) in paths {

@@ -582,6 +582,22 @@ impl Found {
 /// `None` for the module: it is [`Found::unseen`].
 type Rows = std::sync::Arc<Map<String, (Option<String>, bool)>>;
 
+/// An unreadable header stops the facade. Keep the routes through
+/// the other branches so the report still lists their assumptions.
+#[derive(Default)]
+pub(super) struct Forwarded {
+    pub(super) paths: super::ExportPaths,
+    pub(super) failures: std::collections::BTreeMap<String, WhyNot>,
+}
+
+impl Forwarded {
+    fn unreadable(&mut self, name: &str, why: String) {
+        self.failures
+            .entry(name.to_string())
+            .or_insert_with(|| WhyNot::in_the_words_of_a_resolver(Some(name), why));
+    }
+}
+
 /// What the first name of a `use` path stands for, where it is read in the scope of the module that writes the path.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Nearer {
@@ -1631,10 +1647,10 @@ impl Tree {
         root: &str,
         entry: Option<&Header>,
         resolve: &mut Resolve<'_>,
-    ) -> Result<super::ExportPaths, WhyNot> {
-        use std::collections::{BTreeMap, BTreeSet, VecDeque};
+    ) -> Forwarded {
+        use std::collections::{BTreeSet, VecDeque};
 
-        let mut files = BTreeMap::new();
+        let mut files = Forwarded::default();
         let mut seen = BTreeSet::new();
         let reader = resolve.mounts(root);
         let mut pending = VecDeque::from([(root.to_string(), vec![root.to_string()])]);
@@ -1645,9 +1661,16 @@ impl Tree {
             }
             let rows = if let Some(header) = entry.filter(|_| name == root) {
                 let found = self.find_all(header, &name, resolve);
-                Some(self.rows_among(&name, header, &found, resolve)?)
+                self.rows_among(&name, header, &found, resolve).map(Some)
             } else {
-                self.rows_of(&name, resolve)?
+                self.rows_of(&name, resolve)
+            };
+            let rows = match rows {
+                Ok(rows) => rows,
+                Err(why) => {
+                    files.failures.entry(name.clone()).or_insert(why);
+                    None
+                }
             };
             for (_, (target, public)) in rows.iter().flat_map(|rows| rows.sorted()) {
                 if let Some(target) = target.as_ref().filter(|_| *public) {
@@ -1659,9 +1682,14 @@ impl Tree {
             if name == root {
                 continue;
             }
-            let children = self
-                .children(&name, resolve)
-                .map_err(|why| WhyNot::in_the_words_of_a_resolver(Some(&name), why))?;
+            let children = match self.children(&name, resolve) {
+                Ok(children) => children,
+                Err(why) => {
+                    files.unreadable(&name, why);
+                    files.paths.insert(name, path);
+                    continue;
+                }
+            };
             // A whole-module row can expose assumptions in the target itself
             // as well as in its public children. A plug-in namespace may
             // supply only children. There is no file to check in that case.
@@ -1670,7 +1698,7 @@ impl Tree {
                 && resolve.no_module(&name).is_some()
                 && self.part(&name).is_none();
             if !namespace {
-                files.insert(name.clone(), path.clone());
+                files.paths.insert(name.clone(), path.clone());
             }
             let mounts = resolve.mounts(&name);
             for child in children.iter().filter(|c| c.public) {
@@ -1683,15 +1711,19 @@ impl Tree {
                     .unwrap_or(written);
                 // This child can belong to a library mounted by the facade.
                 // Its own imports use that library's mounts and dependencies.
-                let child = resolve
-                    .named_whole(&child)
-                    .map_err(|why| WhyNot::in_the_words_of_a_resolver(Some(&child), why))?;
+                let child = match resolve.named_whole(&child) {
+                    Ok(child) => child,
+                    Err(why) => {
+                        files.unreadable(&child, why);
+                        continue;
+                    }
+                };
                 let mut next = path.clone();
                 next.push(child.clone());
                 pending.push_back((child, next));
             }
         }
-        Ok(files)
+        files
     }
 
     /// The modules that the `pub` rows of the module `module` denote, or whose named blocks they may.
