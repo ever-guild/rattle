@@ -232,6 +232,23 @@ impl Inputs {
         })
     }
 
+    // The inventory keeps the spelling under the source root. The publisher
+    // resolves links in the parent directory and replaces the final name.
+    fn published_path(&self, files: &Files, sum: &str) -> Result<Option<PathBuf>, String> {
+        let Some(output) = &self.output else {
+            return Ok(None);
+        };
+        for (path, (real, hash)) in files {
+            if real == output
+                && hash.strip_prefix("archive:") == Some(sum)
+                && destination(path)? == *output
+            {
+                return Ok(Some(path.clone()));
+            }
+        }
+        Ok(None)
+    }
+
     /// Compare a step with the sources it saw. A parent can contain a child
     /// archive, so expand the parent first. A step that already read the
     /// archive must still see that exact file, including its original path.
@@ -253,12 +270,12 @@ impl Inputs {
             let Some((_, child)) = name.split_once('.') else {
                 // A library may publish inside its source tree after its
                 // children. An earlier input at that path still counts.
-                if let Some(path) = &owner.output
+                if name != root
+                    && let Some(path) = owner.published_path(files, sum)?
                     && path.starts_with(src)
-                    && !self.files.contains_key(path)
-                    && owner.matches_output(files, path, sum)
+                    && !self.files.contains_key(&path)
                 {
-                    files.remove(path);
+                    files.remove(&path);
                 }
                 continue;
             };
@@ -304,16 +321,12 @@ impl Inputs {
         let mut sealed = false;
         let mut output = None;
         if let Some((root, sum, linked)) = step {
+            output = self.published_path(&now.files, sum)?;
             sealed = self.restore_children(root, linked, &mut now.files)?;
-            // With a source root of "." the first build adds its own output.
-            output = self
-                .output
-                .as_ref()
-                .filter(|path| self.matches_output(&now.files, path, sum));
         }
         let same = |path: &&PathBuf| {
             self.files.get(*path) == now.files.get(*path)
-                || Some(*path) == output
+                || Some(*path) == output.as_ref()
                 || (sealed && self.supplied.contains(*path) && !now.files.contains_key(*path))
         };
         let paths = self.files.keys().chain(now.files.keys());

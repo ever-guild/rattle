@@ -512,6 +512,33 @@ fn nested_archives_link_while_their_library_stays_on_disk() {
     room.is(&check, 2, "input that changed");
 }
 
+#[cfg(unix)]
+#[test]
+fn the_first_archive_links_through_a_symlinked_source_root() {
+    use std::os::unix::fs::symlink;
+
+    let room = Room::new("linked-source-root");
+    room.write("q/antt-project.json", r#"{"name":"q"}"#);
+    room.write("q/real/Lib.antt", "pub mod K\n");
+    room.write("q/real/K/Lib.antt", UNIT);
+    symlink("real", room.0.join("q/src")).expect("link source root");
+    room.replace_child("K");
+
+    room.is(&["interface", "q", "q/src/q.iantt"], 0, "");
+    let record = std::fs::read(room.0.join("q/src/q.iantt.record")).expect("record");
+    room.write("records/q", record);
+    room.library("top", "top", &["q/src/q"], "v : q.K.T\nv = q.K.mk\n");
+    let check = ["check", "--recheck-links", "records", "top/src"];
+    room.is(&check, 0, "of one build");
+
+    // A second name for the same bytes is still a new input.
+    let other = room.0.join("q/src/Other.iantt");
+    symlink("q.iantt", &other).expect("link archive");
+    room.is(&check, 2, "input that changed");
+    std::fs::remove_file(other).expect("remove extra link");
+    room.is(&check, 0, "of one build");
+}
+
 #[test]
 fn an_archive_inside_its_source_root_links_on_the_first_build() {
     let room = Room::new("linked-inside");
