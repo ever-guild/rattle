@@ -1420,6 +1420,50 @@ fn a_bad_header_does_not_hide_an_axiom_in_a_sibling() {
 }
 
 #[test]
+fn a_cached_facade_reports_a_stop_in_its_public_child() {
+    let work = child_project("cached-facade-stop");
+    let child = "dep/src/Ax.antt";
+    let clean = "pub X : Type 1\nX = Type 0\n";
+    for broken in [
+        "pub mod Missing\npub X : Type 1\nX = Type 0\n",
+        "pub X : Type 1\nX = Type 0\npub mod Missing\n",
+    ] {
+        work.write(&[(child, clean)]);
+        let first = work.antt(&["check", "app"]);
+        assert_eq!(first.status.code(), Some(0), "{first:?}");
+
+        // Only the child changes, so the facade can still load its own declarations
+        work.write(&[(child, broken)]);
+        let out = work.antt(&["report", "app"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
+        let facade = doc["modules"]
+            .as_array()
+            .expect("modules")
+            .iter()
+            .find(|m| m["name"] == "app.Fac")
+            .expect("facade");
+        assert_eq!(facade["came"], "loaded");
+        let reason = facade["stopped"]["summary"].as_str().expect("stop");
+        assert!(reason.contains("dep.Ax"), "{reason}");
+        assert_eq!(doc["sums"]["modules_stopped_early"], 2);
+        assert_eq!(doc["sums"]["modules_with_errors"], 2);
+
+        let out = work.antt(&["check", "app"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let stops = text
+            .lines()
+            .filter(|line| line.contains("app/src/Fac.antt") && line.contains(reason));
+        assert_eq!(stops.count(), 1, "{text}");
+    }
+
+    work.write(&[(child, clean)]);
+    let fixed = work.antt(&["check", "app"]);
+    assert_eq!(fixed.status.code(), Some(0), "{fixed:?}");
+}
+
+#[test]
 fn facade_reports_the_failing_child() {
     let work = child_project("bad-child");
     work.write(&[("dep/src/Lib.antt", "pub mod Ax\npub mod Bad\n")]);
