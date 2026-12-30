@@ -250,6 +250,18 @@ pub fn resolve<O: Operators>(
     seq_span: Span,
     stack: StackBudget,
 ) -> Result<Resolved, FixityError> {
+    resolve_in(ast, ops, &items, seq_span, stack)
+}
+
+/// The scope checker also needs the classified items once the winning
+/// operators and their closing parts are known.
+pub(crate) fn resolve_in<O: Operators>(
+    ast: &mut Ast,
+    ops: &O,
+    items: &[SeqItem],
+    seq_span: Span,
+    stack: StackBudget,
+) -> Result<Resolved, FixityError> {
     let first = ast.len() as u32;
     let mut r = Resolver {
         ast,
@@ -333,7 +345,7 @@ struct Resolver<'a, O: Operators> {
     /// the ones before it operands resolved earlier (opaque here)
     first: u32,
     t: &'a O,
-    items: Vec<SeqItem>,
+    items: &'a [SeqItem],
     pos: usize,
     /// per open hole, innermost last: the name parts that end it (rule (i))
     stops: Vec<Vec<String>>,

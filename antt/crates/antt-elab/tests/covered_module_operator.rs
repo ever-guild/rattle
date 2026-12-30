@@ -635,3 +635,195 @@ x - y = go x
         });
     }
 }
+
+const BARS: &str = r#"data N : Type 0 where
+  z : N
+
+∣◌∣ : N → N
+∣ x ∣ = x
+
+⟦◌⟧ : N → N
+⟦ x ⟧ = x
+
+infixl 6 ◌-◌
+◌-◌ : N → N → N
+x - y = x
+
+infixl 9 ◌!
+◌! : N → N
+x ! = x
+"#;
+
+const MINUS: &str = "\ninfix 12 -◌\n-◌ : N → N\n- x = x\n";
+
+#[test]
+fn the_closing_bar_finishes_the_left_operand_of_minus() {
+    let source = format!(
+        "{BARS}
+infix 12 -◌
+-◌ : N → N
+- x = go x
+  where
+    go : N → N
+    go y = ∣ z ∣ - y
+"
+    );
+    for term in ["(∣ z ∣) - y", "∣ ⟦ z ⟧ ∣ - y", "∣ z ∣ - y"] {
+        let errors = findings(&source.replace("∣ z ∣ - y", term), "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+}
+
+#[test]
+fn a_hidden_operator_still_starts_after_a_closing_bar() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}{MINUS}
+infixl 6 ◌-◌!
+◌-◌! : N → N → N
+x - y ! = go x
+  where
+    go : N → N
+    go y = ∣ z ∣ - y !
+"
+    );
+    for term in ["(∣ z ∣) - y !", "∣ ⟦ z ⟧ ∣ - y !", "∣ z ∣ - y !"] {
+        let text = source.replace("∣ z ∣ - y !", term);
+        refused_at(&text, &[], text.rfind("- y !").unwrap(), |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}
+
+#[test]
+fn a_closing_bar_cannot_begin_the_right_operand() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}{MINUS}
+infixl 9 ◌!◌
+◌!◌ : N → N → N
+x ! y = go y
+  where
+    go : N → N
+    go y = ∣ z ! ∣
+"
+    );
+    for term in ["∣ (z !) ∣", "∣ z ! ∣", "⟦ ∣ z ! ∣ ! ⟧", "∣ ⟦ z ! ⟧ ! ∣"] {
+        let errors = findings(&source.replace("∣ z ! ∣", term), "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    for term in ["z ! - y", "∣ z ! - y ∣", "z ! ∣ y ∣"] {
+        let text = source.replace("∣ z ! ∣", term);
+        refused_at(&text, &[], text.rfind('!').unwrap(), |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}
+
+#[test]
+fn a_section_can_require_a_prefix_operand() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}{MINUS}
+infixl 6 ◌+◌
+◌+◌ : N → N → N
+x + y = x
+
+infixl 7 ◌of◌
+◌of◌ : N → N → N
+x of y = y
+
+infix 12 -◌of◌
+-◌of◌ : N → N → N
+- x of y = go x
+  where
+    go : N → N
+    go y = (◌+ - y of z) y
+"
+    );
+    let explicit = source
+        .replace("-◌of◌", "other")
+        .replace("- x of y =", "other x y =")
+        .replace("infix 12 other\n", "");
+    let errors = findings(&explicit, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+    refused_at(&source, &[], source.rfind("- y of").unwrap(), |why| {
+        matches!(why, Unbound::InAWhereBlock { .. })
+    });
+}
+
+#[test]
+fn a_postfix_before_an_axiom_operator_does_not_make_it_a_prefix() {
+    use antt_elab::matter::scope::Unbound;
+
+    let ops = "infixl 20 ◌⊗◌!\nabbrev pub ◌⊗◌! : Type 0 → Type 0 → Type 0\nA ⊗ B ! = Unit {0}\n";
+    let modules = [("p", "pub mod Ops\n"), ("p.Ops", ops)];
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+
+infixl 20 ◌⊗◌
+abbrev ◌⊗◌ : Type 0 → Type 0 → Type 0
+A ⊗ B = ⊥
+
+infixl 30 ◌!
+abbrev ◌! : Type 0 → Type 0
+A ! = A
+
+infix 40 !◌ ⊗◌
+abbrev !◌ : Type 0 → Type 0
+! A = A
+
+abbrev ⊗◌ : Type 0 → Type 0
+⊗ A = A
+
+mod _ where
+"#;
+    let statement = "  axiom ax : U ! ⊗ U !\n";
+    let import = "  from p.Ops use ◌⊗◌!\n";
+    let proof = "  boom : ⊥\n  boom = ax\n";
+    let before = format!("{header}{statement}{proof}");
+    let errors = findings(&before, "Test", &modules);
+    assert!(errors.is_empty(), "{errors:?}");
+    let after = format!("{header}{import}{statement}  ok : U ! ⊗ U !\n  ok = tt\n");
+    let errors = findings(&after, "Test", &modules);
+    assert!(errors.is_empty(), "{errors:?}");
+    let hidden = format!("{before}\n{import}");
+    refused_at(&hidden, &modules, hidden.rfind("⊗ U").unwrap(), |why| {
+        matches!(why, Unbound::OpenedFurtherDown { .. })
+    });
+}
+
+#[test]
+fn a_visible_longer_operator_can_start_like_the_record_being_declared() {
+    use antt_elab::matter::scope::Unbound;
+    let text = r#"data N : Type 0 where
+  z : N
+
+infix 4 ◌≈◌by◌
+abbrev ◌≈◌by◌ : N → N → N → Type 0
+x ≈ y by n = Unit {0}
+
+infix 4 ◌≈◌
+record ◌≈◌ (x y : N) : Type 0 where
+  n : N
+  same : x ≈ y by n
+"#;
+    for term in ["◌≈◌by◌ x y n", "x ≈ y by n"] {
+        let errors = findings(
+            &text.replace("x ≈ y by n\n", &format!("{term}\n")),
+            "Test",
+            &[],
+        );
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    let short = text.replace("x ≈ y by n\n", "x ≈ y\n");
+    refused_at(&short, &[], short.rfind('≈').unwrap(), |why| {
+        matches!(
+            why,
+            Unbound::InItsOwnFields { .. } | Unbound::InItsOwn { .. }
+        )
+    });
+}

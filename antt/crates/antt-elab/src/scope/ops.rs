@@ -38,6 +38,13 @@ impl Qualified {
     }
 }
 
+/// The use selected by the resolver, indexed by the start of each sign.
+struct PartUse {
+    op: OpId,
+    first: bool,
+    last: bool,
+}
+
 impl OpsHere<'_, '_> {
     /// A shared sign can begin an operand or continue the one on its left.
     /// Keep a visible use in that position even if another use is hidden.
@@ -47,14 +54,37 @@ impl OpsHere<'_, '_> {
         at: usize,
         part: &str,
         pattern: &[fixity::PatElem],
+        used: &crate::hash::Map<u32, PartUse>,
     ) -> bool {
         use fixity::{
             Operators,
             PatElem::{Hole, Part},
         };
 
+        if let SeqItem::Part { span, .. } = &items[at]
+            && let Some(here) = used.get(&span.start)
+        {
+            // A continuation belongs to its opener. Under R2 a longer
+            // name wins only when one operator took the additional parts.
+            let chosen = self.pattern(here.op);
+            if !here.first
+                || chosen
+                    .strip_prefix(pattern)
+                    .is_some_and(|rest| rest.iter().any(|e| matches!(e, Part(_))))
+            {
+                return false;
+            }
+        }
         let starts = match at.checked_sub(1).map(|i| &items[i]) {
             None | Some(SeqItem::Joins(..) | SeqItem::Times(_) | SeqItem::SigmaBinder(..)) => true,
+            Some(SeqItem::Section { op, kept, .. }) => {
+                matches!(self.pattern(*op).last(), Some(Hole)) && kept.last() == Some(&false)
+            }
+            Some(SeqItem::Part { span, .. }) if let Some(previous) = used.get(&span.start) => {
+                !previous.last || matches!(self.pattern(previous.op).last(), Some(Hole))
+            }
+            // On a failed read there is no winner. Keep the scope
+            // diagnostic for a missing operand of a hidden operator.
             Some(SeqItem::Part { text, .. }) => self.with_part(text).into_iter().any(|op| {
                 self.pattern(op)
                     .windows(2)
@@ -75,7 +105,12 @@ impl OpsHere<'_, '_> {
         }
         let right = match items.get(at + 1) {
             Some(SeqItem::Operand(_) | SeqItem::SigmaBinder(..)) => true,
-            Some(SeqItem::Part { text, .. }) => self.starting_with(false, text).next().is_some(),
+            Some(SeqItem::Part { text, span }) => {
+                // A closing part ends the enclosing hole even if it can
+                // start an operand in another position.
+                used.get(&span.start).is_none_or(|next| next.first)
+                    && self.starting_with(false, text).next().is_some()
+            }
             Some(SeqItem::Section { op, kept, .. }) => {
                 !matches!(self.pattern(*op).first(), Some(Hole)) || kept.first() == Some(&true)
             }
@@ -254,10 +289,10 @@ impl<'a, 't> Scoper<'a, 't> {
         read: ReadSoFar,
         span: Span,
     ) -> SResult<TmRef> {
-        self.refuse_hidden_operator_parts(watermark, &read)?;
-        let ReadSoFar { items, taken, .. } = read;
+        let items = &read.items;
         if items.iter().any(|it| matches!(it, SeqItem::Joins(..))) {
-            return self.joined_in_a_term(&items, span);
+            self.refuse_hidden_operator_parts(watermark, &read, &[])?;
+            return self.joined_in_a_term(items, span);
         }
         // (where each Σ binder stands, and the depth beneath it)
         let binders: Vec<(u32, u32)> = (items.iter())
@@ -266,7 +301,7 @@ impl<'a, 't> Scoper<'a, 't> {
                 _ => None,
             })
             .collect();
-        let names_too = self.parts_that_are_names_too(&items);
+        let names_too = self.parts_that_are_names_too(items);
         let behind = std::mem::take(&mut self.behind_a_block);
         // the resolver writes the group's arena while it reads the scope: the view of the scope is
         // written out here field by field ([`Self::ops_at`] would borrow all of `self`), so that the
@@ -289,11 +324,16 @@ impl<'a, 't> Scoper<'a, 't> {
             .as_mut()
             .expect("a sequence is resolved inside a group");
         let first_new = group.raw_ast_ref().len();
-        let r = fixity::resolve(group.raw_ast(), &ops, items, span, self.stack);
+        let r = fixity::resolve_in(group.raw_ast(), &ops, items, span, self.stack);
         group.raw_synced();
         // an opened name applied as an operator: the field projected from the opened value
         // (docs/surface-syntax.md §2.2 "record", open). Also after a refusal: a probe leaves its nodes in the arena
         self.rewrite_opened(first_new);
+        self.refuse_hidden_operator_parts(
+            watermark,
+            &read,
+            r.as_ref().map_or(&[], |r| r.uses.as_slice()),
+        )?;
         let r = r.map_err(|e| self.with_the_name_that_the_part_hides(e))?;
         if !behind.is_empty() {
             let later = r.uses.iter().flat_map(|(_, parts)| parts.iter().skip(1));
@@ -303,7 +343,7 @@ impl<'a, 't> Scoper<'a, 't> {
             }
         }
         let ops = self.ops_at(watermark);
-        let taken = taken.into_inner();
+        let taken = read.taken.into_inner();
         if !taken.is_empty() {
             let closing = fixity::closing_among(&ops, &r.uses);
             let misread =
@@ -370,7 +410,12 @@ impl<'a, 't> Scoper<'a, 't> {
 
     /// A hidden mixfix name still claims its written parts, including parts the built-in
     /// connectives consume before the operator resolver sees a sequence.
-    fn refuse_hidden_operator_parts(&self, watermark: usize, read: &ReadSoFar) -> SResult<()> {
+    fn refuse_hidden_operator_parts(
+        &self,
+        watermark: usize,
+        read: &ReadSoFar,
+        uses: &[(OpId, Vec<Span>)],
+    ) -> SResult<()> {
         let items = &read.items;
         if items.len() < 2 {
             return Ok(());
@@ -410,7 +455,27 @@ impl<'a, 't> Scoper<'a, 't> {
         let covered = later
             .into_iter()
             .filter(|name| self.covered_below(name).is_some());
-        for hidden in own.chain(covered) {
+        let mut hidden_names = own.chain(covered).peekable();
+        if hidden_names.peek().is_none() {
+            return Ok(());
+        }
+        let used = uses
+            .iter()
+            .flat_map(|&(op, ref parts)| {
+                parts.iter().enumerate().map(move |(i, part)| {
+                    (
+                        part.start,
+                        PartUse {
+                            op,
+                            first: i == 0,
+                            last: i + 1 == parts.len(),
+                        },
+                    )
+                })
+            })
+            .collect();
+        let ops = self.ops_at(watermark);
+        for hidden in hidden_names {
             // A record field can bind the spelling of the record being declared.
             // Match the winner at this depth before looking at any shared parts.
             if self
@@ -435,8 +500,7 @@ impl<'a, 't> Scoper<'a, 't> {
                 let Some((at, span)) = (cursor..items.len()).find_map(|at| {
                     let (text, span) = part_at(at)?;
                     if text != part
-                        || (first.is_none()
-                            && !self.ops_at(watermark).fits_here(items, at, part, &pattern))
+                        || (first.is_none() && !ops.fits_here(items, at, part, &pattern, &used))
                     {
                         return None;
                     }
