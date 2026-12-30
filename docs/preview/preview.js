@@ -276,11 +276,8 @@ function setPage(path, hash = '') {
         showStatus('This document is not included in the preview for this revision.', 'error')
         return false
     }
-    selector.value = resolved
     const nextFrame = frame.cloneNode(false)
     nextFrame.title = 'Unreviewed preview of ' + pageTitle(resolved)
-    frame.replaceWith(nextFrame)
-    frame = nextFrame
     if (/\.(?:md|txt)$/i.test(resolved) || resolved === 'install') {
         let value
         try { value = text(files.get(resolved)) } catch {
@@ -288,13 +285,17 @@ function setPage(path, hash = '') {
             return false
         }
         const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + escapeHtml(resolved) + '</title><style>body{font:16px/1.5 system-ui,sans-serif;margin:1.5rem;color:#24211a}pre{white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}</style></head><body><main><h1>' + escapeHtml(resolved) + '</h1><pre>' + escapeHtml(value) + '</pre></main></body></html>'
-        frame.srcdoc = runtime(html, resolved, hash)
+        nextFrame.srcdoc = runtime(html, resolved, hash)
     } else {
-        try { frame.srcdoc = runtime(text(files.get(resolved)), resolved, hash) } catch {
+        try { nextFrame.srcdoc = runtime(text(files.get(resolved)), resolved, hash) } catch {
             showStatus('This preview page is not valid UTF-8.', 'error')
             return false
         }
     }
+    // Set srcdoc before insertion so Chrome cannot load the cloned page first.
+    frame.replaceWith(nextFrame)
+    frame = nextFrame
+    selector.value = resolved
     showStatus('Preview ready', 'ready')
     return true
 }

@@ -1,6 +1,11 @@
 name: Documentation
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Build the Guide, verify the credit certificate and test rejection without the host promise
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -9,10 +14,25 @@ jobs:
   documentation:
     name: Documentation
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: ${{ inputs.full && 45 || 5 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Check documentation and embedded examples
         run: cargo run -q --locked --offline --manifest-path tools/ci/Cargo.toml -- documentation
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        if: inputs.full
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Run both lessons, verify the certificate and test rejection
+        if: inputs.full
+        run: bash .github/scripts/site.sh "$RUNNER_TEMP/site" --full
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: inputs.full
+        with:
+          name: rattle-guide
+          path: ${{ runner.temp }}/site
+          retention-days: 7
+          if-no-files-found: error

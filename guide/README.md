@@ -7,10 +7,12 @@ Build the [two lessons](src/SUMMARY.md) and the site from the repository root on
 Choose an output directory that does not exist
 
 ```bash
-bash guide/ci.sh /tmp/rattle-site
+bash .github/scripts/site.sh /tmp/rattle-site
 ```
 
-[The build](ci.sh) downloads mdBook, WABT and the [pinned Rattle WASM release](release.env) into a temporary directory and checks each SHA-256 digest
+[The site build](../.github/scripts/site.sh) calls [the Guide build](ci.sh) used by previews and Pages
+
+It downloads mdBook, WABT and the [pinned Rattle WASM release](release.env) into a temporary directory and checks each SHA-256 digest
 
 With mdBook 0.5.4, WABT and the pinned tools already installed, run [the local build](build.sh) instead
 
@@ -29,6 +31,10 @@ The fast check [runs the examples](cases/), compares the balances, [checks all 8
 ## Check the certificate
 
 Append `--full` to either command to run [`prove` and `verify`](cases/credit/proof.sh) and [remove a host assumption](cases/credit/reject.sh) in a disposable copy
+
+On GitHub, open [Documentation](../.github/workflows/documentation.yml), choose **Run workflow** and enable `full` for the selected branch
+
+Download `rattle-guide` from the successful run for offline reading
 
 Allow several minutes for each step
 

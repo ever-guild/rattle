@@ -13,7 +13,7 @@ on:
   workflow_run:
     # A conflicted PR may miss its close event. The existing weekly upstream
     # check also wakes the reconciler, even during a quiet week for docs.
-    workflows: [Documentation preview, Guide, Sync upstream]
+    workflows: [Documentation preview, Sync upstream]
     types: [completed]
 
 permissions: {}

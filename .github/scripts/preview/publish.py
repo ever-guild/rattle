@@ -57,21 +57,17 @@ def source_for(pr, runs):
     if not sha:
         return None
     number, head = pr["number"], pr["head"]
-    for path, name in [(WORKFLOW, f"rattle-preview-{number}"),
-                       (".github/workflows/guide.yml", "rattle-guide")]:
-        matching = [run for run in runs if run["event"] == "pull_request"
-                    and run["path"] == path and run["repository"]["full_name"] == REPO
-                    and run["head_sha"] == sha and run["head_branch"] == head["ref"]
-                    and (run["head_repository"] or {}).get("id") == head["repo"]["id"]
-                    and (not run["pull_requests"] or any(
-                        p["number"] == number and p["base"]["ref"] == "main"
-                        and p["head"]["sha"] == sha for p in run["pull_requests"]))]
-        if matching:
-            run = max(matching, key=lambda row: row["id"])
-            if run["status"] == "completed" and run["conclusion"] == "success":
-                return run["id"], name
-            return None
-    return None
+    matching = [run for run in runs if run["event"] == "pull_request"
+                and run["path"] == WORKFLOW and run["repository"]["full_name"] == REPO
+                and run["head_sha"] == sha and run["head_branch"] == head["ref"]
+                and (run["head_repository"] or {}).get("id") == head["repo"]["id"]
+                and (not run["pull_requests"] or any(
+                    p["number"] == number and p["base"]["ref"] == "main"
+                    and p["head"]["sha"] == sha for p in run["pull_requests"]))]
+    latest = max(matching, key=lambda row: row["id"], default=None)
+    if not latest or latest["status"] != "completed" or latest["conclusion"] != "success":
+        return None
+    return latest["id"], f"rattle-preview-{number}"
 
 
 def read_site(pr, run_id, name):
