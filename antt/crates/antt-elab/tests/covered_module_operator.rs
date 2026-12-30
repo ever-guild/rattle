@@ -723,6 +723,136 @@ x ! y = go y
 }
 
 #[test]
+fn the_holes_of_a_hidden_record_must_be_expressions() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = r#"abbrev ∣◌∣ : Type 0 → Type 0
+∣ X ∣ = X
+
+infixl 6 ◌+◌
+abbrev ◌+◌ : Type 0 → Type 0 → Type 0
+X + Y = X
+
+record ∣◌∣◌∣ (A B : Type 0) : Type 1 where
+  field : ∣ A ∣ + ∣ B ∣
+"#;
+    for term in [
+        "∣ A ∣ + ∣ B ∣",
+        "∣ A + B ∣ + ∣ B ∣",
+        "∣ A ∣ + ∣ B ∣ + ∣ A ∣",
+    ] {
+        let text = source.replace("∣ A ∣ + ∣ B ∣", term);
+        let errors = findings(&text, "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    for term in ["∣ A ∣ B ∣", "∣ A + B ∣ B ∣"] {
+        let text = source.replace("∣ A ∣ + ∣ B ∣", term);
+        refused_at(&text, &[], text.find(term).unwrap(), |why| {
+            matches!(
+                why,
+                Unbound::InItsOwnFields { .. } | Unbound::InItsOwn { .. }
+            )
+        });
+    }
+}
+
+#[test]
+fn a_hidden_operator_needs_an_operand_after_its_last_word() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}{MINUS}
+infix 12 !◌
+!◌ : N → N
+! x = x
+
+infixl 9 ◌of
+◌of : N → N
+x of = x
+
+infix 12 -◌of◌
+-◌of◌ : N → N → N
+- x of y = go x
+  where
+    go : N → N
+    go y = ∣ - y of ∣
+"
+    );
+    for term in ["∣ - y of ∣", "⟦ - y of ⟧", "- y of !", "∣ - y of ! ∣"] {
+        let text = source.replace("∣ - y of ∣", term);
+        let errors = findings(&text, "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    let infix = source.replace(
+        "infixl 9 ◌of\n◌of : N → N\nx of = x",
+        "infixl 9 ◌of◌\n◌of◌ : N → N → N\nx of y = y",
+    );
+    for term in ["- ⟦ y of z ⟧", "∣ - y ∣ of z", "⟦ - y ⟧ of z"] {
+        let errors = findings(&infix.replace("∣ - y of ∣", term), "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    for term in [
+        "- y of z",
+        "- y of - z",
+        "- y of ∣ z ∣",
+        "- ⟦ y of z ⟧ of z",
+    ] {
+        let text = infix.replace("∣ - y of ∣", term);
+        refused_at(&text, &[], text.rfind(term).unwrap(), |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}
+
+#[test]
+fn a_hidden_operator_cannot_take_a_part_from_its_enclosing_expression() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}{MINUS}
+-◌∣ : N → N
+- x ∣ = go x
+  where
+    go : N → N
+    go y = ∣ - y ∣
+"
+    );
+    for term in ["∣ - y ∣", "⟦ ∣ - y ∣ ⟧", "∣ - y ! ∣", "∣ - y ∣ - z"] {
+        let errors = findings(&source.replace("∣ - y ∣", term), "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    let hidden = source.replace("∣ - y ∣", "- y ∣");
+    refused_at(&hidden, &[], hidden.rfind("- y").unwrap(), |why| {
+        matches!(why, Unbound::InAWhereBlock { .. })
+    });
+}
+
+#[test]
+fn a_visible_operator_can_fill_a_trailing_hole_that_its_hidden_sibling_lacks() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}{MINUS}
+infix 12 -◌of◌
+-◌of◌ : N → N → N
+- x of y = y
+
+-◌of : N → N
+- x of = go x
+  where
+    go : N → N
+    go y = ∣ - y of z ∣
+"
+    );
+    let errors = findings(&source, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+    let hidden = source.replace("∣ - y of z ∣", "- y of");
+    refused_at(&hidden, &[], hidden.rfind("- y").unwrap(), |why| {
+        matches!(why, Unbound::InAWhereBlock { .. })
+    });
+}
+
+#[test]
 fn a_section_can_require_a_prefix_operand() {
     use antt_elab::matter::scope::Unbound;
 

@@ -262,25 +262,7 @@ pub(crate) fn resolve_in<O: Operators>(
     seq_span: Span,
     stack: StackBudget,
 ) -> Result<Resolved, FixityError> {
-    let first = ast.len() as u32;
-    let mut r = Resolver {
-        ast,
-        first,
-        t: ops,
-        items,
-        pos: 0,
-        stops: Vec::new(),
-        links: Map::new(),
-        open: Vec::new(),
-        log: Vec::new(),
-        nodes: Vec::new(),
-        seq_span,
-        memo: Map::new(),
-        stack,
-        gave_out: None,
-        met_refused: None,
-        last_at: Default::default(),
-    };
+    let mut r = reader(ast, ops, items, seq_span, stack);
     let result = r.expr(MIN, None);
     // (the memo may still share the refusal that is handed out: then it is copied, this once)
     let owned = |e: Rc<FixityError>| Rc::try_unwrap(e).unwrap_or_else(|shared| (*shared).clone());
@@ -306,6 +288,110 @@ pub(crate) fn resolve_in<O: Operators>(
         tm,
         uses: r.into_uses(),
     })
+}
+
+fn reader<'a, O: Operators>(
+    ast: &'a mut Ast,
+    ops: &'a O,
+    items: &'a [SeqItem],
+    seq_span: Span,
+    stack: StackBudget,
+) -> Resolver<'a, O> {
+    let first = ast.len() as u32;
+    Resolver {
+        ast,
+        first,
+        t: ops,
+        items,
+        pos: 0,
+        stops: Vec::new(),
+        links: Map::new(),
+        open: Vec::new(),
+        log: Vec::new(),
+        nodes: Vec::new(),
+        seq_span,
+        memo: Map::new(),
+        stack,
+        gave_out: None,
+        met_refused: None,
+        last_at: Default::default(),
+    }
+}
+
+/// Read each internal hole up to its own next part, just as in
+/// `match_pattern`. A part inside another operator belongs to that operator.
+/// Probe in a separate arena so a hidden name never contributes a term.
+pub(crate) fn hidden_parts<O: Operators>(
+    ops: &O,
+    mut items: Vec<SeqItem>,
+    starts: &[(usize, Span, usize)],
+    rest: &[PatElem],
+    stack: StackBudget,
+) -> Result<Option<Span>, FixityError> {
+    let Some(&(_, at, _)) = starts.last() else {
+        return Ok(None);
+    };
+    let mut scratch = Ast::default();
+    let blank = scratch.push(at, Tm::Tuple(Vec::new()));
+    for item in &mut items {
+        match item {
+            SeqItem::Operand(tm) | SeqItem::Named(_, tm, _) => *tm = blank,
+            SeqItem::SigmaBinder(binders, ..) => {
+                for binder in binders {
+                    binder.ty = blank;
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut r = reader(&mut scratch, ops, &items, at, stack);
+    let mut from = 0;
+    'start: for &(first, span, end) in starts.iter().rev() {
+        // A memo entry is valid only within the same enclosing hole.
+        // Leave earlier siblings out of the next search for closing parts.
+        if from + r.items.len() != end {
+            from = first;
+            r.items = &items[from..end];
+            r.memo.clear();
+            r.last_at.take();
+        }
+        r.pos = first + 1 - from;
+        for elem in rest {
+            let PatElem::Part(part) = elem else { continue };
+            if !r.still_to_come(std::slice::from_ref(part)) {
+                continue 'start;
+            }
+            r.stops.push(vec![part.clone()]);
+            let read = r.expr(MIN, None);
+            r.stops.pop();
+            if let Some(e) = r.gave_out {
+                return Err((*e).clone());
+            }
+            if read.is_err() || r.peek_part() != Some(part.as_str()) {
+                continue 'start;
+            }
+            r.pos += 1;
+        }
+        if matches!(rest.last(), Some(PatElem::Hole)) {
+            if !r.next_starts_operand(MIN) {
+                continue;
+            }
+            // A postfix may also have a prefix spelling. That prefix
+            // needs an operand of its own before the enclosing part.
+            if matches!(
+                r.peek(),
+                Some(SeqItem::Part { .. } | SeqItem::Section { .. })
+            ) && r.operand(MIN).is_err()
+            {
+                if let Some(e) = r.gave_out {
+                    return Err((*e).clone());
+                }
+                continue;
+            }
+        }
+        return Ok(Some(span));
+    }
+    Ok(None)
 }
 
 /// The start offsets, sorted, of the parts that end a closed operator when `items` are resolved, `None` standing for an operand at `at`.

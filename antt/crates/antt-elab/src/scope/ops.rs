@@ -46,6 +46,27 @@ struct PartUse {
 }
 
 impl OpsHere<'_, '_> {
+    fn starts_operand(
+        &self,
+        item: Option<&SeqItem>,
+        used: &crate::hash::Map<u32, PartUse>,
+    ) -> bool {
+        use fixity::{Operators, PatElem::Hole};
+        match item {
+            Some(SeqItem::Operand(_) | SeqItem::SigmaBinder(..)) => true,
+            Some(SeqItem::Part { text, span }) => {
+                // A closing part ends the enclosing hole even if it can
+                // start an operand in another position.
+                used.get(&span.start).is_none_or(|next| next.first)
+                    && self.starting_with(false, text).next().is_some()
+            }
+            Some(SeqItem::Section { op, kept, .. }) => {
+                !matches!(self.pattern(*op).first(), Some(Hole)) || kept.first() == Some(&true)
+            }
+            _ => false,
+        }
+    }
+
     /// A shared sign can begin an operand or continue the one on its left.
     /// Keep a visible use in that position even if another use is hidden.
     fn fits_here(
@@ -70,7 +91,7 @@ impl OpsHere<'_, '_> {
             if !here.first
                 || chosen
                     .strip_prefix(pattern)
-                    .is_some_and(|rest| rest.iter().any(|e| matches!(e, Part(_))))
+                    .is_some_and(|rest| !rest.is_empty())
             {
                 return false;
             }
@@ -103,19 +124,7 @@ impl OpsHere<'_, '_> {
         if pattern.len() > 3 {
             return true;
         }
-        let right = match items.get(at + 1) {
-            Some(SeqItem::Operand(_) | SeqItem::SigmaBinder(..)) => true,
-            Some(SeqItem::Part { text, span }) => {
-                // A closing part ends the enclosing hole even if it can
-                // start an operand in another position.
-                used.get(&span.start).is_none_or(|next| next.first)
-                    && self.starting_with(false, text).next().is_some()
-            }
-            Some(SeqItem::Section { op, kept, .. }) => {
-                !matches!(self.pattern(*op).first(), Some(Hole)) || kept.first() == Some(&true)
-            }
-            _ => false,
-        };
+        let right = self.starts_operand(items.get(at + 1), used);
         matches!(pattern.last(), Some(Hole)) == right
             || !self
                 .starting_with(true, part)
@@ -459,7 +468,7 @@ impl<'a, 't> Scoper<'a, 't> {
         if hidden_names.peek().is_none() {
             return Ok(());
         }
-        let used = uses
+        let used: crate::hash::Map<_, _> = uses
             .iter()
             .flat_map(|&(op, ref parts)| {
                 parts.iter().enumerate().map(move |(i, part)| {
@@ -486,41 +495,55 @@ impl<'a, 't> Scoper<'a, 't> {
                 continue;
             }
             let pattern = fixity::pattern(hidden);
-            let leading_hole = matches!(pattern.first(), Some(fixity::PatElem::Hole));
-            let trailing_hole = matches!(pattern.last(), Some(fixity::PatElem::Hole));
-            let mut cursor = usize::from(leading_hole);
-            let mut first = None;
-            let mut first_index = None;
-            let mut last = None;
-            let mut matched = true;
-            for part in pattern.iter().filter_map(|elem| match elem {
-                fixity::PatElem::Part(part) => Some(part.as_str()),
-                fixity::PatElem::Hole => None,
-            }) {
-                let Some((at, span)) = (cursor..items.len()).find_map(|at| {
-                    let (text, span) = part_at(at)?;
-                    if text != part
-                        || (first.is_none() && !ops.fits_here(items, at, part, &pattern, &used))
-                    {
-                        return None;
-                    }
-                    Some((at, span))
-                }) else {
-                    matched = false;
-                    break;
+            use fixity::PatElem::{Hole, Part};
+            let leading = usize::from(matches!(pattern.first(), Some(Hole)));
+            let [Part(first), rest @ ..] = &pattern[leading..] else {
+                continue;
+            };
+            // A continuation closes an interval opened by an earlier
+            // sign. A name inside that interval cannot take its closing sign.
+            let mut stops = Vec::new();
+            let mut starts = Vec::new();
+            for at in (leading..items.len()).rev() {
+                let Some((text, span)) = part_at(at) else {
+                    continue;
                 };
-                first.get_or_insert(span);
-                first_index.get_or_insert(at);
-                last = Some(at);
-                cursor = at + 2;
+                let here = used.get(&span.start);
+                if here.is_some_and(|p| !p.last) {
+                    stops.pop();
+                }
+                if text == first && ops.fits_here(items, at, text, &pattern, &used) {
+                    let end = stops.last().copied().unwrap_or(items.len());
+                    starts.push((at, span, end));
+                }
+                if here.is_some_and(|p| !p.first) {
+                    stops.push(at);
+                }
             }
-            let has_leading_hole = !leading_hole || first_index.is_some_and(|at| at > 0);
-            let has_trailing_hole = !trailing_hole || last.is_some_and(|at| at + 1 < items.len());
-            if matched
-                && has_leading_hole
-                && has_trailing_hole
-                && let Some(at) = first
+            let Some(&(at, span, end)) = starts.last() else {
+                continue;
+            };
+            let found = if rest.is_empty()
+                || rest.len() == 1 && at + 1 < end && matches!(items[at + 1], SeqItem::Operand(_))
             {
+                Some(span)
+            } else {
+                let mut probe = items.clone();
+                for (i, item) in probe.iter_mut().enumerate() {
+                    if let Some((text, span)) = part_at(i)
+                        && (matches!(item, SeqItem::Joins(..))
+                            || matches!(item, SeqItem::Operand(_))
+                                && rest.iter().any(|e| matches!(e, Part(p) if p == text)))
+                    {
+                        *item = SeqItem::Part {
+                            text: text.to_owned(),
+                            span,
+                        };
+                    }
+                }
+                fixity::hidden_parts(&ops, probe, &starts, rest, self.stack)?
+            };
+            if let Some(at) = found {
                 self.refuse_hidden(hidden, hidden, at)?;
             }
         }
