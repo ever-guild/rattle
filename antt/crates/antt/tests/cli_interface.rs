@@ -514,6 +514,44 @@ fn nested_archives_link_while_their_library_stays_on_disk() {
 
 #[cfg(unix)]
 #[test]
+fn an_unrelated_link_in_a_mounted_library_does_not_block_an_interface() {
+    use std::os::unix::fs::symlink;
+
+    let room = Room::new("mounted-notes");
+    room.library("dep", "dep", &[], UNIT);
+    room.write(
+        "l/antt-project.json",
+        r#"{"name":"l","mounts":{"dep":"../dep"}}"#,
+    );
+    room.write("l/src/Lib.antt", "from dep use T, mk\npub t : T\nt = mk\n");
+    symlink("missing", room.0.join("dep/src/notes.txt")).expect("unrelated link");
+    symlink(".", room.0.join("dep/src/current.md")).expect("unrelated directory link");
+    room.is(&["interface", "l", "l.iantt"], 0, "");
+}
+
+#[cfg(unix)]
+#[test]
+fn a_linked_step_checks_source_links_and_ignores_notes() {
+    use std::os::unix::fs::symlink;
+
+    let room = Room::new("linked-notes");
+    room.step("l", "l", &[], UNIT);
+    room.library("top", "top", &["l"], "v : l.T\nv = l.mk\n");
+    symlink("missing", room.0.join("l/src/notes.txt")).expect("unrelated link");
+    symlink("self.md", room.0.join("l/src/self.md")).expect("unrelated cycle");
+    room.links(&["l"], 0, "of one build");
+
+    for name in ["Other.antt", "Other.iantt", "antt-project.json"] {
+        let path = room.0.join("l/src").join(name);
+        symlink("missing", &path).expect("missing input");
+        room.links(&["l"], 2, name);
+        std::fs::remove_file(path).expect("remove missing input");
+    }
+    room.links(&["l"], 0, "of one build");
+}
+
+#[cfg(unix)]
+#[test]
 fn the_first_archive_links_through_a_symlinked_source_root() {
     use std::os::unix::fs::symlink;
 

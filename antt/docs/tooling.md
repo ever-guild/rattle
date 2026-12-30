@@ -316,6 +316,8 @@ Run `antt check --recheck-links DIR PROJECT` with one record per step in DIR. Ea
 
 A record binds the output to the project files, source inventory, module and mount decisions and the lower outputs the step read. A new alternative source, a removed file or a changed mount can invalidate a step even with an empty cache above it. The inventory includes siblings the consumer never imports. An edit there can cost a rebuild. A matching archive and record can replace a whole project folder at its original location
 
+When AnTT checks a record or reads a source dependency, it skips links such as `notes.txt` that cannot name an input. A broken link at `M.antt`, `M.iantt`, `antt-project.json` or a possible module folder still stops the build. A full [library walk](packaging.md) checks every link under its source root
+
 You can also keep the library on disk and replace several child folders, even nested ones. Build each child before its parent. Keep each `.iantt` where you wrote it and supply each record. The link compares the sources each step saw. It skips the step’s own output, even under `"src": "."`. Adding, editing or removing a live source still requires a new check
 
 Publish each file by rename. An interrupted replacement leaves a mismatched pair that the next link refuses. Each root, module and named block must have one owner. A step cannot depend on itself. The check compares the lower outputs with their records and checks that the inputs still agree before returning a verdict

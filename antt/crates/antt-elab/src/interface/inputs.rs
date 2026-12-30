@@ -83,16 +83,18 @@ fn inventory(files: &mut Files, root: &Path) -> Result<(), String> {
         }
         let entries = std::fs::read_dir(&dir).map_err(&why)?;
         for entry in entries {
-            let at = entry.map_err(&why)?.path();
-            let metadata = at.metadata().map_err(path_error(&at))?;
-            if metadata.is_dir() {
+            let entry = entry.map_err(&why)?;
+            let at = entry.path();
+            let kind = entry.file_type().map_err(path_error(&at))?;
+            if kind.is_dir() {
                 pending.push(at);
-            } else if matches!(
-                at.extension().and_then(|it| it.to_str()),
-                Some("antt" | "iantt")
-            ) || at.file_name().is_some_and(|it| it == "antt-project.json")
-            {
+            } else if crate::project::input_file(&at) {
                 remember(files, &at)?;
+            } else if kind.is_symlink()
+                && crate::project::module_folder(&at)
+                && at.metadata().map_err(path_error(&at))?.is_dir()
+            {
+                pending.push(at);
             }
         }
     }

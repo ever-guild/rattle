@@ -151,6 +151,23 @@ pub const ROOT_FILE: &str = "Lib";
 /// The advice for a file that can be no module.
 pub(crate) const RENAME_OR_MOVE: &str = "; rename or move the file";
 
+/// Names the interface reader can use as files under a source root.
+pub(crate) fn input_file(path: &Path) -> bool {
+    matches!(
+        path.extension().and_then(|ext| ext.to_str()),
+        Some("antt" | "iantt")
+    ) || path
+        .file_name()
+        .is_some_and(|name| name == "antt-project.json")
+}
+
+/// A module folder contributes one segment to a dotted name.
+pub(crate) fn module_folder(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| check_module_segment(name).is_ok())
+}
+
 /// Whether `name` is a dotted module name that a text can write: one or more segments, each a name
 /// with no path separator in it, so that an import can never name a file outside the library.
 /// `Err` says what is wrong.

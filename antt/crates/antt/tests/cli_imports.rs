@@ -529,7 +529,6 @@ fn what_only_looks_like_part_of_a_library_is_refused_aloud() {
     root_with(&["Thm"]);
     for (name, make, is) in [
         ("Thm.antt", dangling, no_file),
-        ("Thm.antt", to_itself, no_file),
         ("notes", dangling, no_file),
         (
             "Thm.antt",
@@ -559,6 +558,27 @@ fn what_only_looks_like_part_of_a_library_is_refused_aloud() {
             .or_else(|_| std::fs::remove_dir(&entry))
             .unwrap();
     }
+    // A named import reports the failed lookup. The full walk still lists
+    // the link among the entries that lead to no regular file.
+    let cycle = src.join("Thm.antt");
+    to_itself(&cycle);
+    let error = std::fs::metadata(&cycle).expect_err("a link to itself");
+    top("use p.Thm\n");
+    let (code, said) = run("src/Top.antt");
+    assert_eq!(code, Some(1), "{said}");
+    assert!(
+        said.contains("module `p.Thm`: cannot inspect ")
+            && said.contains(&format!("Thm.antt: {error}")),
+        "{said}"
+    );
+    let (code, said) = run(".");
+    assert_eq!(code, Some(2), "{said}");
+    assert!(
+        said.contains(not_read) && said.contains(&format!("`Thm.antt` {no_file}")),
+        "{said}"
+    );
+    std::fs::remove_file(cycle).unwrap();
+
     // a link to a regular file is the module its place names, wherever it leads (its target imports
     // a module of this library, which only a module of this library can)
     root_with(&["A"]);
