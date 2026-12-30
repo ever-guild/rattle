@@ -75,6 +75,161 @@ impl Drop for Work {
     }
 }
 
+fn not_accepted(out: &Output) -> Vec<String> {
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report JSON");
+    doc["axioms_not_accepted"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|name| name.as_str().map(str::to_string))
+        .collect()
+}
+
+fn report(work: &Work, args: &[&str], expected: &[&str]) -> serde_json::Value {
+    let out = work.antt(args);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+    assert_eq!(not_accepted(&out), expected, "{args:?}: {}", doc["verdict"]);
+    assert_eq!(
+        out.status.code(),
+        Some(i32::from(!expected.is_empty())),
+        "{args:?}: {doc:#}"
+    );
+    doc
+}
+
+fn forwarded_child_fixture(work: &Work) {
+    work.write(&[
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep","hidden":"../hidden"}}"#,
+        ),
+        (
+            "app/src/Lib.antt",
+            "pub mod Face\npub mod Left\npub mod Right\npub mod Client\npub mod Quiet\n",
+        ),
+        ("app/src/Face.antt", "pub use dep\n"),
+        ("app/src/Left.antt", "pub use app.Face as F\n"),
+        ("app/src/Right.antt", "pub use app.Face as F\n"),
+        (
+            "app/src/Client.antt",
+            "pub use app.Left as L\npub use app.Right as R\n\nmod Local where\n  use hidden as Private\n  pub marker : Type 1\n  marker = Type 0\n",
+        ),
+        (
+            "app/src/Quiet.antt",
+            "use hidden as Private\n\npub quiet : Type 1\nquiet = Type 0\n",
+        ),
+        ("hidden/antt-project.json", r#"{"name":"hidden"}"#),
+        ("hidden/src/Lib.antt", "axiom pub unrelated : Type 1\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Ax\npub mod Other\n"),
+        ("dep/src/Ax.antt", "axiom pub a : Type 1\n"),
+        ("dep/src/Other.antt", "pub other : Type 1\nother = Type 0\n"),
+    ]);
+}
+
+#[test]
+fn a_selected_root_reports_only_public_child_axioms_through_aliases_and_a_diamond() {
+    let work = Work::new("selected-public-child-diamond");
+    forwarded_child_fixture(&work);
+
+    for args in [
+        &["report", "--no-cache", "app"][..],
+        &["report", "app"][..],
+        &["report", "app"][..],
+        &["report", "--no-cache", "app/src"][..],
+        &["report", "app/src"][..],
+        &["report", "--no-cache", "app/src/Client.antt"][..],
+        &["report", "app/src/Client.antt"][..],
+    ] {
+        let doc = report(&work, args, &["dep.Ax.a"]);
+        let facade = if args.last().is_some_and(|path| path.ends_with(".antt")) {
+            &doc
+        } else {
+            doc["modules"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|module| module["name"] == "app.Client")
+                .unwrap()
+        };
+        assert_eq!(
+            facade["forwarded_children"],
+            serde_json::json!(["dep.Ax.a"])
+        );
+        assert_eq!(
+            facade["export_paths"]["dep.Ax.a"],
+            serde_json::json!(["app.Client", "app.Left", "app.Face", "dep", "dep.Ax"])
+        );
+    }
+
+    // Private imports through a named block and in a sibling file must not add
+    // a dependency axiom to the selected root's aggregate.
+    let out = work.antt(&["report", "app/src/Client.antt"]);
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(not_accepted(&out), ["dep.Ax.a"]);
+    let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("report");
+    assert_eq!(
+        doc["export_paths"]["dep.Ax.a"],
+        serde_json::json!(["app.Client", "app.Left", "app.Face", "dep", "dep.Ax"])
+    );
+    assert_eq!(doc["forwarded_children"], serde_json::json!(["dep.Ax.a"]));
+    let quiet = report(&work, &["report", "app/src/Quiet.antt"], &[]);
+    assert!(quiet.get("export_paths").is_none());
+
+    // A public module row with no child file must fail closed on every selection route.
+    std::fs::remove_file(work.0.join("project/dep/src/Ax.antt")).expect("remove child file");
+    for args in [
+        &["report", "--no-cache", "app"][..],
+        &["report", "--no-cache", "app/src"][..],
+        &["report", "--no-cache", "app/src/Client.antt"][..],
+    ] {
+        let out = work.antt(args);
+        assert_ne!(out.status.code(), Some(0), "{args:?}: {out:?}");
+        let doc: serde_json::Value = serde_json::from_slice(&out.stdout)
+            .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&out.stderr)));
+        assert_ne!(doc["verdict"], "accepted", "{args:?}: {doc:#}");
+        assert!(doc.to_string().contains("dep.Ax"), "{args:?}: {doc:#}");
+    }
+}
+
+#[test]
+fn a_change_only_to_the_forwarded_child_updates_project_subfolder_and_file_reports() {
+    let work = Work::new("selected-public-child-edit");
+    forwarded_child_fixture(&work);
+    let routes = ["app", "app/src", "app/src/Client.antt"];
+
+    for path in routes {
+        report(&work, &["report", "--no-cache", path], &["dep.Ax.a"]);
+        report(&work, &["report", path], &["dep.Ax.a"]);
+    }
+
+    // A public table can lose its last row and later gain a different one.
+    work.write(&[("dep/src/Ax.antt", "")]);
+    for path in routes {
+        report(&work, &["report", path], &[]);
+        report(&work, &["report", "--no-cache", path], &[]);
+    }
+    work.write(&[("dep/src/Ax.antt", "axiom pub fresh : Type 1\n")]);
+    for path in routes {
+        report(&work, &["report", path], &["dep.Ax.fresh"]);
+        report(&work, &["report", "--no-cache", path], &["dep.Ax.fresh"]);
+    }
+
+    work.write(&[("dep/src/Ax.antt", "pub a : Type 1\na = Type 0\n")]);
+    for path in routes {
+        report(&work, &["report", path], &[]);
+        report(&work, &["report", "--no-cache", path], &[]);
+        report(&work, &["report", path], &[]);
+    }
+
+    work.write(&[("dep/src/Ax.antt", "axiom pub a : Type 1\n")]);
+    for path in routes {
+        report(&work, &["report", path], &["dep.Ax.a"]);
+        report(&work, &["report", "--no-cache", path], &["dep.Ax.a"]);
+    }
+}
+
 /// The exit status, and the lines that tell of axioms.
 fn told(out: &Output) -> (Option<i32>, Vec<String>) {
     let printed = String::from_utf8_lossy(&out.stderr);
@@ -1363,5 +1518,139 @@ fn interface_child_remounted_by_reader() {
                 assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
             }
         }
+    }
+}
+
+#[test]
+fn a_named_export_binds_only_the_selected_item() {
+    let work = child_project("selected-item");
+    work.write(&[
+        ("app/src/Fac.antt", "pub from dep.Ax use b as chosen\n"),
+        (
+            "dep/src/Ax.antt",
+            "axiom pub b : Type 1\naxiom pub other : Type 1\n",
+        ),
+    ]);
+    for target in ["app", "app/src", "app/src/Fac.antt"] {
+        for args in [
+            &["report", "--no-cache", target][..],
+            &["report", target][..],
+            &["report", target][..],
+        ] {
+            let doc = report(&work, args, &["dep.Ax.b"]);
+            let facade = if target.ends_with(".antt") {
+                &doc
+            } else {
+                doc["modules"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|m| m["name"] == "app.Fac")
+                    .unwrap()
+            };
+            assert_eq!(
+                facade["export_paths"],
+                serde_json::json!({"dep.Ax.b": ["app.Fac", "dep.Ax"]})
+            );
+            assert!(facade.get("forwarded_children").is_none());
+        }
+    }
+    work.write(&[("app/src/Fac.antt", "from dep.Ax use b as chosen\n")]);
+    let private = report(&work, &["report", "app/src/Fac.antt"], &[]);
+    assert!(private.get("export_paths").is_none());
+}
+
+fn check_named_path(work: &Work, expected: &[&str]) {
+    for target in ["app", "app/src", "app/src/Fac.antt"] {
+        for args in [
+            &["report", "--no-cache", target][..],
+            &["report", target][..],
+            &["report", target][..],
+        ] {
+            let doc = report(work, args, &["dep.Ax.b"]);
+            let facade = if target.ends_with(".antt") {
+                &doc
+            } else {
+                doc["modules"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|module| module["name"] == "app.Fac")
+                    .unwrap()
+            };
+            assert_eq!(
+                facade["export_paths"]["dep.Ax.b"],
+                serde_json::json!(expected),
+                "{args:?}"
+            );
+        }
+    }
+}
+
+/// Each public alias adds a hop to the route.
+#[test]
+fn named_axiom_exports_keep_each_forwarding_hop() {
+    let work = child_project("named-forward-chain");
+    work.write(&[
+        ("app/src/Lib.antt", "pub mod Middle\npub mod Fac\n"),
+        ("app/src/Middle.antt", "pub from dep.Ax use b as lower\n"),
+        (
+            "app/src/Fac.antt",
+            "pub from app.Middle use lower as upper\n",
+        ),
+    ]);
+
+    check_named_path(&work, &["app.Fac", "app.Middle", "dep.Ax"]);
+
+    // Keep the facade and the axiom unchanged. Only the public route changes.
+    work.write(&[
+        (
+            "app/src/Lib.antt",
+            "pub mod Side\npub mod Middle\npub mod Fac\n",
+        ),
+        ("app/src/Side.antt", "pub from dep.Ax use b as next\n"),
+        (
+            "app/src/Middle.antt",
+            "pub from app.Side use next as lower\n",
+        ),
+    ]);
+    check_named_path(&work, &["app.Fac", "app.Middle", "app.Side", "dep.Ax"]);
+    work.write(&[("app/src/Middle.antt", "pub from dep.Ax use b as lower\n")]);
+    check_named_path(&work, &["app.Fac", "app.Middle", "dep.Ax"]);
+}
+
+/// A public theorem keeps its own narrow dependency while a named export exposes that assumption.
+#[test]
+fn named_public_theorem_reports_its_private_axiom_dependency() {
+    let work = child_project("named-theorem-private-axiom");
+    work.write(&[
+        ("app/src/Lib.antt", "pub mod Middle\npub mod Fac\n"),
+        (
+            "app/src/Middle.antt",
+            "from dep.Ax use b as private_name\n\npub result : Type 0\nresult = private_name\n",
+        ),
+        (
+            "app/src/Fac.antt",
+            "pub from app.Middle use result as exposed\n",
+        ),
+    ]);
+
+    check_named_path(&work, &["app.Fac", "app.Middle"]);
+
+    for args in [
+        &["report", "--no-cache", "app/src/Middle.antt"][..],
+        &["report", "app/src/Middle.antt"][..],
+    ] {
+        let middle = report(&work, args, &["dep.Ax.b"]);
+        let theorem = middle["declarations"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|decl| decl["name"] == "result")
+            .unwrap();
+        assert_eq!(
+            theorem["depends_on_axioms"],
+            serde_json::json!(["dep.Ax.b"])
+        );
     }
 }

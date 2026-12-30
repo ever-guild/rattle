@@ -406,6 +406,9 @@ struct ModSnap {
     axioms: Vec<antt_elab::session::ListedAxiom>,
     /// the axioms that it rests on, and those that each of its own axioms rests on
     rests_on: (Vec<antt_elab::session::RestedOn>, Vec<Vec<String>>),
+    /// The public rows a reader can reach without naming a local declaration.
+    forwarded_children: Vec<antt_elab::session::RestedOn>,
+    export_paths: antt_elab::session::ExportPaths,
     decls: usize,
     not_admitted: usize,
     /// the rows of its declarations that are neither admitted nor axioms, each rendered as in `text`: a run has these however the module came
@@ -679,6 +682,8 @@ fn add_session(
                     .map(|d| d.depends_on_axioms.clone())
                     .collect(),
             ),
+            forwarded_children: m.forwarded_children.clone(),
+            export_paths: m.export_paths.clone(),
             decls: m.decls.len(),
             not_admitted: m
                 .decls
@@ -743,6 +748,8 @@ fn add_session(
             verdict: antt_elab::session::Verdict::Accepted,
             axioms: Vec::new(),
             rests_on: Default::default(),
+            forwarded_children: Vec::new(),
+            export_paths: Default::default(),
             decls: 0,
             not_admitted: 0,
             amiss: Vec::new(),
@@ -1094,7 +1101,8 @@ impl Ws {
             handles: Vec::new(),
             rests_on: checked.rests_on,
             asked_for: true,
-            forwarded_children: Vec::new(),
+            forwarded_children: checked.forwarded_children,
+            export_paths: checked.export_paths,
             not_accepted: checked.not_accepted,
         });
         let mut snap = RunSnap::new();
@@ -3531,6 +3539,12 @@ fn compare(tag: &str, fresh: &RunSnap, warm: &RunSnap, cross_shape: bool) -> Cmp
                 w.origin.words(),
                 f.rests_on,
                 w.rests_on
+            ));
+        }
+        if f.forwarded_children != w.forwarded_children || f.export_paths != w.export_paths {
+            c.messages.push(format!(
+                "{tag}module {key} forwards {:?} along {:?} when fresh and {:?} along {:?} when warm",
+                f.forwarded_children, f.export_paths, w.forwarded_children, w.export_paths
             ));
         }
         // kernel items: an item LOADED from an artifact must be the item elaboration gives,

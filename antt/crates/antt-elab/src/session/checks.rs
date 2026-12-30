@@ -210,6 +210,20 @@ fn check_by_need(
     check_and_hold(text, module, resolve, asked, None).map(|it| it.expect("nothing is held"))
 }
 
+// A host can supply a name before the first save. Both paths need the
+// canonical name to find the children of a public module.
+fn host_module(
+    project: &crate::project::Project,
+    module: &str,
+) -> Result<crate::project::ModuleRef, String> {
+    let m = project
+        .module_named(module)
+        .filter(|m| project.name_of(m) == module)
+        .ok_or_else(|| format!("expected a fully qualified project module name, got `{module}`"))?;
+    project.usable_module(&m)?;
+    Ok(m)
+}
+
 /// [`check_by_need`]. `None`: the answer went to `more`.
 pub(super) fn check_and_hold(
     (path, src): (Option<&std::path::Path>, &str),
@@ -231,23 +245,14 @@ pub(super) fn check_and_hold(
         return whole(resolve, opts).map(Some);
     };
     let forwards = tree::Header::of_cst(src, &tokens, &cst).forwards_modules();
-    // A project graph reports the canonical module name. A host may also
-    // supply a scratch name, but a standalone check cannot verify its re-exports.
-    if let Some((project, _)) = resolve.project() {
-        let placed = project
-            .module_named(module)
-            .ok_or_else(|| {
-                format!("expected a fully qualified project module name, got `{module}`")
-            })
-            .and_then(|m| project.usable_module(&m));
-        if let Err(why) = placed {
-            if forwards {
-                let no =
-                    NoModule::by_a_host(path.unwrap_or_else(|| std::path::Path::new(module)), why);
-                return not_checked(src, no, &opts).map(Some);
-            }
-            return whole(resolve, opts).map(Some);
+    if let Some((project, _)) = resolve.project()
+        && let Err(why) = host_module(project, module)
+    {
+        if forwards {
+            let no = NoModule::by_a_host(path.unwrap_or_else(|| std::path::Path::new(module)), why);
+            return not_checked(src, no, &opts).map(Some);
         }
+        return whole(resolve, opts).map(Some);
     }
     drop((tokens, cst));
     let told = OfTheNamed {
@@ -389,16 +394,15 @@ impl Checked {
 /// What `all` says, as of a check of the file of its root `module`.
 pub(super) fn of_the_root(mut all: LibraryChecked, module: &str) -> Checked {
     let at = all.modules.iter().position(|m| m.name == module);
-    let mut own = (all.modules).remove(at.expect("a root has its report"));
-    own.rests_on.append(&mut own.forwarded_children);
-    own.rests_on.sort();
-    own.rests_on.dedup();
+    let own = (all.modules).remove(at.expect("a root has its report"));
     Checked {
         info: Vec::new(),
         filled: Vec::new(),
         group_records: own.group_records,
         decls: own.decls,
         rests_on: own.rests_on,
+        forwarded_children: own.forwarded_children,
+        export_paths: own.export_paths,
         not_accepted: own.not_accepted,
         stopped: own.stopped,
         globals: all.globals,
@@ -582,6 +586,8 @@ fn stopped_early(
         group_records: Vec::new(),
         decls: Vec::new(),
         rests_on: Vec::new(),
+        forwarded_children: Vec::new(),
+        export_paths: Default::default(),
         not_accepted: Vec::new(),
         stopped: Some(stopped),
         globals: placeholder_globals(stack)?,
@@ -1819,115 +1825,13 @@ fn check_modules_once(
         axiom: axiom_exports,
         natives: native_exports,
     };
-    let mut opts = opts;
-    let mut as_written = !matches!(resolve.project(), Some((_, None)));
-    let mut reached = std::collections::BTreeMap::new();
-    let mut expanded = Vec::new();
-    let mut extra = std::collections::BTreeSet::new();
+    let leave_unopened = !road.opens_all(&opts);
     let mut lower = Lower::of_a_check(&opts, &table, writer.as_ref());
     have_stayed(&table, &lower)?;
-    // Internal build steps carry selected parts, possibly without the
-    // source library. Their visibility is handled by take_what_is_shown.
-    if opts.carry.as_ref().is_none_or(|own| own.interface) {
-        let mut tree = tree::Tree::new(opts.limits.stack);
-        if opts.cache.is_some() {
-            tree.below = lower.clone();
-        }
-        tree.lines_above_the_mounted(resolve);
-        let mut previously_plain = standing::plain_plugins(&opts);
-        for root in roots {
-            let name = if as_written {
-                resolve.resolve(None, root).unwrap_or_else(|_| root.clone())
-            } else {
-                root.clone()
-            };
-            expanded.push(name.clone());
-            // The standing record can cover a marked plugin module without
-            // asking the plugin to supply its body again.
-            if resolve.project().is_none()
-                && resolve.plugins().of_module(&name).is_some()
-                && let Some(mark) = resolve.mark(&name)
-                && previously_plain(&name, &mark)
-            {
-                continue;
-            }
-            // Do not probe interface parts for ordinary imports. Such reads
-            // belong to the graph, which can retry failed prefetches.
-            if !tree
-                .header_of(&name, resolve)
-                .ok()
-                .flatten()
-                .is_some_and(|h| h.forwards_modules())
-            {
-                continue;
-            }
-            let reader = resolve.mounts(&name);
-            let mut pending = tree.public_aliases(&name, resolve);
-            let mut files = std::collections::BTreeSet::new();
-            let mut has_children = false;
-            while let Some(target) = pending.pop() {
-                if target == name || is_builtin_module(&target) || !files.insert(target.clone()) {
-                    continue;
-                }
-                resolve
-                    .named_whole(&target)
-                    .map_err(SessionRefused::NotApart)?;
-                pending.extend(tree.public_aliases(&target, resolve));
-                if let Some(children) = tree.children_of(&target, resolve) {
-                    has_children |= children.iter().any(|c| c.public);
-                    let mounts = resolve.mounts(&target);
-                    pending.extend(
-                        children
-                            .iter()
-                            .filter(|c| c.public)
-                            .map(|child| format!("{target}.{}", child.name))
-                            .map(|path| {
-                                // An interface may leave this child for the
-                                // importing project to mount at the same path.
-                                mounts
-                                    .child(&path)
-                                    .map(|it| it.1.clone())
-                                    .or_else(|| reader.whole_below(&path).map(|it| it.0))
-                                    .unwrap_or(path)
-                            }),
-                    );
-                }
-            }
-            // In-memory and named checks already record the selected table
-            // in items_passed_on. Only separate children need extra roots.
-            let project_roots = resolve.project().is_some() && road.named().is_none();
-            if !files.is_empty() && (project_roots || has_children) {
-                extra.extend(files.iter().cloned());
-                reached.insert(name, files);
-            }
-        }
-    }
-    let roots = if reached.is_empty() {
-        roots
-    } else {
-        for name in &expanded {
-            extra.remove(name);
-        }
-        expanded.extend(extra.iter().cloned());
-        // Judged records describe previously seen items. Open current export
-        // tables to include names first added since the last check.
-        opts.session_wanted |= (!extra.is_empty() && resolve.project().is_some())
-            || road.named().is_some()
-            || first_attempt.is_some();
-        if opts.session_wanted {
-            opts.by_statement = false;
-        }
-        as_written = false;
-        &expanded[..]
-    };
-    let deferred = if reached.is_empty() {
-        None
-    } else {
-        opts.defer_done(reached.keys().cloned().collect())
-    };
-    let leave_unopened = !road.opens_all(&opts);
     // (no more than an address-space limit leaves room for)
     lower.helpers = antt_text::Pool::new(road.helpers(&opts)).helpers();
+    // (a session for a whole project is given its roots by their names)
+    let as_written = !matches!(resolve.project(), Some((_, None)));
     // (a row that was missed says nothing against the record)
     let afresh = (first_attempt.as_ref()).is_none_or(|it| it.why == a_row_was_missed());
     // The roots that stand as judged, or wait, are not asked for (`crate::judged`).
@@ -1986,12 +1890,7 @@ fn check_modules_once(
         .flat_map(|(front, _)| front.roots_not_asked())
         .collect();
     if let Some(own) = &opts.carry {
-        let roots = asked
-            .iter()
-            .zip(&loaded)
-            .filter(|(name, _)| !extra.contains(*name))
-            .filter_map(|(_, loaded)| loaded.as_ref().ok().copied())
-            .collect();
+        let roots = loaded.iter().flatten().copied().collect();
         graph.take_what_is_shown((own, roots), resolve, opts.cache.as_ref());
     }
     graph.goes_by_the_record = goes_by_the_record;
@@ -2004,10 +1903,11 @@ fn check_modules_once(
             (graph.below).could_not_read(&format_args!("a part of module {module}"));
         }
     }
-    graph.session_wanted = wanted || (!reached.is_empty() && opts.session_wanted);
+    // A caller can discard the session afterwards. A pin still needs the
+    // kernel declarations from every part reached during this check.
+    graph.session_wanted = wanted || opts.axioms.has_pins();
     // (where tables are asked by texts alone, and by no one after the check)
-    graph.looks_up_late = reached.is_empty()
-        && first_attempt.is_none()
+    graph.looks_up_late = first_attempt.is_none()
         && (opts.carry.is_none() && !opts.record_info && resolve.plugins().leave_all_to_files())
         && match road {
             Road::Named(_, told) => told.wanted.is_none(),
@@ -2018,6 +1918,17 @@ fn check_modules_once(
     let named = |root: &String, resolve: &mut Resolve<'_>| match as_written {
         true => resolve.resolve(None, root).unwrap_or_else(|_| root.clone()),
         false => root.clone(),
+    };
+    let selected = roots
+        .iter()
+        .map(|name| named(name, resolve))
+        .collect::<Vec<_>>();
+    let mut public = PublicFiles::open(&mut graph, selected, None, resolve, &opts);
+    let mut opts = opts;
+    let deferred = if public.by_root.is_empty() {
+        None
+    } else {
+        opts.defer_done(public.by_root.keys().cloned().collect())
     };
     let (mut refused, mut entered) = (Vec::new(), Vec::new());
     for (root, loaded) in asked.iter().zip(loaded) {
@@ -2030,7 +1941,6 @@ fn check_modules_once(
     let not_loaded = refused.iter().map(|(name, _)| name.clone());
     graph.asked_for = (entered.iter().map(|&k| graph.mods[k].text.name.clone()))
         .chain(not_loaded.chain(stand))
-        .filter(|name| !extra.contains(name))
         .collect();
     let more = match road {
         Road::Named(_, told) => told.more.as_ref(),
@@ -2044,6 +1954,7 @@ fn check_modules_once(
         globals,
         mut table,
         mut modules,
+        done,
         signatures,
         packs_unwritten,
         start_over,
@@ -2113,6 +2024,7 @@ fn check_modules_once(
     let rooted: Vec<usize> = (graph.asked_for.sorted())
         .filter_map(|name| graph.index.get(name).copied())
         .chain(entered)
+        .chain(public.keep(&graph))
         .chain(
             graph
                 .shown_above
@@ -2162,93 +2074,14 @@ fn check_modules_once(
     if let Some(m) = modules.iter().filter(lost).find(|m| !whole(m)) {
         (graph.below).could_not_read(&format_args!("a lower step's file of module {}", m.name));
     }
+    public.read_exports(&graph, &done, (&globals, &table), &modules);
     let stood = match (front, &opts.cache) {
-        (Some(front), Some(cache)) => front.close(&mut graph, &mut modules, cache, &opts, resolve),
+        (Some(front), Some(cache)) => {
+            front.close(&mut graph, &mut modules, cache, &opts, resolve, &public)
+        }
         _ => Default::default(),
     };
-    // A judged record knows the module's assumptions even when its table
-    // stayed unopened. Only reopen when public visibility can affect a verdict.
-    let relevant = reached
-        .values()
-        .flatten()
-        .collect::<std::collections::BTreeSet<_>>();
-    let needed = modules.iter().find(|m| {
-        relevant.contains(&m.name)
-            && (!m.rests_on.is_empty() || m.decls.iter().any(|d| d.status == Status::Axiom))
-    });
-    if let Some(target) = needed {
-        if leave_unopened && opts.cache.is_some() {
-            if let Some(done) = deferred {
-                done(&modules, &opened_for_nothing);
-            }
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "report of the attempt before opening exports"
-            )]
-            let trust = globals.trust_report();
-            let first = FirstAttempt {
-                module: target.name.clone(),
-                modules,
-                trust,
-                why: crate::artifact::Refused::NothingAdmitted(
-                    "public exports need their assumption lists".into(),
-                ),
-                came_upon,
-            };
-            return Ok(Err((Box::new(first), graph.passed_over)));
-        }
-        let natives = opts.natives.names();
-        let plugins = resolve.plugins();
-        let roots = plugins.axiom_roots();
-        let resting = RestsOn::default();
-        // Keep the original child diagnostics. A missing export table
-        // without a corresponding failure is still a session error.
-        let failed: std::collections::BTreeSet<_> = modules
-            .iter()
-            .filter(|m| !whole(m))
-            .map(|m| m.name.clone())
-            .collect();
-        for m in &mut modules {
-            let Some(files) = reached.get(&m.name) else {
-                continue;
-            };
-            let mut axioms = std::collections::BTreeSet::new();
-            for name in files {
-                let Some(exports) = graph
-                    .index
-                    .get(name)
-                    .and_then(|&k| graph.done.get(k)?.as_ref()?.as_ref().ok())
-                else {
-                    if !failed.contains(name)
-                        && m.stopped.is_none()
-                        && m.decls
-                            .iter()
-                            .all(|d| d.status == Status::Admitted || d.status == Status::Axiom)
-                    {
-                        return Err(SessionRefused::NotApart(format!(
-                            "cannot verify public exports of {name} forwarded by {}",
-                            m.name
-                        )));
-                    }
-                    continue;
-                };
-                axioms.extend(public_assumptions(exports, &resting, &globals, &table));
-            }
-            m.forwarded_children = axioms
-                .into_iter()
-                .filter(|a| !m.rests_on.contains(a))
-                .collect();
-            m.hold_to(&opts.axioms, &|a| {
-                axiom_digest(
-                    &globals,
-                    &a.whole_name(),
-                    &natives,
-                    &roots,
-                    opts.limits.stack,
-                )
-            });
-        }
-    }
+    public.report(&mut modules, resolve, &opts, &globals);
     if let Some(done) = deferred {
         done(&modules, &opened_for_nothing);
     }
@@ -2315,7 +2148,13 @@ fn check_modules_once(
     graph.nodes = Default::default();
     drop(scope_globals);
     let mut imports = graph.with_its_imports(stood.imports);
-    imports.forwarded = reached;
+    // Report failed public children even when no declaration imports them.
+    // These edges do not participate in elaboration or cycle detection.
+    imports.forwarded = public
+        .by_root
+        .into_iter()
+        .filter_map(|(root, paths)| Some((root, paths.ok()?.into_keys().collect())))
+        .collect();
     Ok(Ok(LibraryChecked {
         #[cfg(test)]
         loader: graph.loader.take(),
@@ -2345,31 +2184,339 @@ fn check_modules_once(
     }))
 }
 
-/// Recompute the public surface of an opened module, without charging its
-/// private declarations to a client that forwards it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "read only for the current verdict after the checked files were written"
-)]
-fn public_assumptions(
-    exports: &crate::scope::ModuleExports,
-    resting: &RestsOn,
-    globals: &Globals,
-    table: &Table,
-) -> Vec<RestedOn> {
-    use crate::elab::KernelRef;
-    use antt_terms::globals::ItemRef;
-    let tables = exports.public_tables();
-    let items = admit::public_rows(&tables).filter_map(|id| {
-        match table.whether_it_waits_or_not(id).kernel {
-            KernelRef::Def(d) | KernelRef::Field(d) | KernelRef::Sealed(d) => Some(ItemRef::Def(d)),
-            KernelRef::Sort(s) => Some(ItemRef::Data(s.data)),
-            KernelRef::Con(c) => Some(ItemRef::Data(c.data)),
-            KernelRef::Record(r) => Some(ItemRef::Record(r)),
-            _ => None,
+/// One path of canonical module identities for each axiomatic dependency.
+/// A diamond has one entry for the axiom, even if several paths expose it.
+pub type ExportPaths = std::collections::BTreeMap<String, Vec<String>>;
+
+/// Assumptions of the files a facade exposes without calling a definition
+/// in them. Neither a theorem's dependencies nor the checked file change.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct ForwardedChildren {
+    axioms: Vec<RestedOn>,
+    paths: ExportPaths,
+}
+
+// A named export exposes the dependencies of that item alone. Keep the
+// public route to its owner separate from the names of its assumptions.
+fn item_paths<'a>(
+    root: &str,
+    rows: impl Iterator<Item = (&'a str, GlobalId)>,
+    tree: &tree::Tree,
+    modules: &[ModuleReport],
+    session: (&Globals, &Table),
+    known: &RestsOn,
+    items: &[RestedOn],
+) -> ExportPaths {
+    let mut paths = ExportPaths::new();
+    if items.is_empty() {
+        return paths;
+    }
+    for (spelling, g) in rows {
+        let global = session.1.whether_it_waits_or_not(g);
+        let Some((item, _)) = admit::exported_item(global.kernel) else {
+            continue;
+        };
+        let axioms = known.axioms(session, [item], true);
+        if axioms.is_empty() {
+            continue;
         }
-    });
-    resting.axioms((globals, table), items, true)
+        let Some(owner) = modules.iter().find(|m| m.file == global.site.file) else {
+            continue;
+        };
+        let path = tree.item_path(root, spelling, &owner.name);
+        for axiom in axioms {
+            if items.binary_search(&axiom).is_ok() {
+                paths
+                    .entry(axiom.whole_name())
+                    .or_insert_with(|| path.clone());
+            }
+        }
+    }
+    // An applied module can expose a dependency through an argument
+    // without importing a public name for that argument.
+    for axiom in items {
+        paths
+            .entry(axiom.whole_name())
+            .or_insert_with(|| vec![root.to_string()]);
+    }
+    paths
+}
+
+#[derive(Default)]
+pub(super) struct PublicFiles {
+    items: std::collections::BTreeMap<String, Option<ExportPaths>>,
+    by_root: std::collections::BTreeMap<String, Result<ExportPaths, WhyNot>>,
+    exposed: std::collections::BTreeMap<String, Vec<RestedOn>>,
+    missing: std::collections::BTreeMap<String, WhyNot>,
+}
+
+impl PublicFiles {
+    pub(super) fn open(
+        graph: &mut DepGraph,
+        roots: impl IntoIterator<Item = String>,
+        entry: Option<&tree::Header>,
+        resolve: &mut Resolve<'_>,
+        opts: &CheckOptions,
+    ) -> Self {
+        let mut files = Self::default();
+        // A writer needs the same public dependencies as a reader, even
+        // when no term in the facade mentions an exported child.
+        let mut wanted = std::collections::BTreeSet::new();
+        for root in roots {
+            if entry.is_none()
+                && resolve.plugins().of_module(&root).is_some()
+                && graph
+                    .front
+                    .as_ref()
+                    .is_some_and(|(front, _)| front.stands_without_module_rows(&root))
+            {
+                continue;
+            }
+            let paths = graph.tree.forwarded_files(&root, entry, resolve);
+            if let Ok(paths) = &paths {
+                if entry.is_none()
+                    && (graph.index.contains_key(&root) || graph.front.is_some())
+                    && let Ok(Some(header)) = graph.tree.header_of(&root, resolve)
+                    && header.forwards_items()
+                {
+                    // A standing root already reports the assumptions of its named
+                    // exports. Reuse only their routes. Whole children and pinned
+                    // statements still need the checked rows of this session.
+                    let saved = graph
+                        .front
+                        .as_ref()
+                        .filter(|_| !opts.axioms.has_pins() && !graph.index.contains_key(&root))
+                        .and_then(|(front, _)| front.item_paths(&root));
+                    if saved.is_none() {
+                        wanted.insert(root.clone());
+                    }
+                    files.items.insert(root.clone(), saved);
+                } else if paths.is_empty() {
+                    continue;
+                }
+                wanted.extend(paths.keys().cloned());
+            }
+            files.by_root.insert(root, paths);
+        }
+        if let Some((front, _)) = &graph.front {
+            wanted.retain(|name| {
+                if !opts.axioms.has_pins() && front.stands_without_assumptions(name) {
+                    files.exposed.insert(name.clone(), Vec::new());
+                    if let Some(items) = files.items.get_mut(name) {
+                        *items = Some(ExportPaths::new());
+                    }
+                    return false;
+                }
+                true
+            });
+        }
+        files.missing = graph.open_forwarded(&wanted, resolve, opts.cache.as_ref());
+        files
+    }
+
+    pub(super) fn item_paths(&self, name: &str) -> Option<&ExportPaths> {
+        self.items.get(name)?.as_ref()
+    }
+
+    pub(super) fn keep(&self, graph: &DepGraph) -> Vec<usize> {
+        self.by_root
+            .values()
+            .filter_map(|s| s.as_ref().ok())
+            .flat_map(|paths| paths.keys())
+            .chain(self.items.keys())
+            .filter_map(|name| graph.index.get(name).copied())
+            .collect()
+    }
+
+    // The dependency graph has already checked these files. Read the
+    // public rows of each one once, even when two aliases reach it.
+    pub(super) fn read_exports(
+        &mut self,
+        graph: &DepGraph,
+        done: &[Option<crate::scope::Loaded>],
+        session: (&Globals, &Table),
+        modules: &[ModuleReport],
+    ) {
+        let known = RestsOn::default();
+        if self.by_root.is_empty() {
+            return;
+        }
+        let empty: std::collections::BTreeSet<_> = modules
+            .iter()
+            .filter(|m| m.no_axiom_to_forward())
+            .map(|m| m.name.as_str())
+            .collect();
+        for index in self.keep(graph) {
+            let name = &graph.mods[index].text.name;
+            if self.exposed.contains_key(name) {
+                continue;
+            }
+            // A reader may have opened a single row since this file's turn.
+            // Its report still covers all named rows, including those left closed.
+            if !graph.of_a_step(index)
+                && empty.contains(name.as_str())
+                && !matches!(&done[index], Some(Err(_)))
+            {
+                self.exposed.insert(name.clone(), Vec::new());
+                if let Some(items) = self.items.get_mut(name) {
+                    *items = Some(ExportPaths::new());
+                }
+                continue;
+            }
+            if let Some(Ok(exports)) = &done[index] {
+                if self.items.contains_key(name) || graph.mods[index].facts.header.forwards_items()
+                {
+                    // An unchanged root can enter the graph later when a reader
+                    // needs one of its rows. Only a complete table can replace
+                    // the routes already checked for that root.
+                    let paths = self.items.entry(name.clone()).or_default();
+                    if let Some(items) = admit::public_axioms(exports, session, &known, true) {
+                        #[expect(
+                            clippy::disallowed_fields,
+                            reason = "labels the checked assumptions with this file's own public names after its turn"
+                        )]
+                        let rows = exports
+                            .names
+                            .iter()
+                            .filter(|row| row.public)
+                            .map(|row| (row.spelling.as_str(), row.global));
+                        *paths = Some(item_paths(
+                            name,
+                            rows,
+                            &graph.tree,
+                            modules,
+                            session,
+                            &known,
+                            &items,
+                        ));
+                    }
+                }
+                if let Some(axioms) = admit::public_axioms(exports, session, &known, false) {
+                    self.exposed.insert(name.clone(), axioms);
+                }
+            }
+        }
+    }
+
+    fn collect(
+        &self,
+        root: &str,
+        resolve: &mut Resolve<'_>,
+        stopped: &mut Option<ElabError>,
+    ) -> ForwardedChildren {
+        let mut exposed = ForwardedChildren::default();
+        let Some(paths) = self.by_root.get(root) else {
+            return exposed;
+        };
+        let mut refusal = |name: &str, why: &WhyNot| {
+            let mounts = resolve.mounts(root);
+            let finding = crate::matter::scope::Finding::ModuleCouldNotBeLoaded {
+                module: found::module_spelled(name, &mounts.written(name)),
+                why: found::said_by_the_loader(&why.clone().by(&mounts).words()),
+            };
+            ElabError::of(Span::default(), finding)
+        };
+        let mut axioms = std::collections::BTreeSet::new();
+        let paths = match paths {
+            Ok(paths) => paths,
+            Err(why) => {
+                stopped.get_or_insert_with(|| refusal(root, why));
+                return exposed;
+            }
+        };
+        // One bad child stops the facade. Keep the assumptions of every
+        // sibling we could check, regardless of which one came first.
+        for (name, path) in paths {
+            if let Some(why) = self.missing.get(name) {
+                stopped.get_or_insert_with(|| refusal(name, why));
+                continue;
+            }
+            let Some(visible) = self.exposed.get(name) else {
+                let why = WhyNot::in_the_words_of_a_resolver(
+                    Some(name),
+                    "the public child was not checked. Supply its sources".into(),
+                );
+                stopped.get_or_insert_with(|| refusal(name, &why));
+                continue;
+            };
+            for axiom in visible {
+                // A table includes the public rows it passes on. Prefer
+                // the route to the declaring module over a shorter prefix.
+                let origin = paths.get(&axiom.module);
+                let key = axiom.whole_name();
+                let named = self
+                    .items
+                    .get(name)
+                    .and_then(Option::as_ref)
+                    .and_then(|it| it.get(&key));
+                exposed.paths.entry(key).or_insert_with(|| {
+                    if let Some(full) = origin {
+                        return full.clone();
+                    }
+                    let mut full = path.clone();
+                    if let Some(tail) = named {
+                        full.extend(tail.iter().skip(1).cloned());
+                    }
+                    full
+                });
+                axioms.insert(axiom.clone());
+            }
+        }
+        exposed.axioms = axioms.into_iter().collect();
+        if let Some(items) = self.items.get(root) {
+            let Some(items) = items else {
+                let why = WhyNot::in_the_words_of_a_resolver(
+                    Some(root),
+                    "the selected exports were not checked. Supply their sources".into(),
+                );
+                stopped.get_or_insert_with(|| refusal(root, &why));
+                return exposed;
+            };
+            for (name, path) in items {
+                exposed
+                    .paths
+                    .entry(name.clone())
+                    .or_insert_with(|| path.clone());
+            }
+        }
+        exposed
+    }
+
+    pub(super) fn report(
+        &self,
+        modules: &mut [ModuleReport],
+        resolve: &mut Resolve<'_>,
+        opts: &CheckOptions,
+        globals: &Globals,
+    ) {
+        // A cached root can report its assumptions before its dependencies
+        // enter the kernel. Check pins against the completed session.
+        let pinned = opts.axioms.has_pins();
+        if self.by_root.is_empty() && !pinned {
+            return;
+        }
+        let natives = opts.natives.names();
+        let plugins = resolve.plugins();
+        let roots = plugins.axiom_roots();
+        for module in modules {
+            if self.by_root.contains_key(&module.name) {
+                let files = self.collect(&module.name, resolve, &mut module.stopped);
+                module.forwarded_children = files.axioms;
+                module.export_paths = files.paths;
+            } else if !pinned || !module.asked_for {
+                continue;
+            }
+            module.hold_to(&opts.axioms, &|a| {
+                axiom_digest(
+                    globals,
+                    &a.whole_name(),
+                    &natives,
+                    &roots,
+                    opts.limits.stack,
+                )
+            });
+        }
+    }
 }
 
 /// Every `.antt` file below `dir`, recursively, directories in sorted order: THE listing of a
@@ -2513,8 +2660,15 @@ pub fn check_with(
     resolve: &mut Resolve<'_>,
     opts: CheckOptions,
 ) -> Checked {
-    check_direct(None, src, module, resolve, (opts, Gather::Nothing, false))
-        .unwrap_or_else(|r| r.panic())
+    check_faulted(
+        src,
+        module,
+        resolve,
+        opts,
+        TestFault::default(),
+        Road::Alone,
+    )
+    .unwrap_or_else(|r| r.panic())
 }
 
 /// [`check_with`] for an editor, handing back a refused session instead of panicking. Over a cache, what the text at `path` imports is opened by need, unless the session is wanted. `kept`: the session is asked later about each item that the text names.
@@ -2532,12 +2686,13 @@ pub(crate) fn try_check_with(
             (opts, (None, kept), Gather::Nothing),
         );
     }
-    check_direct(
-        Some(path),
+    check_faulted(
         src,
         module,
         resolve,
-        (opts, Gather::Nothing, kept),
+        opts,
+        TestFault::default(),
+        Road::Alone,
     )
 }
 
@@ -2613,6 +2768,24 @@ fn check_faulted(
             );
         }
     };
+    let header = tree::Header::of_cst(src, &toks, &cst);
+    if header.forwards_modules()
+        && let Some((project, _)) = resolve.project()
+    {
+        let m = match host_module(project, module) {
+            Ok(m) => m,
+            Err(why) => {
+                let no = NoModule::by_a_host(std::path::Path::new(module), why);
+                return not_checked(src, no, &opts);
+            }
+        };
+        let looked = crate::project::Looked::for_a_run();
+        if let Some(file) = project.path_of(&m)
+            && let Err(why) = project.source_file(&m, &mut |at| looked.at(module, at))
+        {
+            return not_checked(src, NoModule::by_a_host(&file, why.message()), &opts);
+        }
+    }
     let mut scope_globals = GlobalTable::default();
     // the built-in prelude first, into the same tables (spec §1.4)
     let (
@@ -2658,7 +2831,13 @@ fn check_faulted(
         &Lower::of_a_check(&opts, &table, writer.as_ref()),
         &opts,
     );
-    let header = tree::Header::of_cst(src, &toks, &cst);
+    let mut public = PublicFiles::open(
+        &mut graph,
+        [module.to_string()],
+        Some(&header),
+        resolve,
+        &opts,
+    );
     let Elaborated {
         globals,
         table,
@@ -2744,6 +2923,7 @@ fn check_faulted(
         &mut scope_globals,
         resolve,
         &opts,
+        &graph.tree,
     );
     have_stayed(&checked.table, &graph.below)?;
     signatures_led_into(
@@ -2760,10 +2940,35 @@ fn check_faulted(
     audit_what_came_on_trust(&checked.globals, &checked.table);
     #[cfg(antt_second_reading)]
     crate::second_reading::a_file_is_checked(&mut checked);
-    let idle = graph.here_for_nothing(graph.entry_imports());
+    let mut reached = graph.entry_imports();
+    reached.extend(public.keep(&graph));
+    let idle = graph.here_for_nothing(reached);
     (checked.opened_for_nothing, checked.modules) = (std::mem::take(&mut checked.modules)
         .into_iter())
     .partition(|m| graph.index.get(&m.name).is_some_and(|&k| idle[k]));
+    if !public.by_root.is_empty() {
+        public.read_exports(
+            &graph,
+            &done,
+            (&checked.globals, &checked.table),
+            &checked.modules,
+        );
+        let files = public.collect(module, resolve, &mut checked.stopped);
+        checked.forwarded_children = files.axioms;
+        checked.export_paths.extend(files.paths);
+        let natives = opts.natives.names();
+        let plugins = resolve.plugins();
+        let roots = plugins.axiom_roots();
+        checked.not_accepted = opts.axioms.lacks_with(checked.axioms_rested_on(), |axiom| {
+            axiom_digest(
+                &checked.globals,
+                &axiom.whole_name(),
+                &natives,
+                &roots,
+                opts.limits.stack,
+            )
+        });
+    }
     checked.cached_with_natives = graph.cached_with_natives(&checked.modules, &Default::default());
     graph.hold_the_advised_use_lines(module, &mut checked.decls, resolve);
     // (that may have read a header more, and whoever watches the files that this check rests on is told of each)
@@ -2964,6 +3169,7 @@ pub(crate) fn check_entry_file(
     scope_globals: &mut GlobalTable,
     resolve: &mut Resolve<'_>,
     opts: &CheckOptions,
+    tree: &tree::Tree,
 ) -> (Checked, Vec<String>) {
     let EntryFile {
         src,
@@ -3175,6 +3381,24 @@ pub(crate) fn check_entry_file(
     };
     admit.settle_depends_on_holes(0, None);
     let rests_on = admit.axioms_under_its_own(from, &|of| of == module, &passed_on);
+    let mut export_paths = ExportPaths::new();
+    if it.header.forwards_items() {
+        let items = admit
+            .rests_on
+            .axioms((&admit.globals, &admit.table), passed_on, true);
+        let rows = items_passed_on
+            .iter()
+            .map(|(spelling, id)| (spelling.as_str(), *id));
+        export_paths = item_paths(
+            module,
+            rows,
+            tree,
+            &modules,
+            (&admit.globals, &admit.table),
+            &admit.rests_on,
+            &items,
+        );
+    }
     #[cfg(test)]
     {
         let spoiled = admit.cx().faulted(FaultAt::PackNotReadBack, module);
@@ -3244,6 +3468,8 @@ pub(crate) fn check_entry_file(
         group_records: group_reads.into_iter().map(|it| it.in_order()).collect(),
         decls,
         rests_on,
+        forwarded_children: Vec::new(),
+        export_paths,
         not_accepted: Vec::new(),
         stopped,
         globals,

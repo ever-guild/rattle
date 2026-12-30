@@ -24,6 +24,10 @@ pub struct Checked {
     pub decls: Vec<DeclReport>,
     /// [`ModuleReport::rests_on`], of the file
     pub rests_on: Vec<RestedOn>,
+    /// Assumptions exposed by a whole-module export and its public children.
+    pub forwarded_children: Vec<RestedOn>,
+    /// A public route to each exposed assumption in canonical module names.
+    pub export_paths: ExportPaths,
     /// [`ModuleReport::not_accepted`], of the file
     pub not_accepted: Vec<RestedOn>,
     /// an error that stopped the file before or between declarations (lexical, layout, parse,
@@ -275,6 +279,7 @@ impl Checked {
     pub fn verdict_were_its_axioms_accepted(&self) -> Verdict {
         Verdict::of_file(&self.decls, self.stopped.as_ref(), &self.modules)
             .resting_on(&self.rests_on)
+            .resting_on(&self.forwarded_children)
     }
 
     /// The file's own declarations with holes and their goals (its modules' are on theirs).
@@ -294,7 +299,9 @@ impl Checked {
     pub fn axioms_rested_on(&self) -> Vec<RestedOn> {
         let own = self.module.as_deref().unwrap_or("");
         let all: std::collections::BTreeSet<RestedOn> =
-            declared_or_rested_on(own, &self.decls, &self.rests_on).collect();
+            declared_or_rested_on(own, &self.decls, &self.rests_on)
+                .chain(self.forwarded_children.iter().cloned())
+                .collect();
         all.into_iter().collect()
     }
 

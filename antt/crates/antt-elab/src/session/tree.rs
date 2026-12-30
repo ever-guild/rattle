@@ -275,6 +275,12 @@ pub(crate) struct Header {
 }
 
 impl Header {
+    pub(super) fn forwards_items(&self) -> bool {
+        self.paths.iter().any(|p| {
+            p.public && !p.for_a_term && (p.form == Some(LeafForm::Item) || p.local.is_empty())
+        })
+    }
+
     pub(super) fn forwards_modules(&self) -> bool {
         self.paths
             .iter()
@@ -282,7 +288,7 @@ impl Header {
     }
 
     /// The header of a module that is filled: its `use` lines, and then the leaves that are stated for its terms.
-    pub(super) fn of_what_is_stated(stated: &crate::plugin::Stated) -> Header {
+    fn of_what_is_stated(stated: &crate::plugin::Stated) -> Header {
         use super::entry::GuestBrings;
         let for_a_term = |whole: String, module: usize, syntax: bool, rooted: bool| UsePath {
             may_pass: false,
@@ -1379,8 +1385,38 @@ pub(super) struct LinesByParts {
     pub not_pub: crate::hash::TextSet<String>,
 }
 
+// A public alias names the item in the next module. The axiom a theorem
+// depends on may live in a private import, outside this public route.
+struct ItemHop {
+    local: String,
+    target: String,
+    original: String,
+}
+
+impl ItemHop {
+    fn of(path: &UsePath, found: &Found) -> Option<Self> {
+        if !path.public || path.for_a_term || path.block.is_some() {
+            return None;
+        }
+        let module = found.module.as_ref().ok()?;
+        let (target, original) = if path.local.is_empty() {
+            (found.denotes.as_ref().unwrap_or(module), String::new())
+        } else if path.form == Some(LeafForm::Item) {
+            (module, path.whole.rsplit('.').next()?.to_string())
+        } else {
+            return None;
+        };
+        Some(Self {
+            local: path.local.clone(),
+            target: target.clone(),
+            original,
+        })
+    }
+}
+
 /// The tree of modules, as far as its `mod` lines have been read.
 pub(crate) struct Tree {
+    item_hops: Map<String, Vec<ItemHop>>,
     /// the budget of the thread that reads the headers
     stack: antt_terms::StackBudget,
     /// (shared with the scope checks that were handed them; none of those is at work while the tree reads on, so nothing is copied)
@@ -1465,6 +1501,7 @@ fn has_the_name(src: &str, name: &str) -> bool {
 impl Tree {
     pub(crate) fn new(stack: antt_terms::StackBudget) -> Tree {
         Tree {
+            item_hops: Map::default(),
             stack,
             lines: Default::default(),
             read: Vec::new(),
@@ -1586,18 +1623,75 @@ impl Tree {
             .collect()
     }
 
-    /// Whole modules reached through public aliases. A child declaration
-    /// alone does not make its parent a facade.
-    pub(super) fn public_aliases(
+    /// Only a whole-module export makes a facade responsible for a
+    /// dependency's public files. A plain import or a private block does not.
+    /// Use the entry header supplied by the editor or host when there is one.
+    pub(super) fn forwarded_files(
         &mut self,
-        module: &str,
+        root: &str,
+        entry: Option<&Header>,
         resolve: &mut Resolve<'_>,
-    ) -> Vec<String> {
-        let rows = self.rows_of(module, resolve).ok().flatten();
-        rows.iter()
-            .flat_map(|rows| rows.sorted())
-            .filter_map(|(_, (target, public))| target.clone().filter(|_| *public))
-            .collect()
+    ) -> Result<super::ExportPaths, WhyNot> {
+        use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+        let mut files = BTreeMap::new();
+        let mut seen = BTreeSet::new();
+        let reader = resolve.mounts(root);
+        let mut pending = VecDeque::from([(root.to_string(), vec![root.to_string()])]);
+        while let Some((name, path)) = pending.pop_front() {
+            // The prelude and native modules have no source files to open.
+            if is_builtin_module(&name) || !seen.insert(name.clone()) {
+                continue;
+            }
+            let rows = if let Some(header) = entry.filter(|_| name == root) {
+                let found = self.find_all(header, &name, resolve);
+                Some(self.rows_among(&name, header, &found, resolve)?)
+            } else {
+                self.rows_of(&name, resolve)?
+            };
+            for (_, (target, public)) in rows.iter().flat_map(|rows| rows.sorted()) {
+                if let Some(target) = target.as_ref().filter(|_| *public) {
+                    let mut next = path.clone();
+                    next.push(target.clone());
+                    pending.push_back((target.clone(), next));
+                }
+            }
+            if name == root {
+                continue;
+            }
+            let children = self
+                .children(&name, resolve)
+                .map_err(|why| WhyNot::in_the_words_of_a_resolver(Some(&name), why))?;
+            // A whole-module row can expose assumptions in the target itself
+            // as well as in its public children. A plug-in namespace may
+            // supply only children. There is no file to check in that case.
+            let namespace = !children.is_empty()
+                && resolve.plugins().of_module(&name).is_some()
+                && resolve.no_module(&name).is_some()
+                && self.part(&name).is_none();
+            if !namespace {
+                files.insert(name.clone(), path.clone());
+            }
+            let mounts = resolve.mounts(&name);
+            for child in children.iter().filter(|c| c.public) {
+                let written = format!("{name}.{}", child.name);
+                // The reader can supply a child omitted from an interface.
+                let child = mounts
+                    .child(&written)
+                    .map(|it| it.1.clone())
+                    .or_else(|| reader.whole_below(&written).map(|it| it.0))
+                    .unwrap_or(written);
+                // This child can belong to a library mounted by the facade.
+                // Its own imports use that library's mounts and dependencies.
+                let child = resolve
+                    .named_whole(&child)
+                    .map_err(|why| WhyNot::in_the_words_of_a_resolver(Some(&child), why))?;
+                let mut next = path.clone();
+                next.push(child.clone());
+                pending.push_back((child, next));
+            }
+        }
+        Ok(files)
     }
 
     /// The modules that the `pub` rows of the module `module` denote, or whose named blocks they may.
@@ -2142,6 +2236,43 @@ impl Tree {
         self.of_the_writer(from, resolve).0.clone()
     }
 
+    /// Follow the public names that lead to the checked item. A glob keeps
+    /// the spelling. Visit each (module, spelling) at most once.
+    pub(super) fn item_path(&self, root: &str, spelling: &str, owner: &str) -> Vec<String> {
+        use std::collections::{BTreeMap, VecDeque};
+        let mut previous = BTreeMap::from([((root, spelling), None::<(&str, &str)>)]);
+        let mut pending = VecDeque::from([(root, spelling)]);
+        while let Some((module, name)) = pending.pop_front() {
+            if module == owner {
+                let mut path = vec![module.to_string()];
+                let mut here = (module, name);
+                while let Some(parent) = previous[&here] {
+                    path.push(parent.0.to_string());
+                    here = parent;
+                }
+                path.reverse();
+                return path;
+            }
+            for hop in self.item_hops.get(module).into_iter().flatten() {
+                let original = if hop.local.is_empty() {
+                    name
+                } else if hop.local == name {
+                    &hop.original
+                } else {
+                    continue;
+                };
+                let next = (hop.target.as_str(), original);
+                if let std::collections::btree_map::Entry::Vacant(slot) = previous.entry(next) {
+                    slot.insert(Some((module, name)));
+                    pending.push_back(next);
+                }
+            }
+        }
+        // A carried table can expose a binding without the source header.
+        // Do not turn a private dependency into a public export.
+        vec![root.to_string()]
+    }
+
     /// [`Tree::find`] for each path of `header`, in order.
     pub(crate) fn find_all(
         &mut self,
@@ -2279,9 +2410,19 @@ impl Tree {
         }
         self.scopes
             .insert(from.to_string(), std::sync::Arc::new(heads));
-        (found.into_iter())
+        let found: Vec<_> = (found.into_iter())
             .map(|f| f.expect("each leaf has had its turn"))
-            .collect()
+            .collect();
+        if header.forwards_items() {
+            let hops = header
+                .paths
+                .iter()
+                .zip(&found)
+                .filter_map(|(path, hit)| ItemHop::of(path, hit))
+                .collect();
+            self.item_hops.insert(from.to_string(), hops);
+        }
+        found
     }
 
     /// [`Tree::find_from_the_top`], read off `other`: both bring items and differ in the last name alone, `other` ended at the module before it, and the new name is no child, mount or glob. `None`: go the long way.
