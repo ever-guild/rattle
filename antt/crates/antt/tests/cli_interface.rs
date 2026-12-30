@@ -56,6 +56,29 @@ impl Room {
         self.write(&format!("{at}/src/Lib.antt"), text);
     }
 
+    /// Keep a child's record when its folder gives way to the archive.
+    fn replace_child(&self, name: &str) {
+        let folder = format!("q/src/{}", name.replace('.', "/"));
+        let archive = format!("{folder}.iantt");
+        self.is(&["interface", &folder, &archive], 0, "");
+        let record = std::fs::read(self.0.join(format!("{archive}.record"))).expect("record");
+        self.write(&format!("records/{name}"), record);
+        std::fs::remove_dir_all(self.0.join(folder)).expect("child folder");
+    }
+
+    fn check_children(&self, text: &str, code: i32, words: &str) {
+        self.write("top/src/Lib.antt", text);
+        self.write(
+            "top/antt-project.json",
+            r#"{"name":"top","mounts":{"q":"../q"}}"#,
+        );
+        self.is(
+            &["check", "--recheck-links", "records", "top/src"],
+            code,
+            words,
+        );
+    }
+
     fn step(&self, at: &str, name: &str, over: &[&str], text: &str) {
         self.library(at, name, over, text);
         self.is(&["interface", at, &format!("{at}.iantt")], 0, "");
@@ -422,6 +445,96 @@ fn no_record_stands_for_a_text_that_is_there_and_cannot_be_read() {
     room.is(&check, 0, "of one build");
     room.write("q/src/V.antt/x", "");
     room.is(&check, 2, "did not read the same text");
+}
+
+#[test]
+fn two_child_archives_link_while_their_library_stays_on_disk() {
+    let room = Room::new("linked-siblings");
+    room.library("q", "q", &[], "pub mod K\npub mod V\n");
+    room.write("q/src/K/Lib.antt", UNIT);
+    room.write("q/src/V/Lib.antt", UNIT);
+    room.write("q/src/Other.antt", "-- unchanged\n");
+    room.replace_child("K");
+    room.replace_child("V");
+
+    let use_both = "k : q.K.T\nk = q.K.mk\nv : q.V.T\nv = q.V.mk\n";
+    room.check_children(use_both, 0, "of one build");
+    room.write("q/src/Other.antt", "-- edited\n");
+    room.check_children(use_both, 2, "input that changed");
+    std::fs::remove_file(room.0.join("q/src/Other.antt")).expect("other source");
+    room.check_children(use_both, 2, "input that changed");
+    room.write("q/src/Other.antt", "-- unchanged\n");
+    room.write("q/src/More.antt", "-- added\n");
+    room.check_children(use_both, 2, "input that changed");
+    std::fs::remove_file(room.0.join("q/src/More.antt")).expect("added source");
+    room.check_children(use_both, 0, "of one build");
+}
+
+#[test]
+fn a_sibling_archive_must_cover_the_sources_the_first_step_saw() {
+    let room = Room::new("linked-sibling-edit");
+    room.library("q", "q", &[], "pub mod K\npub mod V\n");
+    room.write("q/src/K/Lib.antt", UNIT);
+    room.write("q/src/V/Lib.antt", UNIT);
+    room.replace_child("K");
+    room.write(
+        "q/src/V/Lib.antt",
+        format!("-- changed between steps\n{UNIT}"),
+    );
+    room.replace_child("V");
+    room.check_children(
+        "k : q.K.T\nk = q.K.mk\nv : q.V.T\nv = q.V.mk\n",
+        2,
+        "q.K read an input that changed",
+    );
+}
+
+#[test]
+fn nested_archives_link_while_their_library_stays_on_disk() {
+    let room = Room::new("linked-nested");
+    room.library("q", "q", &[], "pub mod K\n");
+    room.write("q/src/K/Lib.antt", "pub mod U\npub k : U.T\nk = U.mk\n");
+    room.write("q/src/K/U/Lib.antt", UNIT);
+    room.replace_child("K.U");
+    room.replace_child("K");
+    let text = "x : q.K.U.T\nx = q.K.k\n";
+    room.check_children(text, 0, "of one build");
+
+    // The parent publishes its archive after both children.
+    room.is(&["interface", "q", "q/src/q.iantt"], 0, "");
+    let record = std::fs::read(room.0.join("q/src/q.iantt.record")).expect("parent record");
+    room.write("records/q", record);
+    room.library("top", "top", &["q/src/q"], text);
+    let check = ["check", "--recheck-links", "records", "top/src"];
+    room.is(&check, 0, "of one build");
+    let copy = std::fs::read(room.0.join("q/src/q.iantt")).expect("parent archive");
+    room.write("q/src/Other.iantt", copy);
+    room.is(&check, 2, "input that changed");
+}
+
+#[test]
+fn an_archive_inside_its_source_root_links_on_the_first_build() {
+    let room = Room::new("linked-inside");
+    room.write("l/antt-project.json", r#"{"name":"l","src":"."}"#);
+    room.write("l/Lib.antt", UNIT);
+    room.library("top", "top", &["l/l"], "t : l.T\nt = l.mk\n");
+    for _ in 0..2 {
+        room.is(&["interface", "l", "l/l.iantt"], 0, "");
+        let record = std::fs::read(room.0.join("l/l.iantt.record")).expect("record");
+        room.write("records/l", record);
+        room.is(
+            &["check", "--recheck-links", "records", "top/src"],
+            0,
+            "of one build",
+        );
+    }
+    let copy = std::fs::read(room.0.join("l/l.iantt")).expect("archive");
+    room.write("l/Other.iantt", copy);
+    room.is(
+        &["check", "--recheck-links", "records", "top/src"],
+        2,
+        "input that changed",
+    );
 }
 
 #[test]

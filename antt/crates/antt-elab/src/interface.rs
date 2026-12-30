@@ -336,7 +336,7 @@ pub struct Met {
     pub(crate) inputs: inputs::Inputs,
     pub(crate) archive_output: bool,
     extensions: String,
-    lower_inputs: BTreeMap<String, (String, inputs::Inputs)>,
+    lower_inputs: inputs::Steps,
     /// of a session that wrote one and refused nothing: the modules under its root that it checked itself, and the named blocks in them at whose bodies a hash has ended
     pub(crate) checked: std::sync::OnceLock<BTreeSet<String>>,
     /// and the `mod` lines that it read in those modules, and those on which its parts rest
@@ -475,11 +475,14 @@ pub(crate) fn sums<'b>(
     below.map(sum).collect()
 }
 
+fn archive_id(bytes: &[u8]) -> Option<String> {
+    summed(bytes).ok()?;
+    Some(sum_id(&bytes[bytes.len() - 32..]))
+}
+
 /// Whether this archive still carries the complete output the reader saw.
 pub(crate) fn still_has(at: &Path, sum: &str) -> bool {
-    at.is_file()
-        && std::fs::read(at)
-            .is_ok_and(|bytes| summed(&bytes).is_ok() && sum_id(&bytes[bytes.len() - 32..]) == sum)
+    at.is_file() && std::fs::read(at).is_ok_and(|bytes| archive_id(&bytes).as_deref() == Some(sum))
 }
 
 impl Met {
@@ -504,11 +507,7 @@ impl Met {
 
     pub(crate) fn inputs_unchanged(&self) -> Result<(), String> {
         self.inputs.check(None)?;
-        for (root, (sum, inputs)) in &self.lower_inputs {
-            inputs
-                .check(Some((root, sum)))
-                .map_err(|why| format!("{root} read an {why}"))?;
-        }
+        inputs::check_steps(&self.lower_inputs)?;
         if !self.locks_are_current() {
             return Err("a step's directory changed during this check".to_string());
         }
@@ -611,7 +610,7 @@ fn linked(
     (among, records): (&str, &mut dyn Iterator<Item = Result<Record, String>>),
     read: &[(PathBuf, String)],
     extensions: &str,
-    lower_inputs: &mut BTreeMap<String, (String, inputs::Inputs)>,
+    lower_inputs: &mut inputs::Steps,
     (differs, witness): (Differs<'_>, Witness<'_>),
 ) -> Result<(), String> {
     type Names = BTreeSet<String>;
@@ -619,7 +618,7 @@ fn linked(
     let (mut steps, mut by, mut input_files) = (
         BTreeMap::<String, Names>::new(),
         BTreeMap::<_, Names>::new(),
-        BTreeMap::<String, (String, inputs::Inputs)>::new(),
+        inputs::Steps::new(),
     );
     let (mut modules, mut trees, mut texts) = (BTreeMap::new(), Vec::new(), BTreeMap::new());
     for it in records {
@@ -755,11 +754,10 @@ fn linked(
                 inputs.supplied_by_owner(root, module);
             }
         }
-        inputs.check(Some((root, &sum))).map_err(|why| {
-            format!("the records {among} do not show one build: {root} read an {why}")
-        })?;
         lower_inputs.insert(root.clone(), (sum, inputs));
     }
+    inputs::check_steps(lower_inputs)
+        .map_err(|why| format!("the records {among} do not show one build: {why}"))?;
     while let Some(first) = steps.keys().next().cloned() {
         // (where several steps wrote the same, one of them is enough)
         let to_come = |sum: &String| by[sum].iter().all(|root| steps.contains_key(root));

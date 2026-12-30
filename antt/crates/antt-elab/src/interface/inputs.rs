@@ -55,7 +55,13 @@ fn remember(files: &mut Files, at: &Path) -> Result<(), String> {
         return Err(format!("{} is no regular file", at.display()));
     }
     let bytes = std::fs::read(at).map_err(&why)?;
-    let hash = crate::artifact::sha256(&bytes);
+    let hash = if at.extension().is_some_and(|ext| ext == "iantt")
+        && let Some(sum) = super::archive_id(&bytes)
+    {
+        format!("archive:{sum}")
+    } else {
+        crate::artifact::sha256(&bytes)
+    };
     files.insert(key(at)?, (key(&real)?, hash));
     Ok(())
 }
@@ -217,48 +223,98 @@ impl Inputs {
         self.supplied.insert(path.join("Lib.antt"));
     }
 
-    /// Replace the child with exactly its own archive. Its siblings stay live.
-    fn archived_child(&self, root: &str, sum: &str) -> Result<Option<PathBuf>, String> {
-        let Some((_, child)) = root.split_once('.') else {
-            return Ok(None);
-        };
-        let Some(src) = &self.source else {
-            return Ok(None);
-        };
-        crate::project::check_module_name(child)?;
-        let folder = child.split('.').fold(src.clone(), |at, part| at.join(part));
-        Ok((absent(&folder)?
-            && absent(&folder.with_extension("antt"))?
-            && super::still_has(&folder.with_extension("iantt"), sum))
-        .then_some(folder))
+    // The digest recorded for an archive includes the check of its trailer.
+    // The location also matters when two worktrees build the same bytes.
+    fn matches_output(&self, files: &Files, path: &Path, sum: &str) -> bool {
+        files.get(path).is_some_and(|(real, hash)| {
+            self.output.as_ref().is_none_or(|output| output == real)
+                && hash.strip_prefix("archive:") == Some(sum)
+        })
     }
 
-    pub(super) fn check(&self, archive: Option<(&str, &str)>) -> Result<(), String> {
+    /// Compare a step with the sources it saw. A parent can contain a child
+    /// archive, so expand the parent first. A step that already read the
+    /// archive must still see that exact file, including its original path.
+    fn restore_children(
+        &self,
+        root: &str,
+        linked: &Steps,
+        files: &mut Files,
+    ) -> Result<bool, String> {
+        let Some(src) = &self.source else {
+            return Ok(false);
+        };
+        let mut sealed = false;
+        // A module name precedes its descendants in the ordered map.
+        for (name, (sum, owner)) in linked {
+            if owner.source != self.source || owner.project != self.project {
+                continue;
+            }
+            let Some((_, child)) = name.split_once('.') else {
+                // A library may publish inside its source tree after its
+                // children. An earlier input at that path still counts.
+                if let Some(path) = &owner.output
+                    && path.starts_with(src)
+                    && !self.files.contains_key(path)
+                    && owner.matches_output(files, path, sum)
+                {
+                    files.remove(path);
+                }
+                continue;
+            };
+            crate::project::check_module_name(child)?;
+            let folder = child.split('.').fold(src.clone(), |at, part| at.join(part));
+            let archive = folder.with_extension("iantt");
+            if (name != root && self.files.contains_key(&archive))
+                || !owner.matches_output(files, &archive, sum)
+                || !absent(&folder)?
+                || !absent(&folder.with_extension("antt"))?
+            {
+                continue;
+            }
+            sealed |= name == root;
+            files.remove(&archive);
+            if let Some(old) = self.files.get(&archive) {
+                files.insert(archive, old.clone());
+            }
+            for (file, entry) in owner.files.range(folder.clone()..) {
+                if !file.starts_with(&folder) {
+                    break;
+                }
+                files.insert(file.clone(), entry.clone());
+            }
+        }
+        Ok(sealed)
+    }
+
+    pub(super) fn check(&self, step: Option<(&str, &str, &Steps)>) -> Result<(), String> {
         let Some(at) = &self.project else {
             return Ok(());
         };
         self.check_mount()?;
-        let sealed = if let Some((root, sum)) = archive {
-            if self.output.is_some()
-                && let Some(home) = at.parent()
-                && absent(home)?
-            {
-                // A whole project was replaced by the archive the link matched,
-                // or by an enclosing archive that used this step.
-                return Ok(());
-            }
-            self.archived_child(root, sum)?
-        } else {
-            None
-        };
-        let now = Self::read(&Project::read(at)?)?;
+        if step.is_some()
+            && self.output.is_some()
+            && let Some(home) = at.parent()
+            && absent(home)?
+        {
+            // The link matched the whole project or an enclosing archive.
+            return Ok(());
+        }
+        let mut now = Self::read(&Project::read(at)?)?;
+        let mut sealed = false;
+        let mut output = None;
+        if let Some((root, sum, linked)) = step {
+            sealed = self.restore_children(root, linked, &mut now.files)?;
+            // With a source root of "." the first build adds its own output.
+            output = self
+                .output
+                .as_ref()
+                .filter(|path| self.matches_output(&now.files, path, sum));
+        }
         let same = |path: &&PathBuf| {
             self.files.get(*path) == now.files.get(*path)
-                || sealed.as_ref().is_some_and(|folder| {
-                    path.starts_with(folder)
-                        || **path == folder.with_extension("iantt")
-                        || (self.supplied.contains(*path) && !now.files.contains_key(*path))
-                })
+                || Some(*path) == output
+                || (sealed && self.supplied.contains(*path) && !now.files.contains_key(*path))
         };
         let paths = self.files.keys().chain(now.files.keys());
         if let Some(path) = paths.into_iter().find(|it| !same(it)) {
@@ -269,4 +325,15 @@ impl Inputs {
         }
         Ok(())
     }
+}
+
+pub(super) type Steps = BTreeMap<String, (String, Inputs)>;
+
+pub(super) fn check_steps(steps: &Steps) -> Result<(), String> {
+    for (root, (sum, inputs)) in steps {
+        inputs
+            .check(Some((root, sum, steps)))
+            .map_err(|why| format!("{root} read an {why}"))?;
+    }
+    Ok(())
 }
