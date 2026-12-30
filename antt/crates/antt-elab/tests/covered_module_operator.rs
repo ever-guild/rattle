@@ -597,6 +597,45 @@ result = refl
 }
 
 #[test]
+fn a_covered_prefix_does_not_hide_a_closed_operator() {
+    let lib = "pub mod Base\npub mod M\npub mod T\n";
+    let m = r#"from lib.Base use ℕ, suc
+infix 8 -◌
+abbrev pub -◌ : ℕ → ℕ
+- x = x
+abbrev pub -◌! : ℕ → ℕ
+- x ! = suc x
+"#;
+    let t = r#"from lib.Base use ℕ
+pub record M : Type 0 where
+  pub -◌ : ℕ → ℕ
+"#;
+    let modules = [("lib", lib), ("lib.Base", BASE), ("lib.M", m), ("lib.T", t)];
+    let long = r#"use lib.M
+from lib.T use M
+from lib.Base use ℕ, zero, suc, ◌≡◌, refl
+
+result : (M.- zero !) ≡ suc zero
+result = refl
+"#;
+    let errors = findings(long, "Test", &modules);
+    assert!(
+        errors.is_empty(),
+        "the closed sibling must keep its own reading: {errors:?}"
+    );
+
+    let short = r#"use lib.M
+from lib.T use M
+from lib.Base use ℕ, zero
+
+covered : ℕ
+covered = M.- zero
+"#;
+    let errors = findings(short, "Test", &modules);
+    assert!(errors.iter().any(is_covered_module_operator), "{errors:?}");
+}
+
+#[test]
 fn hiding_an_infix_leaves_its_prefix_and_postfix_siblings_in_scope() {
     use antt_elab::matter::scope::Unbound;
 

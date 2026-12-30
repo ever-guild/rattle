@@ -507,13 +507,20 @@ impl fixity::Operators for OpsHere<'_, '_> {
 
     fn fixity(&self, op: OpId) -> Option<Fixity> {
         match self.qualified(op) {
-            // A covered spelling stays in the parser to catch a complete
-            // match. Only a visible sibling can set their shared precedence.
-            Some(it) if it.covered.is_some() => self
-                .qualified
-                .iter()
-                .find(|other| other.covered.is_none() && other.first() == it.first())
-                .map_or(it.info.fixity, |other| other.info.fixity),
+            // Keep the covered spelling until the parser sees the whole operator.
+            // Infix and postfix operators share a level. Only prefixes set the
+            // prefix level, even when a closed operator starts with the same part.
+            Some(it) if it.covered.is_some() => {
+                let (led, part) = it.first();
+                self.qualified
+                    .iter()
+                    .find(|other| {
+                        other.covered.is_none()
+                            && other.first() == (led, part)
+                            && (led || matches!(other.pattern.last(), Some(fixity::PatElem::Hole)))
+                    })
+                    .map_or(it.info.fixity, |other| other.info.fixity)
+            }
             Some(it) => it.info.fixity,
             None => self.fixity_of(op, &self.winner(op)),
         }
