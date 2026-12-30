@@ -32,6 +32,26 @@ Separate proof of the rules from evidence for the shipped WASM and the deployed 
 
 Preserve `proof: unchecked` and never report experimental or unavailable checks as verified
 
+## Learn Rattle
+
+For a teaching request, open the relevant Markdown lesson and ask the learner to predict one result at a time
+
+For the [browser example](https://ever-guild.github.io/rattle/guide/credit.html), start both calls at 60 with a limit of 100 and compare deposits of 40 and 41
+
+Distinguish the returned balance from a host write, then remove a premise in AnTT
+
+Report the observed balance, the arithmetic claim and the host assumptions separately
+
+Keep `proof: unchecked` for general WASM translation
+
+Use the lesson’s prebuilt tools in an empty directory for a new exercise unless the user or project pins a different release
+
+If the required archive is missing, give its name and tag before creating any files
+
+- [Choose a task](https://ever-guild.github.io/rattle/guide/index.md)
+- [Check a deposit limit](https://ever-guild.github.io/rattle/guide/credit.md)
+- [Prove a deposit fits](https://ever-guild.github.io/rattle/guide/first-proof.md)
+
 ## Reuse the project context
 
 Read the request, project instructions, manifests, tests and saved reports before choosing a setup
