@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { chapters } from './index.mjs'
+import { chapters, groups } from './index.mjs'
 
 // Compare the published examples with the scripts and fixtures the build ran
 const work = process.argv[2]
@@ -26,13 +27,35 @@ const expected = {
 }
 const decode = s => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&')
 const page = id => read(join(work, 'site/guide', id))
-for (const { id } of chapters) {
+const index = page('index.html')
+for (const [level] of groups) assert.ok(index.includes('>' + level + '</h3>'))
+let checked = 0
+for (const { id, number } of chapters) {
+    const source = page(id + '.html')
+    if (number) {
+        assert.ok(source.includes('class="outline"') && source.includes('class="answer"'), id)
+        assert.ok(source.includes('id="complete"') && index.includes('data-lesson="' + id + '"'), id)
+    }
     const md = [...page(id + '.md').matchAll(/^```(\w+)\n([\s\S]*?)^```$/gm)]
     const html = [...page(id + '.html').matchAll(/<pre><code class="language-(\w+)">([\s\S]*?)<\/code><\/pre>/g)]
     const blocks = md.map(([, kind, code]) => [kind, code])
     assert.deepEqual(blocks, html.map(([, kind, code]) => [kind, decode(code)]), 'HTML differs from Markdown in ' + id)
     if (expected[id]) assert.deepEqual(blocks, expected[id], 'Published examples differ from tested files in ' + id)
+    for (const [kind, code] of blocks) {
+        if (kind !== 'antt') continue
+        // Every complete module is checked in a fresh copy of the documented practice project.
+        const cwd = join(work, 'example-' + id + '-' + ++checked)
+        mkdirSync(cwd)
+        execFileSync('bash', [join(work, 'guide/cases/project.sh')], { cwd })
+        writeFileSync(join(cwd, 'src/Lib.antt'), code)
+        const checker = join(process.env.RATTLE_PREFIX, 'share/rattle', process.env.tag,
+            'wasm/support/antt/target/debug/antt')
+        execFileSync(checker, ['check', '--no-cache', 'src'], { cwd, stdio: 'inherit' })
+    }
 }
+
+assert.ok(checked > 0, 'No AnTT examples checked')
+console.log('Checked', checked, 'AnTT modules and', chapters.length, 'guide pages')
 
 const landing = read(join(work, 'site/index.html'))
 assert.ok(landing.includes('<a href="guide/index.html">Guide</a>'), 'Link the guide from the landing page')

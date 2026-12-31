@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { cpSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { chapters, links } from './index.mjs'
+import { chapters, groups } from './index.mjs'
+import { render } from './reader.mjs'
 
 const work = process.argv[2]
 const { revision, tag } = process.env
@@ -10,7 +11,12 @@ const root = 'https://github.com/ever-guild/rattle'
 const ref = root + '/blob/' + revision + '/'
 const read = file => readFileSync(file, 'utf8')
 const include = (name, value) => writeFileSync(join(work, 'guide', name + '.md'), value + '\n')
-include('links', links(chapters.slice(1), ''))
+writeFileSync(join(work, 'guide/revision.md'), revision)
+include('links', groups.map(([level, list]) => {
+    const rows = list.filter(c => c.id !== 'index').map(c =>
+        `- [${c.title}](${c.id}.md) — ${c.goal}`)
+    return '### ' + level + '\n\n' + rows.join('\n')
+}).join('\n\n'))
 include('setup', `Use the [prebuilt tools from Rattle ${tag}](${root}/releases/tag/${tag}) on Linux x86-64 with AVX2
 
 Follow the [installation instructions](${ref}docs/index.md#install-the-release) with \`--tag ${tag}\` and include the WASM archive
@@ -25,27 +31,29 @@ include('source', `[Rattle source](${ref}tools/wasm/examples/credit/main.rt) · 
 execFileSync('mdbook', ['build', 'guide'], { cwd: work, stdio: 'inherit' })
 const book = join(work, 'guide/book')
 const out = join(work, 'site/guide')
-cpSync(join(book, 'html'), out, { recursive: true })
-for (const file of ['credit.js', 'credit.css']) cpSync('guide/' + file, join(out, file))
+mkdirSync(out)
+for (const file of ['credit.js', 'credit.css', 'reader.js', 'reader.css']) cpSync('guide/' + file, join(out, file))
+const search = []
 const wasm = readFileSync(join(work, 'credit/.rattle-wasm/program.wasm')).toString('base64')
 const names = chapters.map(({ id }) => id + '.md').sort()
 assert.deepEqual(readdirSync(join(book, 'markdown')).sort(), names, 'Check SUMMARY.md and llms.txt')
 
-for (const { id } of chapters) {
+for (const chapter of chapters) {
+    const { id } = chapter
     const md = read(join(book, 'markdown', id + '.md'))
     const path = join(out, id + '.html')
-    const html = read(path)
+    const html = read(join(book, 'html', id + '.html'))
+    const content = html.match(/<main>([\s\S]*?)<\/main>/)?.[1].trim()
+    assert.ok(content, 'Check the mdBook template')
     assert.ok(!md.includes('{{#'), 'Unexpanded include in ' + id)
     for (const [, file] of md.matchAll(/\]\(([a-z0-9-]+\.md)\)/g)) assert.ok(names.includes(file), 'Missing link in ' + id + ' to ' + file)
-    const head = `<link rel="alternate" type="text/markdown" href="${id}.md">
-<link rel="describedby" type="text/plain" href="../llms.txt">`
-    const demo = id === 'credit' ? `<link rel="stylesheet" href="credit.css">
-<script defer src="credit.js" data-wasm="${wasm}"></script>` : ''
-    const nav = `<p><a href="${id}.md">Markdown</a> · <a href="../llms.txt">llms.txt</a> · ${tag}</p>`
-    assert.ok(html.includes('<main>') && html.includes('</head>'), 'Check the mdBook template')
-    writeFileSync(path, html.replace('</head>', head + demo + '</head>').replace('<main>', '<main>' + nav))
+    writeFileSync(path, render(chapter, content, tag, wasm))
     writeFileSync(join(out, id + '.md'), md)
+    search.push([id, chapter.title, md.replace(/\]\([^)]+\)/g, ']').replace(/\s+/g, ' ')])
 }
+
+// Use a local script so full-text search works in the extracted archive and the preview sandbox.
+writeFileSync(join(out, 'search.js'), 'const guideIndex = ' + JSON.stringify(search) + '\n')
 
 for (const { id } of chapters) {
     const page = new URL(id + '.html', 'https://example.invalid/rattle/guide/')

@@ -46,6 +46,14 @@ async function test(browser) {
     assert.equal(download.suggestedFilename(), 'sample.spec.md')
     assert.deepEqual(fs.readFileSync(await download.path()), Buffer.from(site.files['sample.spec.md'], 'base64'))
     await frame.locator('a[href="guide/index.html"]').first().click()
+    await frame.locator('main .cards').first().waitFor()
+    const chapters = await frame.locator('#chapters [data-lesson]').count()
+    assert(chapters > 0)
+    assert.equal(await frame.locator('.card[data-lesson]').count(), chapters)
+    await frame.getByRole('button', { name: 'Search', exact: true }).click()
+    await frame.locator('#search input').fill('not_equiv')
+    await frame.locator('#results a[href="univalence.html"]').waitFor()
+    await frame.locator('#search .close').click()
     await frame.locator('main a[href="credit.html"]').first().click()
     await page.waitForURL(u => u.searchParams.get('path') === 'guide/credit.html')
     for (const [amount, balance] of [['40', '100'], ['41', '60']]) {
@@ -59,6 +67,19 @@ async function test(browser) {
     await page.waitForURL(u => u.searchParams.get('path') === 'guide/first-proof.html')
     await frame.locator('main h1').first().waitFor()
     await page.setViewportSize({ width: 375, height: 720 })
+    await frame.locator('.answer summary').click()
+    await frame.locator('.answer p').waitFor()
+    await frame.locator('#complete').click()
+    assert.equal(await frame.locator('#complete').getAttribute('aria-pressed'), 'true')
+    await frame.locator('#menu').click()
+    await frame.locator('#chapters a[href="paths.html"]').click()
+    await page.waitForURL(u => u.searchParams.get('path') === 'guide/paths.html')
+    await frame.locator('main .code-bar').first().waitFor()
+    await frame.locator('[data-dialog="settings"]').click()
+    await frame.locator('select[name="theme"]').selectOption('dark')
+    assert.equal(await frame.locator('html').getAttribute('data-theme'), 'dark')
+    await frame.locator('#settings .close').click()
+    assert(await frame.locator('html').evaluate(el => el.scrollWidth <= el.clientWidth))
     await page.locator('#document').selectOption('llms.txt')
     await frame.locator('pre').waitFor()
     assert.equal(await frame.locator('pre').textContent(), Buffer.from(site.files['llms.txt'], 'base64').toString())
@@ -77,9 +98,46 @@ async function test(browser) {
     assert.deepEqual(errors, [])
 }
 
+// The PR viewer intentionally discards storage on every navigation. Exercise
+// the same bundle as a normal site to check cross-page reader state as well.
+async function testReader(browser) {
+    const page = await browser.newPage()
+    page.setDefaultTimeout(10000)
+    const errors = []
+    page.on('pageerror', error => errors.push(error.message))
+    await page.route('**/*', route => {
+        const url = route.request().url()
+        const path = url.slice(root.length)
+        if (!url.startsWith(root) || !Object.hasOwn(site.files, path)) {
+            errors.push('Unexpected request ' + url.slice(0, 100))
+            return route.abort()
+        }
+        const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' }
+        return route.fulfill({ contentType: types[path.split('.').pop()], body: Buffer.from(site.files[path], 'base64') })
+    })
+    await page.goto(root + 'guide/start.html')
+    await page.locator('#complete').click()
+    await page.locator('[data-dialog="timer"]').click()
+    await page.locator('#timer button[value="10"]').click()
+    await page.locator('#start-timer').click()
+    await page.locator('#timer .close').click()
+    await page.locator('.brand').click()
+    await page.locator('#resume a[href="start.html"]').waitFor()
+    assert.equal(await page.locator('progress').getAttribute('value'), '1')
+    assert.match(await page.locator('[data-dialog="timer"] span').textContent(), /^\d\d:\d\d$/)
+    await page.locator('[data-dialog="settings"]').click()
+    await page.locator('#reset').click()
+    assert(await page.locator('#resume').isHidden())
+    assert.deepEqual(errors, [])
+    await page.close()
+}
+
 async function main() {
     const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN })
-    try { await test(browser) } finally { await browser.close() }
+    try {
+        await test(browser)
+        await testReader(browser)
+    } finally { await browser.close() }
 }
 main().catch(error => {
     console.error(error)

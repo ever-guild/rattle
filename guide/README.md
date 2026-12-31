@@ -1,6 +1,6 @@
 # Rattle guide
 
-Build the [two lessons](src/SUMMARY.md) and the site from the repository root on Linux x86-64 with AVX2, Node.js 24, Bash, jq, curl, GNU tar, gzip and GNU coreutils
+Build the [book](src/SUMMARY.md) and the site from the repository root on Linux x86-64 with AVX2, Node.js 24, Bash, jq, curl, GNU tar, gzip and GNU coreutils
 
 ## Check a change
 
@@ -28,6 +28,10 @@ For offline reading, download `rattle-preview-<number>` from [Documentation prev
 
 The fast check [runs the examples](cases/), compares the balances, [checks all 80 deposits](test.mjs) and exercises the open goal, accepted proof and counterexample
 
+Each standalone `antt` block becomes a complete `src/Lib.antt` in a fresh [practice project](cases/project.sh). The pinned checker runs with `--no-cache`. The build also compares HTML and Markdown code blocks, checks links and enforces the presence of the reading outline and self-checks
+
+[Reader tests](../.github/scripts/preview/browser.cjs) run on the packaged site in [Documentation preview](../.github/workflows/preview.yml). The sandbox discards browser storage on navigation. Open the published site to keep progress across chapters
+
 ## Check the certificate
 
 Append `--full` to either command to run [`prove` and `verify`](cases/credit/proof.sh) and [remove a host assumption](cases/credit/reject.sh) in a disposable copy
@@ -43,9 +47,12 @@ The negative case must keep the same WASM bytes and fail with `TypeMismatch`, ex
 ## Add a lesson
 
 1. Add a chapter to [src](src/) and a matching link in [SUMMARY.md](src/SUMMARY.md) using a stable filename with lowercase letters, digits and hyphens
-2. Include runnable blocks from [cases](cases/) with `{{#include}}` and check them against independently chosen results in [build.sh](build.sh)
-3. Match both rendered versions to the checked blocks in [test.mjs](test.mjs)
-4. Run `node guide/index.mjs --write` to refresh the lesson links in [llms.txt](../docs/llms.txt) and repeat the build
+2. Put the learning goal in the first paragraph. For a numbered lesson follow it with a blockquote summary, second-level sections and a final `## Check yourself` question with its answer in a blockquote. See [the syntax chapter](src/syntax.md)
+3. Use a complete `antt` fence per module. For longer command sequences include scripts from [cases](cases/) with `{{#include}}` and check the results in [build.sh](build.sh) and [test.mjs](test.mjs)
+4. Use `{{#include ../revision.md}}` for GitHub links to the pinned source. Keep links between chapters relative with the `.md` extension
+5. Run `node guide/index.mjs --write` to refresh the lesson links in [llms.txt](../docs/llms.txt) and repeat the build
+
+The [reader](reader.mjs) uses the summary order and levels for navigation, cards and progress. The goals and summaries stay in Markdown. The [site build](build.mjs) generates a local search index so opening a chapter requires no network calls
 
 ## Change the release
 
