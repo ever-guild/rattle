@@ -139,6 +139,7 @@ in {
     (acceptance "avm_probe_test.py")
     (acceptance "avm_payments.py")
     (acceptance "probe_window.py")
+    (acceptance "probe_window_test.py")
     (acceptance "shellnet-limits.json")
     (acceptance "shellnet_opening_test.py")
     (acceptance "avm_probe.py")
@@ -148,7 +149,7 @@ in {
     (acceptance "routing.py")
   ] [ ] ''
     cd "$src/tools/contracts/acceptance"
-    python3 -B -m unittest -v avm_probe_test shellnet_opening_test
+    python3 -B -m unittest -v avm_probe_test shellnet_opening_test probe_window_test
     echo '{"schema":"rattle.contract.probes.v1","status":"pass"}' > "$out/result.json"
   '';
 

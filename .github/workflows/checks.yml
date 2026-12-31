@@ -371,6 +371,7 @@ jobs:
         run: |
           python3 -B acceptance/shellnet_opening_test.py
           python3 -B acceptance/avm_probe_test.py
+          python3 -B acceptance/probe_window_test.py
       - name: Prepare the shared AVM SDK and guest target
         if: >-
           contains(fromJSON(env.PLAN), 'metered') ||
