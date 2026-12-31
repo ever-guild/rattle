@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from blake3 import blake3
-from avm_probe import require, schedule
+from avm_probe import Account, digest, require, schedule
 from probe_stand import check
 
 NODE = "https://shellnet-1.testbk.ackinacki.org"
@@ -53,7 +53,18 @@ def peer_payload(address, owner, selection):
     return "0x" + address.replace(":", "") + (header + SALT).hex()
 
 
-def check_opening(snapshot, address, row, plan):
+def check_image(actor, row, plan):
+    # Both readers use the same provider. Rebuild the image used by replay.
+    opening = Account(actor, digest(plan["selectedCodeId"]))
+    require(0 < opening.balance < 2**128, "Expected a funded opening account")
+    expected, _ = opening.image()
+    require(row["account_hash"] == expected and row["balances"] == {"2": actor["balance"]},
+            f"Opening image differs for {opening.address}")
+
+
+def check_opening(snapshot, actor, row, plan):
+    check_image(actor, row, plan)
+    address = actor["address"]
     account = snapshot["account"]
     require(account["state"] == row["state"] == "active"
             and account["storageDue"] is None and row["storage_due_payment"] is None
@@ -68,7 +79,7 @@ def check_opening(snapshot, address, row, plan):
             and account["dataHash"] == blake3(data).hexdigest()
             and account["accountHash"] == row["account_hash"]
             and account["lastTransLt"] == str(row["last_trans_lt"])
-            and {coin["ecc"]: coin["amount"] for coin in account["balances"]} == row["balances"],
+            and account["balances"] == [{"ecc": "2", "amount": actor["balance"]}],
             f"Opening snapshot differs for {address}")
     initial = [e for e in snapshot["events"]["records"] if e["name"] == "avm.account.init"]
     require(len(initial) == 1 and initial[0]["initialSelection"]["selectedCode"] == plan["selectedCodeId"],
@@ -77,7 +88,11 @@ def check_opening(snapshot, address, row, plan):
 
 def capture_openings(driver, out, plan, observed):
     for role, row in observed.items():
-        address = plan["actors"][role]["address"]
+        actor = plan["actors"][role]
+        if driver is None:
+            check_image(actor, row, plan)
+            continue
+        address = actor["address"]
         path = out / f"base-{role}"
         result = subprocess.run([driver, "capture", "--target", "acki-avm-v2",
                                  "--network", "shellnet", "--genesis", plan["genesis"],
@@ -85,7 +100,7 @@ def capture_openings(driver, out, plan, observed):
                                 capture_output=True, timeout=180)
         path.with_suffix(".json").write_bytes(result.stdout)
         require(result.returncode == 0, f"Could not capture {role} before payment")
-        check_opening(json.loads(result.stdout)["snapshot"], address, row, plan)
+        check_opening(json.loads(result.stdout)["snapshot"], actor, row, plan)
 
 
 def submit(sdk, guest, out, private, plan, capture_driver=None):
@@ -180,8 +195,7 @@ def submit(sdk, guest, out, private, plan, capture_driver=None):
                                 "balance": row["balances"]["2"], "lastPaid": row["storage_last_paid"]}
         observed[role] = row
     (out / "initial.json").write_text(json.dumps(observed, indent=2) + "\n")
-    if capture_driver:
-        capture_openings(capture_driver, out, plan, observed)
+    capture_openings(capture_driver, out, plan, observed)
     for peer, mode, reserve in schedule(plan["schema"]):
         name = f"pay-{peer}-{mode}"
         data = bytes([mode]) + bytes.fromhex(addresses[peer].replace(":", ""))

@@ -1,6 +1,7 @@
 """Check the read barrier before the first payment without contacting Shellnet."""
 import json
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -12,6 +13,13 @@ from shellnet_probe import check_opening, submit
 
 class FirstPayment(Exception):
     pass
+
+
+def image_hash(selection, amount):
+    # Encode one ECC 2 balance and the probe's empty 48-byte state.
+    raw = b"\0" + bytes.fromhex(selection) + struct.pack("<HI", 1, 2)
+    raw += int(amount).to_bytes(16, "little") + struct.pack("<I", 48) + bytes(48)
+    return blake3(raw).hexdigest()
 
 
 def capture(address, row, selection):
@@ -27,23 +35,28 @@ def capture(address, row, selection):
 
 class OpeningTest(unittest.TestCase):
     def test_capture_must_match_the_sdk_before_payment(self):
-        plan = dict(codeHash="code", selectedCodeId="selection")
-        row = dict(account_id="b", account_hash="hash", last_trans_lt=21, balances={"2": "100"},
+        plan = dict(codeHash="code", selectedCodeId="ab" * 32)
+        actor = dict(address="01" * 32 + ":" + "02" * 32, ownerId="00" * 32, balance="100", lastPaid=3)
+        row = dict(account_id="02" * 32, account_hash=image_hash(plan["selectedCodeId"], 100),
+                   last_trans_lt=21, balances={"2": "100"},
                    storage_last_paid=3, state="active", storage_due_payment=None,
                    storage_bytes=107, code_hash="code", data="00" * 48)
-        snapshot = capture("a:b", row, "selection")
-        check_opening(snapshot, "a:b", row, plan)
+        snapshot = capture(actor["address"], row, plan["selectedCodeId"])
+        check_opening(snapshot, actor, row, plan)
         for key, value in (("account_hash", "old"), ("last_trans_lt", 20), ("balances", {"2": "99"}),
                            ("storage_due_payment", "1"), ("storage_bytes", 106), ("state", "frozen"),
                            ("storage_last_paid", 2), ("data", "01" * 48), ("code_hash", "other")):
             with self.subTest(key=key), self.assertRaises(ValueError):
-                check_opening(snapshot, "a:b", {**row, key: value}, plan)
+                check_opening(snapshot, actor, {**row, key: value}, plan)
+        with self.assertRaises(ValueError):
+            duplicate = dict(snapshot["account"], balances=snapshot["account"]["balances"] * 2)
+            check_opening({**snapshot, "account": duplicate}, actor, row, plan)
         init, = snapshot["events"]["records"]
         for records in ([], [init, init]):
             with self.assertRaises(ValueError):
-                check_opening({**snapshot, "events": {"records": records}}, "a:b", row, plan)
+                check_opening({**snapshot, "events": {"records": records}}, actor, row, plan)
         with self.assertRaises(ValueError):
-            check_opening(snapshot, "b:a", row, plan)
+            check_opening({**snapshot, "receiver": "b:a"}, actor, row, plan)
 
     def test_sender_after_peer_deployment(self):
         for lag in (0, 1, 3):
@@ -56,11 +69,18 @@ class OpeningTest(unittest.TestCase):
             with self.subTest(field=field):
                 self.run_trial(0, (field, value))
 
-    def run_trial(self, lag, change=None):
+    def test_bad_image_shared_by_both_readers_stops_before_payment(self):
+        for fault in ("hash", "currency"):
+            for driver in (True, False):
+                with self.subTest(fault=fault, driver=driver):
+                    self.run_trial(0, fault=fault, driver=driver)
+
+    def run_trial(self, lag, change=None, fault=None, driver=True):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "contract.descriptor").write_bytes(b"descriptor")
             code = "ab" * 32
+            selection = "cd" * 32
             sender = "01" * 32 + ":" + "02" * 32
             remote = "03" * 32 + ":" + "04" * 32
             balances = {}
@@ -75,7 +95,7 @@ class OpeningTest(unittest.TestCase):
                 if cmd[1] == "capture":
                     addr = arg("--account")
                     captures.append(addr)
-                    snapshot = capture(addr, observed[addr], code)
+                    snapshot = capture(addr, observed[addr], selection)
                     if len(captures) == 3 and change:
                         field, value = change
                         if field == "selectedCode":
@@ -93,15 +113,21 @@ class OpeningTest(unittest.TestCase):
                         current = len(reads) > lag
                     row = dict(state="active" if active else "no_code", code_hash=code,
                                last_trans_lt=11 if current else 10, data="00" * 48,
-                               account_id=addr.split(":")[1], account_hash=code,
+                               account_id=addr.split(":")[1],
                                storage_bytes=107, storage_last_paid=3, storage_due_payment=None,
                                balances={"2": str(balances[addr] - int(current))})
+                    row["account_hash"] = image_hash(selection, row["balances"]["2"])
+                    if addr == sender.split(":")[0] + ":" + remote.split(":")[1] and active:
+                        if fault == "hash":
+                            row["account_hash"] = "ff" * 32
+                        elif fault == "currency":
+                            row["balances"]["7"] = "1"
                     observed[addr] = row
                 else:
                     row = {"outcome": {"status": "consumed", "message_hash": code}}
                     if cmd[1] == "network-deploy":
                         addr = sender if arg("--key").name == "sender" else remote
-                        row.update(address=addr, code_hash=code, selected_code_id=code, package_id=code)
+                        row.update(address=addr, code_hash=code, selected_code_id=selection, package_id=code)
                         if "--quote-address" not in cmd:
                             deployed.add(addr)
                     elif arg("--method") == "shellnet.mint":
@@ -114,11 +140,11 @@ class OpeningTest(unittest.TestCase):
                         raise FirstPayment
                 return subprocess.CompletedProcess(cmd, 0, json.dumps(row).encode())
 
-            plan = dict(schema="wc/avm-probe/1", codeHash=code, selectedCodeId=code, genesis="test")
+            plan = dict(schema="wc/avm-probe/1", codeHash=code, selectedCodeId=selection, genesis="test")
             with patch("shellnet_probe.subprocess.run", run), patch("shellnet_probe.time.sleep"), \
-                    patch("builtins.print"), self.assertRaises(ValueError if change else FirstPayment):
-                submit(root, root, root, root, plan, root / "driver")
-            self.assertEqual(len(set(captures)), 3)
+                    patch("builtins.print"), self.assertRaises(ValueError if change or fault else FirstPayment):
+                submit(root, root, root, root, plan, root / "driver" if driver else None)
+            self.assertEqual(len(set(captures)), 3 if driver else 0)
             saved = json.loads((root / "initial.json").read_bytes())["sender"]
             self.assertEqual(saved["last_trans_lt"], 11)
             self.assertEqual(plan["actors"]["sender"]["balance"], "9999999")
