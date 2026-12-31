@@ -52,7 +52,7 @@ async function test(browser) {
     assert.equal(await frame.locator('.card[data-lesson]').count(), chapters)
     await frame.getByRole('button', { name: 'Search', exact: true }).click()
     await frame.locator('#search input').fill('not_equiv')
-    await frame.locator('#results a[href="univalence.html"]').waitFor()
+    await frame.locator('#mdbook-searchresults a[href^="univalence.html?highlight="]').waitFor()
     await frame.locator('#search .close').click()
     await frame.locator('main a[href="credit.html"]').first().click()
     await page.waitForURL(u => u.searchParams.get('path') === 'guide/credit.html')
@@ -107,7 +107,7 @@ async function testReader(browser) {
     page.on('pageerror', error => errors.push(error.message))
     await page.route('**/*', route => {
         const url = route.request().url()
-        const path = url.slice(root.length)
+        const path = url.slice(root.length).split('?')[0]
         if (!url.startsWith(root) || !Object.hasOwn(site.files, path)) {
             errors.push('Unexpected request ' + url.slice(0, 100))
             return route.abort()
@@ -128,6 +128,11 @@ async function testReader(browser) {
     await page.locator('[data-dialog="settings"]').click()
     await page.locator('#reset').click()
     assert(await page.locator('#resume').isHidden())
+    await page.locator('#mdbook-search-toggle').click()
+    await page.locator('#mdbook-searchbar').fill('deposit')
+    await page.locator('#mdbook-searchbar').press('Enter')
+    await page.locator('main h1 mark').first().waitFor()
+    assert.equal(await page.locator('main h1 mark').first().textContent(), 'deposit')
     assert.deepEqual(errors, [])
     await page.close()
 }

@@ -161,7 +161,7 @@ progress { width: 100%; accent-color: var(--green); }
 .badge { display: inline-block; border: 1px solid currentColor; border-radius: 2em; padding: 4px 10px; margin: 0; }
 main section .badge { margin: 2.25em 0 1em; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15em), 1fr)); gap: .75em; }
-.card, .pager a, #results a {
+.card, .pager a, #mdbook-searchresults a {
   display: flex;
   flex-direction: column;
   text-decoration: none;
@@ -221,8 +221,11 @@ input[type="checkbox"] { width: 1.3em; height: 1.3em; accent-color: var(--links)
 #reset { margin-top: 1em; }
 #search { width: min(94vw, 40em); }
 #search input { width: 100%; }
-#results a { margin-top: .75em; overflow-wrap: anywhere; }
-#results small { margin-top: .4em; color: var(--muted); }
+#mdbook-searchresults { padding: 0; list-style: none; }
+#mdbook-searchresults a:hover, #mdbook-searchresults li:first-child a { border-color: var(--links); }
+mark { background: #ffe193; color: #24231f; }
+#mdbook-searchresults a { margin-top: .75em; overflow-wrap: anywhere; }
+#mdbook-searchresults small { margin-top: .4em; color: var(--muted); }
 #timer { text-align: center; }
 #timer output { display: block; font-size: 3.4em; font-variant-numeric: tabular-nums; }
 #timer div { margin: 1em auto; }

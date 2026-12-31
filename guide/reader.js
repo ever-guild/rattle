@@ -116,24 +116,56 @@
     }
     updateProgress()
 
-    const query = $('#search input')
+    // Keep mdBook's result markup and URL convention. The sandboxed preview
+    // routes the first result on Enter instead of letting the frame navigate.
+    const query = $('#mdbook-searchbar')
+    const results = $('#mdbook-searchresults')
+    query.onkeydown = event => {
+        if (event.key === 'Enter' && !event.isComposing) results.querySelector('a')?.click()
+    }
     query.oninput = () => {
-        const results = $('#results')
         const term = query.value.trim().toLowerCase()
         results.replaceChildren()
         if (!term) return
-        for (const [name, title, text] of guideIndex) {
+        const matches = guideIndex.filter(([, , text]) => text.toLowerCase().includes(term))
+        const inTitle = item => Number(item[1].toLowerCase().includes(term))
+        matches.sort((a, b) => inTitle(b) - inTitle(a))
+        for (const [name, title, text] of matches) {
             const at = text.toLowerCase().indexOf(term)
-            if (at === -1) continue
+            const item = document.createElement('li')
             const link = document.createElement('a')
-            link.href = name + '.html'
+            link.href = name + '.html?highlight=' + encodeURIComponent(term)
             link.textContent = title
             const snippet = document.createElement('small')
             snippet.textContent = (at > 35 ? '…' : '') + text.slice(Math.max(0, at - 35), at + 95)
             link.append(snippet)
-            results.append(link)
+            item.append(link)
+            results.append(item)
         }
-        if (!results.childElementCount) results.textContent = 'No matching chapters.'
+        if (!matches.length) {
+            const item = document.createElement('li')
+            item.textContent = 'No matching chapters.'
+            results.append(item)
+        }
+    }
+
+    const highlight = new URLSearchParams(location.search).get('highlight')?.trim().toLowerCase()
+    if (highlight) {
+        const walker = document.createTreeWalker($('main'), NodeFilter.SHOW_TEXT)
+        const hits = []
+        while (walker.nextNode()) {
+            const node = walker.currentNode
+            const at = node.data.toLowerCase().indexOf(highlight)
+            if (at >= 0 && !node.parentElement.closest('button, nav, footer')) hits.push([node, at])
+        }
+        for (const [node, at] of hits) {
+            const mark = document.createElement('mark')
+            const match = node.splitText(at)
+            match.splitText(Math.min(highlight.length, match.length))
+            match.replaceWith(mark)
+            mark.append(match)
+        }
+        if (!location.hash) $('mark')?.scrollIntoView({ block: 'center' })
     }
 
     function copyButton(target, label) {

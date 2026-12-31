@@ -79,8 +79,8 @@ function choice(name, label, options) {
 
 const dialogs = [
     dialog('search', 'Search the book', `
-    <input autofocus type="search" aria-label="Search all chapters" placeholder="Try omega, transport, credit…">
-    <div id="results" aria-live="polite"></div>`),
+    <input id="mdbook-searchbar" autofocus type="search" aria-label="Search all chapters" placeholder="Try omega, transport, credit…">
+    <ul id="mdbook-searchresults" aria-live="polite"></ul>`),
     dialog('timer', 'Focus timer', `
     <p>Choose a session. The clock stops quietly when time is up.</p>
     <output>25:00</output>
@@ -122,7 +122,7 @@ export function render(chapter, content, tag, wasm) {
     <button class="interactive" id="menu" aria-label="Chapters" aria-controls="chapters" aria-expanded="false">☰</button>
     <a class="brand" href="index.html"><span aria-hidden="true">◇</span> Rattle &amp; AnTT <span>Step by step</span></a>
     <a class="format" href="${id}.md" aria-label="Markdown" title="Open this page as Markdown">MD</a>
-    <button class="interactive" data-dialog="search" title="Search (/)" aria-label="Search">${search}</button>
+    <button id="mdbook-search-toggle" class="interactive" data-dialog="search" title="Search (/)" aria-label="Search">${search}</button>
     <button class="interactive" data-dialog="timer" title="Focus timer" aria-label="Focus timer">${clock}<span></span></button>
     <button class="interactive" data-dialog="settings" title="Reading settings" aria-label="Reading settings">Aa</button>
 </header>
