@@ -4,7 +4,7 @@ source "$here/avm-remote.bash"
 # The account identifier excludes the DApp. Deploy the same receiver selection
 # and salt inside the sender's DApp, using the account ID from the quoted deploy.
 local_peer="${addr%:*}:${remote#*:}"
-stand fund-user --address "$local_peer" --shells 20000 > local-fund.json
+stand fund-user --address "$local_peer" --shells "$((20000 * fee_unit))" > local-fund.json
 payload=$(python3 - "$local_peer" "$owner" <<'PY'
 import json
 from pathlib import Path
@@ -24,5 +24,5 @@ print(json.dumps("0x" + sys.argv[1].replace(":", "") + (header + salt).hex()))
 PY
 )
 stand call --address "$addr" --method route.deploy --args-json "$payload" --identity developer \
-  --extra-currencies '' --fuel-fee-shells 1000 --block-time 1800000000 --created-at 1800000000 \
+  --extra-currencies '' --fuel-fee-shells "$external_fee" --block-time 1800000000 --created-at 1800000000 \
   --expire-at 1800003600 >local-deploy.json

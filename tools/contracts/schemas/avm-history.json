@@ -133,11 +133,14 @@
       "type": "object", "additionalProperties": false,
       "required": ["sdk", "rust", "sdkChecksums", "sourceSha256", "builderSha256", "runnerSha256", "network"],
       "properties": {
-        "sdk": {"const": "0.7.7"}, "rust": {"const": "1.98.0"}, "network": {"const": false},
-        "sdkChecksums": {"const": "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff"},
+        "sdk": {"enum": ["0.7.7", "0.8.0"]}, "rust": {"const": "1.98.0"}, "network": {"const": false},
+        "sdkChecksums": {"$ref": "#/$defs/hash"},
         "sourceSha256": {"$ref": "#/$defs/hash"}, "builderSha256": {"$ref": "#/$defs/hash"},
         "runnerSha256": {"$ref": "#/$defs/hash"}
-      }
+      },
+      "if": {"properties": {"sdk": {"const": "0.8.0"}}},
+      "then": {"properties": {"sdkChecksums": {"const": "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00"}}},
+      "else": {"properties": {"sdkChecksums": {"const": "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff"}}}
     },
     "selection": {
       "type": "object", "additionalProperties": false,

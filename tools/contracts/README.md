@@ -277,7 +277,7 @@ The audit reconstructs the read offline. Initial selection belongs to the deploy
 
 ### Replay AVM history offline
 
-Build the optional reader once on Linux x86_64. Set `SDK_SOURCE` to the extracted [AVM SDK 0.7.7](https://github.com/gosh-sh/avm-sdk/releases/tag/avm-dev-7df503c0d9af-sdk-da280e8cb8c6). Install Rust 1.98.0, Cap’n Proto, Python 3, jq and Bubblewrap. Only the dependency fetch needs network access
+Build the optional reader once on Linux x86_64. Set `SDK_SOURCE` to the extracted [AVM SDK 0.7.7](https://github.com/gosh-sh/avm-sdk/releases/tag/avm-dev-7df503c0d9af-sdk-da280e8cb8c6) or [0.8.0](https://github.com/gosh-sh/avm-sdk/releases/tag/avm-dev-6fb34e75d473-sdk-a7b4d2fa7a6f). Install Rust 1.98.0, Cap’n Proto, Python 3, jq and Bubblewrap. Only the dependency fetch needs network access
 
 ```sh
 cargo +1.98.0 fetch --locked --manifest-path "$SDK_SOURCE/host/Cargo.toml"
@@ -288,7 +288,7 @@ WC_AVM_HISTORY_RUNNER_SHA256=$(cut -d' ' -f1 "$worker/reader.sha256")
 export WC_AVM_HISTORY_RUNNER_SHA256
 ```
 
-Keep the executable and its digest outside the evidence directory. Use the same build for review and replay
+Keep the executable and its digest outside the evidence directory. Use the same build for review and replay. The audit checks the executable, adapter and SDK manifest. Check `coverage.sdkConfigMatches` before using local fee rules. A readable block can have a different configuration
 
 ```sh
 rattle-contract history --project review --snapshot "$run/snapshot" \
@@ -547,6 +547,20 @@ The [checker](src/native/avm/settlement.rs) follows nine `route.send` calls thro
 For a single [report](schemas/avm-settlement.json) run `rattle-contract settlement --sdk-run DIR --out NEW`. Keep `indexSha256` separately. Replay with `rattle-contract audit avm-settlement --evidence NEW --index-sha256 HASH`. The audit trusts SDK admission, recorded meters and replay roots. It executes no guest code. In `firstMismatch.case`, 0 covers setup, 1–9 identify the call and 10 checks the final replay
 
 To compare the [local router](adapters/acki/stand/README.md), run `acceptance/avm-open.sh "$run/router" --reference "$run/sdk"` and add `--router-run "$run/router"` on a fresh output. Only the model moves a same-DApp peer between enqueue and delivery. A06 still needs the target runtime’s split receipt
+
+### Check AVM 1.2 fees
+
+Run from `tools/contracts` with the [local setup](#repeat-the-shellnet-experiment) and SDK 0.8.0. Both runs stay on the local stand
+
+```sh
+run=$(mktemp -d)
+bash ../../.github/scripts/avm-sdk.sh 0.8.0 "$run/sdk"
+SDK_SOURCE="$run/sdk" acceptance/avm-probe.sh "$run/probe" --avm-1-2
+python3 -B acceptance/probe_meter_test.py "$run/probe"
+SDK_SOURCE="$run/sdk" acceptance/avm-probe.sh "$run/boundary" --avm-1-2 --boundaries
+```
+
+Each payment sends five base units. One SHELL buys 1,000,000 FUEL and costs 1,000,000,000 base units. A paid delivery adds 1,753 units of work per final memory page. The checker compares the unused reserve with the receiver credit or refusal refund. Same-DApp calls stay local on this stand. They give no evidence of a paid split
 
 ### Repeat the Shellnet experiment
 

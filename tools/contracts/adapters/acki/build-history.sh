@@ -7,20 +7,26 @@ if (( $# != 1 )) || [[ -e "$1" || -L "$1" ]]; then
   exit 2
 fi
 here=$(cd "$(dirname "$0")" && pwd)
-sdk=$(realpath -e "${SDK_SOURCE:?Set SDK_SOURCE to AVM SDK 0.7.7}")
+sdk=$(realpath -e "${SDK_SOURCE:?Set SDK_SOURCE to AVM SDK 0.7.7 or 0.8.0}")
 out=$(realpath -m "$1")
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
-python3 - "$sdk" "$here/history.rs" <<'PY'
+export WC_HISTORY_SDK_CHECKSUMS
+WC_HISTORY_SDK_CHECKSUMS=$(sha256sum "$sdk/SHA256SUMS" | cut -d' ' -f1)
+python3 - "$sdk" "$here/history.rs" "$WC_HISTORY_SDK_CHECKSUMS" <<'PY'
 import hashlib
 from pathlib import Path
 import sys
 
 sdk = Path(sys.argv[1])
 manifest = (sdk / "SHA256SUMS").read_bytes()
-if hashlib.sha256(manifest).hexdigest() != "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff":
-    raise SystemExit("Expected the AVM SDK 0.7.7 checksum manifest")
+sdk_080 = "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00"
+if hashlib.sha256(manifest).hexdigest() != sys.argv[3] or sys.argv[3] not in {
+    sdk_080,
+    "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff",
+}:
+    raise SystemExit("Expected the AVM SDK 0.7.7 or 0.8.0 checksum manifest")
 # Copy only pinned build inputs. Ignore other files in the SDK checkout.
 for line in manifest.decode().splitlines():
     expected, name = line.split("  ", 1)
@@ -66,6 +72,10 @@ for name, before in [("avm-account-codec", "avm-block"), ("avm-event-binary-code
 with manifest.open("a") as out:
     out.write('sha2 = "=0.10.9"\n')
 package = package.replace(' "serde_json",', ' "serde_json",\n "sha2",', 1)
+with manifest.open("a") as out:
+    out.write('\n[features]\nwc-avm-1-2 = []\n')
+    if sys.argv[3] == sdk_080:
+        out.write('default = ["wc-avm-1-2"]\n')
 lock.write_text(head + 'name = "avm-host-verification-tests"' + package)
 PY
 export CARGO_TARGET_DIR="$work/target" CARGO_INCREMENTAL=0 CARGO_PROFILE_TEST_DEBUG=0

@@ -327,9 +327,8 @@ fn run_with(args: History, inspection: Option<inspect::Selection>) -> Result<Val
         save(&mut files, "bases", i, Path::new(path), index)?;
     }
     let parser = worker::Parser::load()?;
-    req.parser = parser.identity.clone();
+    let (mut report, history) = check(&files, &mut req, &parser)?;
     files.insert("request.json".into(), json_bytes(&json!(&req)));
-    let (mut report, history) = check(&files, &req, &parser)?;
     files.insert("history.json".into(), history);
     files.insert("report.json".into(), json_bytes(&report));
     report["indexSha256"] = json!(evidence::write_bundle(&args.out, &files)?);
@@ -423,9 +422,9 @@ fn has_participant(block: &Value, receivers: &[Value]) -> Result<bool> {
             .any(|m| receivers.contains(&m["source"]) || receivers.contains(&m["destination"])))
 }
 
-fn check(files: &Files, req: &Request, parser: &worker::Parser) -> Result<(Value, Vec<u8>)> {
+fn check(files: &Files, req: &mut Request, parser: &worker::Parser) -> Result<(Value, Vec<u8>)> {
     req.check()?;
-    if req.parser != parser.identity {
+    if !req.parser.is_null() && req.parser["runnerSha256"] != parser.runner_sha256 {
         return Err(Problem(
             5,
             "HISTORY_TOOL_MISMATCH",
@@ -469,8 +468,7 @@ fn check(files: &Files, req: &Request, parser: &worker::Parser) -> Result<(Value
         _ => return Err(incomplete("Payment expectations differ")),
     };
     if remaining
-        != 2 + usize::from(req.project_lock_sha256.is_some()) + usize::from(payments.is_some())
-        || files.get("request.json") != Some(&json_bytes(&json!(req)))
+        != 1 + usize::from(req.project_lock_sha256.is_some()) + usize::from(payments.is_some())
     {
         return Err(incomplete("Unexpected history inputs"));
     }
@@ -485,6 +483,15 @@ fn check(files: &Files, req: &Request, parser: &worker::Parser) -> Result<(Value
         stage::include_events(&mut staged, &events, minters)?;
     }
     let history = parser.check(&staged)?;
+    let identity = parser.identity(&history["reader"])?;
+    if !req.parser.is_null() && req.parser != identity {
+        return Err(Problem(
+            5,
+            "HISTORY_TOOL_MISMATCH",
+            "Recorded SDK differs from the pinned reader".into(),
+        ));
+    }
+    req.parser = identity;
     validate::validate(&staged, &history)?;
     if let Some(sel) = &req.inspection {
         let (mut report, bytes) = inspect::report(sel, &captures, history, &req.parser)?;
@@ -638,14 +645,17 @@ pub fn audit(root: &Path, expected: &str, journal: Option<&Path>) -> Result<Valu
         .remove("history.json")
         .ok_or_else(|| incomplete("Missing SDK report"))?;
     let input = files
-        .get("request.json")
+        .remove("request.json")
         .ok_or_else(|| incomplete("Missing history request"))?;
-    let req: Request = serde_json::from_value(wire::parse(input)?)
+    let mut req: Request = serde_json::from_value(wire::parse(&input)?)
         .map_err(|_| incomplete("Invalid history request"))?;
-    if files.values().map(Vec::len).sum::<usize>() - input.len() > MAX_INPUT {
+    if req.parser.is_null() || input != json_bytes(&json!(&req)) {
+        return Err(incomplete("Unexpected history request"));
+    }
+    if files.values().map(Vec::len).sum::<usize>() > MAX_INPUT {
         return Err(incomplete("History inputs exceed the bundle budget"));
     }
-    let (mut report, replayed) = check(&files, &req, &worker::Parser::load()?)?;
+    let (mut report, replayed) = check(&files, &mut req, &worker::Parser::load()?)?;
     if history != replayed || saved != json_bytes(&report) {
         return Err(Problem(
             5,

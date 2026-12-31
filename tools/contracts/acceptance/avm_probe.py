@@ -64,7 +64,7 @@ def change(before, after):
             "previousBalances": before[1], "nextBalances": after[1]}
 
 
-def predict(call, sender, peer, reserve=8):
+def predict(call, sender, peer, reserve=8, *, fee_unit=1, paid_charge=None):
     send, delivery, reply = call["times"]
     require(all(type(t) is int for t in (send, delivery, reply)) and send <= delivery <= reply,
             "Expected send, delivery and callback times in order")
@@ -78,11 +78,17 @@ def predict(call, sender, peer, reserve=8):
     mode = call["mode"]
     status = 1601 if mode in (2, 4) else 0
     # Hypothesis for this guest and these two routes. The reader measures no FUEL.
-    amount, required = 5, int(cross)
+    require(fee_unit in (1, 1_000_000_000), "Unknown AVM fee unit")
+    external = 1000 if fee_unit == 1 else fee_unit
+    if paid_charge is None:
+        require(fee_unit == 1, "AVM 1.2 needs a measured charge")
+        paid_charge = int(cross)
+    require(0 < paid_charge <= reserve if cross else paid_charge == 0, "Invalid route charge")
+    amount, required = 5, paid_charge
     credit = amount + reserve - required
     start, target = sender.image(), peer.image()
     # External reserve, flat fee, callback fee, cross-DApp fee and outgoing funds.
-    sender.book(send, -(1000 + 1 + 1 + int(cross) + amount + reserve))
+    sender.book(send, -(external + (2 + int(cross)) * fee_unit + amount + reserve))
     sender.state[32] = mode
     sender.state[33] += 1
     sent = sender.image()
@@ -100,7 +106,7 @@ def predict(call, sender, peer, reserve=8):
         "value": shells(amount), "reserveShells": str(reserve),
         "callback": {"method": "2", "remoteStatus": status,
                      "bodySha256": hashlib.sha256(b"").hexdigest(),
-                     "value": shells(credit) if status else [], "reserveShells": "1"},
+                     "value": shells(credit) if status else [], "reserveShells": str(fee_unit)},
         "changes": {"originId": call["originId"], "sender": change(start, sent if cross else end),
                     "receiver": change(target, peer.image()),
                     "callback": change(sent, end) if cross else None},
