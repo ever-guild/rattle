@@ -103,9 +103,7 @@ def main():
     base = history_args(inputs, minters)
     history(base, out, "window")
     plan["actors"] = {key: {"address": value} for key, value in plan["addresses"].items()}
-    public = derive(plan, out / "window", [path for path, _ in inputs])
-    if args.plan:
-        require(plan == public, "Published request IDs or delivery times differ")
+    public = derive(plan, out / "window", [path for path, _ in inputs], published=bool(args.plan))
     del public["actors"]
     (out / "plan.json").write_text(json.dumps(public, indent=2) + "\n")
     expected = out / "payments.json"

@@ -510,6 +510,8 @@ pub fn verify() -> Result<()> {
         ("avm-open.sh", "evidence deliveries shellnet"),
         ("schedules.py", "evidence schedules"),
         ("avm_probe_test.py", "evidence probes"),
+        ("probe_window.py", "evidence probes"),
+        ("shellnet-limits.json", "evidence probes"),
         ("avm-probe.sh", "evidence shellnet"),
         ("avm-limits.sh", "evidence limits"),
         ("avm-start.bash", "evidence deliveries shellnet limits"),

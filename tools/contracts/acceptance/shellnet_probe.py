@@ -53,14 +53,26 @@ def peer_payload(address, owner, selection):
     return "0x" + address.replace(":", "") + (header + SALT).hex()
 
 
-def check_opening(snapshot, address, row):
+def check_opening(snapshot, address, row, plan):
     account = snapshot["account"]
-    require(snapshot["receiver"] == address and account["accountHash"] == row["account_hash"]
+    require(account["state"] == row["state"] == "active"
+            and account["storageDue"] is None and row["storage_due_payment"] is None
+            and account["storageBytes"] == str(row["storage_bytes"]) == "107"
+            and account["lastPaid"] == str(row["storage_last_paid"]),
+            f"Unusable opening storage for {address}")
+    data = bytes.fromhex(row["data"])
+    require(snapshot["receiver"] == address
+            and account["accountId"] == row["account_id"] == address.split(":")[1]
+            and account["codeHash"] == row["code_hash"] == plan["codeHash"]
+            and account["dataBytes"] == str(len(data)) == "48"
+            and account["dataHash"] == blake3(data).hexdigest()
+            and account["accountHash"] == row["account_hash"]
             and account["lastTransLt"] == str(row["last_trans_lt"])
             and {coin["ecc"]: coin["amount"] for coin in account["balances"]} == row["balances"],
             f"Opening snapshot differs for {address}")
-    require(sum(event["name"] == "avm.account.init" for event in snapshot["events"]["records"]) == 1,
-            f"Expected one initialization event for {address}")
+    initial = [e for e in snapshot["events"]["records"] if e["name"] == "avm.account.init"]
+    require(len(initial) == 1 and initial[0]["initialSelection"]["selectedCode"] == plan["selectedCodeId"],
+            f"Expected one initialization with the published probe for {address}")
 
 
 def capture_openings(driver, out, plan, observed):
@@ -73,7 +85,7 @@ def capture_openings(driver, out, plan, observed):
                                 capture_output=True, timeout=180)
         path.with_suffix(".json").write_bytes(result.stdout)
         require(result.returncode == 0, f"Could not capture {role} before payment")
-        check_opening(json.loads(result.stdout)["snapshot"], address, row)
+        check_opening(json.loads(result.stdout)["snapshot"], address, row, plan)
 
 
 def submit(sdk, guest, out, private, plan, capture_driver=None):

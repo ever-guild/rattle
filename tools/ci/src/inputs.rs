@@ -122,9 +122,12 @@ pub fn labels(p: &str) -> Option<&'static [&'static str]> {
                 | "shellnet-boundaries.json" => &["shellnet"],
                 "avm_probe.py" | "probe_stand.py" => &["probe_helpers"],
                 "partition_candidates.py" => &["probe_tests", "shellnet"],
-                "avm_probe_test.py" | "shellnet_opening_test.py" | "shellnet_probe.py" => {
-                    &["probe_tests"]
-                }
+                "avm_probe_test.py"
+                | "shellnet_opening_test.py"
+                | "shellnet_probe.py"
+                | "avm_payments.py"
+                | "probe_window.py"
+                | "shellnet-limits.json" => &["probe_tests"],
                 "avm-limits.sh" | "probe_limits.py" => &["avm_limits"],
                 _ => &["contract"],
             }

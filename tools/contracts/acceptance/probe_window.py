@@ -32,7 +32,7 @@ def block_times(snapshots):
     return times
 
 
-def derive(plan, history, snapshots):
+def derive(plan, history, snapshots, *, published=False):
     """Bind each request, delivery and callback to its observed block and time."""
     doc = copy.deepcopy(plan)
     blocks = read(history / "history.json")["blockAssertions"]
@@ -60,7 +60,11 @@ def derive(plan, history, snapshots):
         receive = delivery(request, target, "internal")
         callback = delivery(emitted(receive, target, sender, request), sender, "internal")
         ids = [block["blockId"] for block in (origin, receive, callback)]
-        call.update(messageId=request, blockIds=ids, times=[times[key] for key in ids])
+        call.update(messageId=request, times=[times[key] for key in ids])
+        if doc["schema"] != "wc/avm-limits/1":
+            call["blockIds"] = ids
+    if published:
+        require(plan == doc, "Published request IDs or delivery times differ")
     return doc
 
 

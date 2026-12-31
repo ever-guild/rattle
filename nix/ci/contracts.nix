@@ -137,6 +137,9 @@ in {
 
   contracts-probes = run "rattle-contract-probes" [
     (acceptance "avm_probe_test.py")
+    (acceptance "avm_payments.py")
+    (acceptance "probe_window.py")
+    (acceptance "shellnet-limits.json")
     (acceptance "shellnet_opening_test.py")
     (acceptance "avm_probe.py")
     (acceptance "partition_candidates.py")
