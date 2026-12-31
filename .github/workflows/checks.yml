@@ -429,7 +429,11 @@ jobs:
           export SDK_077="$SDK_SOURCE"
           export SDK_SOURCE="$RUNNER_TEMP/sdk-080"
           bash ../../.github/scripts/avm-sdk.sh 0.8.0 "$SDK_SOURCE"
+          acceptance/avm-open.sh --fetch --avm-1-2
+          acceptance/avm-open.sh --build-only --avm-1-2
           bash acceptance/avm-fees.sh "$RUNNER_TEMP/sdk-probe-12"
+          python3 -B acceptance/probe_compare.py --sdk-run "$RUNNER_TEMP/sdk-probe-12/shellnet-avm12" \
+            --stand "$PWD/target/avm-open/avm12/debug/rattle-avm-stand" --plan acceptance/shellnet-avm12.json
       - name: Check AVM limits
         if: contains(fromJSON(env.PLAN), 'limits')
         run: |

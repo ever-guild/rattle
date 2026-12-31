@@ -1,4 +1,4 @@
-{ pkgs, tools, sdk, rust, run, guestEnv, guestBuilder, acceptance, adapter, hostStand }:
+{ pkgs, tools, sdk, rust, run, guestEnv, guestBuilder, acceptance, adapter, hostStand, hostStand12 }:
 
 let
   common = map acceptance [ "avm-start.bash" "avm-remote.bash" ];
@@ -53,9 +53,9 @@ let
       cp "$work/settlement.json" "$out/"
     '';
   fees = run "rattle-avm-fees" (peers ++ probes ++ (map acceptance [
-    "avm-probe.sh" "avm-fees.sh" "probe_meter_test.py"
+    "avm-probe.sh" "avm-fees.sh" "probe_meter_test.py" "probe_compare.py" "partition_candidates.py"
     "shellnet-probe.json" "shellnet-avm12.json" "shellnet-thresholds.json"
-  ]) ++ [ (adapter "probe") ]) [ tools.rust199 ] ''
+  ]) ++ [ (adapter "probe") (adapter "stand/check.py") ]) [ tools.rust199 ] ''
     ${guestEnv}
     export SDK_077="$SDK_SOURCE"
     export SDK_SOURCE="${sdk.sdk080}"
@@ -63,6 +63,9 @@ let
     export AVM_GUEST_BUILDER="${guestBuilder sdk.sdk080}/bin/avm-contract-build"
     export AVM_STABLE_WORKDIR=yes
     bash "$src/tools/contracts/acceptance/avm-fees.sh" "$TMPDIR/fees"
+    python3 -B "$src/tools/contracts/acceptance/probe_compare.py" --sdk-run "$TMPDIR/fees/shellnet-avm12" \
+      --stand "${hostStand12}/bin/rattle-avm-stand" --plan "$src/tools/contracts/acceptance/shellnet-avm12.json" \
+      > "$out/split-model.json"
     for plan in shellnet-avm12 shellnet-thresholds; do
       cp "$TMPDIR/fees/$plan/payments.json" "$out/$plan.json"
     done

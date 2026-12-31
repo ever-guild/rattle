@@ -560,7 +560,7 @@ python3 -B acceptance/probe_meter_test.py "$run/probe"
 SDK_SOURCE="$run/sdk" acceptance/avm-probe.sh "$run/boundary" --avm-1-2 --boundaries
 ```
 
-Each payment sends five base units. One SHELL buys 1,000,000 FUEL and costs 1,000,000,000 base units. A paid delivery adds 1,753 units of work per final memory page. The checker compares the unused reserve with the receiver credit or refusal refund. Same-DApp calls stay local on this stand. They give no evidence of a paid split
+Each payment sends five base units. One SHELL buys 1,000,000 FUEL and costs 1,000,000,000 base units. A paid delivery adds 1,753 units of work per final memory page. The checker compares the unused reserve with the receiver credit or refusal refund. Same-DApp calls stay local on this stand. [Replay the same inputs with a local split](adapters/acki/stand/README.md#compare-the-avm-12-probe)
 
 ### Repeat the Shellnet experiment
 

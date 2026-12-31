@@ -4,23 +4,32 @@ set -euo pipefail
 umask 077
 here=$(cd "$(dirname "$0")" && pwd)
 adapter="$here/../adapters/acki"
-sdk=$(realpath -e "${SDK_SOURCE:?Set SDK_SOURCE to the extracted Linux x86_64 SDK 0.7.7}")
+sdk=$(realpath -e "${SDK_SOURCE:?Set SDK_SOURCE to the extracted Linux x86_64 SDK}")
+profile_args=()
+features=()
+if [[ $# == 2 && $2 == --avm-1-2 && ( $1 == --build-only || $1 == --fetch ) ]]; then
+  profile_args=(--avm-1-2)
+  features=(--features avm12)
+  set -- "$1"
+fi
 if [[ $# != 1 && ! ( $# == 3 && ( $2 == --wasm || $2 == --reference || $2 == --reserves ) ) &&
       ! ( $# == 4 && $2 == --routes ) ]]; then
-  echo "usage: $0 --fetch | --build-only | OUT [--wasm WASM | --reference ROUTING_DIR | --reserves PAYMENT_DIR | --routes HISTORY INDEX_SHA256]" >&2
+  echo "usage: $0 --fetch [--avm-1-2] | --build-only [--avm-1-2] | OUT [--wasm WASM | --reference ROUTING_DIR | --reserves PAYMENT_DIR | --routes HISTORY INDEX_SHA256]" >&2
   exit 2
 fi
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 # Stage only files covered by the pinned release manifest. Do not copy SDK binaries
 # or Cargo configuration into the host build.
-python3 - "$sdk" "$work" "$1" "$#" <<'PY'
+python3 - "$sdk" "$work" "$1" "$#" "${profile_args[@]}" <<'PY'
 import hashlib
 from pathlib import Path
 import sys
 sdk, work = map(Path, sys.argv[1:3])
 manifest = (sdk / "SHA256SUMS").read_bytes()
-if hashlib.sha256(manifest).hexdigest() != "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff":
+expected = ("4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00" if sys.argv[5:] else
+            "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff")
+if hashlib.sha256(manifest).hexdigest() != expected:
     raise SystemExit("Unexpected SDK manifest")
 build_guest = sys.argv[3] not in ("--fetch", "--build-only") and sys.argv[4] == "1"
 for line in manifest.decode().splitlines():
@@ -41,7 +50,11 @@ for line in manifest.decode().splitlines():
 PY
 cp -R "$adapter/stand" "$work/stand"
 chmod -R u+w "$work/stand"
-python3 "$work/stand/profile.py" "$work/profile" > "$work/stand/src/prices.rs"
+if (( ${#profile_args[@]} )); then
+  cp "$work/stand/Cargo.avm12.lock" "$work/stand/Cargo.lock"
+  sed -i 's/=48.0.8/=48.0.12/' "$work/stand/Cargo.toml"
+fi
+python3 "$work/stand/profile.py" "$work/profile" "${profile_args[@]}" > "$work/stand/src/prices.rs"
 manifest="$work/stand/Cargo.toml"
 host_cargo() {
   RUSTUP_HOME="${AVM_HOST_RUSTUP_HOME:-${RUSTUP_HOME:-$HOME/.rustup}}" cargo +1.98.0 "$@"
@@ -51,13 +64,14 @@ if [[ $1 == --fetch ]]; then
   exit
 fi
 target="${AVM_OPEN_TARGET_DIR:-$here/../target/avm-open}"
+if (( ${#profile_args[@]} )); then target="$target/avm12"; fi
 build_stand() {
   if [[ -n ${AVM_HOST_STAND:-} ]]; then
     mkdir -p "$target/debug"
     cp "$AVM_HOST_STAND" "$target/debug/rattle-avm-stand"
     return
   fi
-  host_cargo build --locked --offline --manifest-path "$manifest" --target-dir "$target"
+  host_cargo build --locked --offline "${features[@]}" --manifest-path "$manifest" --target-dir "$target"
 }
 if [[ $1 == --build-only && $# == 1 ]]; then
   build_stand

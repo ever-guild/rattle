@@ -86,6 +86,7 @@ let
     (map (name: acceptance "${name}_test.py") inspectionModules);
   adapter = path: "tools/contracts/adapters/acki/${path}";
   hostStand = import ./host.nix { inherit pkgs root tools sdk; };
+  hostStand12 = import ./host.nix { inherit pkgs root tools sdk; avm12 = true; };
 
   guestEnv = ''
     export AVM_SDK_LOADER="${sdkLoader}"
@@ -158,5 +159,5 @@ in {
   };
 
 } // import ./avm.nix {
-  inherit pkgs tools sdk rust run guestEnv guestBuilder acceptance adapter hostStand;
+  inherit pkgs tools sdk rust run guestEnv guestBuilder acceptance adapter hostStand hostStand12;
 }

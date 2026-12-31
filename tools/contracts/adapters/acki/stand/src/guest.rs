@@ -7,6 +7,11 @@ use wasmtime::{Config, Engine, Instance, Module, Store, StoreLimitsBuilder};
 
 include!("prices.rs");
 
+#[cfg(feature = "avm12")]
+pub const UNIT: u128 = avm_config::whole_shells(1);
+#[cfg(not(feature = "avm12"))]
+pub const UNIT: u128 = 1;
+
 pub fn compile(bytes: &[u8]) -> Result<Module> {
     let mut config = Config::new();
     config
@@ -217,7 +222,8 @@ pub fn invoke(
     let input = input(case, account, msg)?;
     let (result, fuel, pages) = execute(module, &input, budget)?;
     let memory_units = pages * PAGE_PRICE;
-    let required = (u128::from(fuel) + u128::from(memory_units)).div_ceil(u128::from(scale));
+    let required =
+        ((u128::from(fuel) + u128::from(memory_units)) * UNIT).div_ceil(u128::from(scale));
     let (status, send) = output(&result, account, matches!(msg, MessageView::External(_)))?;
     let receipt = json!({
         "message_id": hex::encode(avm_message_codec::message_hash(msg)),

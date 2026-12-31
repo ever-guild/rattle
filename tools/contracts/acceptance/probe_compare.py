@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Replay the SDK probe on the local router and optionally check audited Shellnet observations."""
 import argparse
+from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -8,12 +9,13 @@ import subprocess
 import sys
 import tempfile
 
-from avm_probe import payments, require, schedule
+from blake3 import blake3
+from avm_probe import AVM12, UNIT, delivery_charge, payments, require, schedule
 from partition_candidates import audit, candidates
 from probe_stand import check, frame, read, trace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "adapters/acki/stand"))
-from check import check_execution, check_images
+from check import check_execution, check_images, check_view_change
 
 
 def capture(root, cases):
@@ -32,8 +34,40 @@ def capture(root, cases):
                 external=[frame(trace(root, c["case"])[0])[2].hex() for c in cases])
 
 
+def split_charge(call, mode):
+    """Check a local change of view against the SDK control for the same input."""
+    split = call["split"]
+    check_view_change(call, split)
+    require(split["fixed"] == call["fixed"] and split["sender_rent"] == call["sender_rent"]
+            and split["storage"] == call["storage"], "Split changed fixed fees or rent")
+    origin, receiver, callback = split["guests"]
+    charge = delivery_charge("remote", mode)
+    local = call["settlement"]
+    budget = local["reserve"] * 1_000_000 // UNIT
+    require(origin == call["guests"][0] and receiver == dict(call["guests"][1], fuel_budget=budget)
+            and charge == (receiver["fuel_used"] + receiver["pages"] * 1753) * 1000
+            and callback["status"] == local["callback_status"] and callback["fuel_budget"] == 1_000_000,
+            "Split execution or meter differs")
+    refund = {"2": local["reserve"] + 5 - charge} if local["status"] else {}
+    require(split["settlement"] == dict(local, free=False, charged=charge,
+                                        unused=local["reserve"] - charge, returned=refund),
+            "Wrong split reserve or refund")
+    wire = bytes.fromhex(call["callback"]["wire"])
+    if refund:
+        wire = wire[:-16] + refund["2"].to_bytes(16, "little")
+    require(frame(callback)[2] == wire and callback["message_id"] == blake3(wire).hexdigest()
+            and split["callback"] == dict(wire=wire.hex(), message_id=callback["message_id"])
+            and callback["output"] == call["guests"][2]["output"],
+            "Split callback changed the cause, refund or handler output")
+    accounts = deepcopy(call["accounts"])
+    accounts[local["beneficiary"]]["balances"]["2"] -= charge
+    require(split["accounts"] == accounts, "Wrong split balance or state")
+    return charge
+
+
 def compare(root, stand, plan, history=None):
-    sdk = check(root, boundaries=plan["schema"] == "wc/avm-probe/2")
+    avm12 = plan["schema"] == AVM12
+    sdk = check(root, boundaries=plan["schema"] == "wc/avm-probe/2", avm12=avm12)
     cases = sdk["cases"]
     wasm = root / "contract.wasm"
     expected = payments(plan, wasm.read_bytes())
@@ -54,7 +88,8 @@ def compare(root, stand, plan, history=None):
     for i, (case, call, want, args) in enumerate(zip(
             cases, model["calls"], expected["calls"], schedule(plan["schema"]), strict=True)):
         name = case["case"]
-        peer, _, reserve = args
+        peer, mode, reserve = args
+        charged = delivery_charge(peer, mode) if avm12 else int(peer == "remote")
         journal = read(root, name + "-journal")
         memory = json.loads(
             (root / f"{name}-memory.jsonl").read_bytes())["runs"]
@@ -64,8 +99,8 @@ def compare(root, stand, plan, history=None):
         refund = want["callback"]["value"]
         returned = int(refund[0]["amount"]) if refund else 0
         beneficiary = settled["sender" if settled["status"] else "receiver"]
-        require(settled["beneficiary"] == beneficiary and settled["charged"] == int(peer == "remote")
-                and settled["unused"] == reserve - int(peer == "remote")
+        require(settled["beneficiary"] == beneficiary and settled["charged"] == charged
+                and settled["unused"] == reserve - charged
                 and settled["free"] == (peer == "local") and settled["reserve"] == reserve
                 and settled["status"] == case["paymentStatus"] == want["callback"]["remoteStatus"]
                 and settled["callback_status"] == case["handlerStatus"]
@@ -79,6 +114,8 @@ def compare(root, stand, plan, history=None):
         verified.append({"case": name, "reserve": reserve, "remoteStatus": settled["status"],
                          "refund": returned, "sdkHandlerStatus": case["handlerStatus"],
                          "sdkReceiverFuel": call["guests"][1]["fuel_used"]})
+        if avm12 and peer == "local":
+            verified[-1]["modelSplitCharge"] = split_charge(call, mode)
     return {"schema": "wc/avm-probe-comparison/1", "cases": verified, "guestExecutions": 3 * len(cases),
             "provider": candidates(history) if history is not None else None,
             "networkHandlerStatus": "unknown", "networkFuel": "unknown", "targetSplit": "unobserved"}
