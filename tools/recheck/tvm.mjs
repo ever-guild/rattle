@@ -36,7 +36,7 @@ export function add42(raw) {
 const add42Sha256 = '63e2e7ae150dec09f7e443f215f6b184f262ae57948cc7a2983b44e934daa672'
 const vectorsSha256 = '72c27fb53859fbd7eb5607c5dca4117698f0dc801f4549e4b51e21f1e52fa621'
 
-// Each case binds the listing, trace and moves to the same input.
+// Each case binds the listing, trace, moves and outcome to the same input.
 // Keep the operands, stack and budgets of the published example fixed.
 export function cp0(raw, vectors, mixed) {
     const example = add42(raw)
@@ -49,12 +49,13 @@ export function cp0(raw, vectors, mixed) {
     requireCheck(fixed.length === 24 && cases.length === 280, 'Incomplete CP0 corpus')
     const files = { ...generated, ...batch(cases) }
     const names = ['Literal', 'Listing', 'Execution', 'Batch']
-    for (const [i] of cases.entries()) names.push('Literal' + i, 'Listing' + i, 'Execution' + i, 'Trial' + i)
+    for (const [i] of cases.entries()) names.push('Literal' + i, 'Listing' + i, 'Execution' + i, 'Trial' + i, 'Outcome' + i)
     requireCheck(names.length === Object.keys(files).length && names.every(name => Object.hasOwn(files, name)),
         'Missing or unexpected CP0 proof file')
     return {
         files,
-        sources: ['Lib', 'P01', 'Boundaries', 'P02', 'DecodeBoundaries', 'P03', 'P04', 'P05', 'Moves', ...names]
+        sources: ['Lib', 'P01', 'Boundaries', 'P02', 'DecodeBoundaries', 'P03', 'P04', 'P05', 'Moves',
+            'P06', 'P07', 'P08', 'P09', 'Published', ...names]
             .map(name => 'src/' + name + '.antt'),
         evidence: {
             ...example.evidence, vectorsSha256, mixedSha256: sha256(mixed), cases: cases.length,

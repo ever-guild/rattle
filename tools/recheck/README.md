@@ -6,7 +6,7 @@ The [release workflow](../../.github/workflows/release.yml) checks one commit. U
 
 Start with `report.json`. A blocked run records the last step. Its output and error logs sit beside the report. The AnTT regression check also writes `progress.jsonl` before and after each command. A progress entry alone gives no verdict
 
-- [Source](run.mjs) checks the TVM, WASM, contract and x86 statements in [claims.json](claims.json). The [TVM check](tvm.mjs) covers the [five arithmetic obligations](../../tvm-model/CLAIM.md), the exact inputs for `add42` and the listing, trace and moves of all 280 programs
+- [Source](run.mjs) checks the TVM, WASM, contract and x86 statements in [claims.json](claims.json). The [TVM check](tvm.mjs) covers the [arithmetic rules](../../tvm-model/CLAIM.md), the exact inputs for `add42` and the listing, trace, moves and outcome of each of the 280 programs
 - [Native](native.mjs) rechecks the generated Rattle proofs. The native library allows `Prim.Axiom.ac` and `Prim.Axiom.lem`. Each selected statement must report `axioms: none`
 - [WASM](wasm.mjs) checks the installed examples. The `fare` group covers both fares. A certificate describes one program and its assumptions. General builds still report `proof: unchecked`
 - [AnTT](gate.mjs) runs the regressions for [eight records](cases.mjs) and checks their status in the [soundness record](../../antt/docs/soundness-record.md). An open record or a missing case blocks publication
