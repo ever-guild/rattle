@@ -1,0 +1,48 @@
+from Prim.Native.Nat use ◌+◌
+from native.Bool use leb
+from native.List use get_elem?, set, drop, take, length
+from native.Int use ℤ, 𝟘, 𝟙, neg, neg_succ, ◌*◌, ◌/◌, ltb, eqb
+from std.Bool use Bool, cond
+from std.List use ◌∷◌, ◌++◌
+from std.Option use some, none
+from tvm.Values use fits
+from tvm.GetterDecode use Op, exchange, swap-two, swap-three, rotate, duplicate, pop, remove,
+    null-if-zero, multiply, mul-div, absolute, sign, nonnegative
+from tvm.GetterState use Action, State, Stack, put, number, absent
+
+abbrev pub checked : State → ℤ → Stack → Action
+checked s n xs = cond (fits n) (put s (number n ∷ xs)) none
+
+-- Both stack and operands are top-first. The fused operation preserves the
+-- entire wide product and applies the range test only to the quotient.
+abbrev pub scaled : Bool → ℤ → ℤ → ℤ → ℤ
+scaled ceil x y z = cond ceil (neg (neg (x * y) / z)) ((x * y) / z)
+
+abbrev pub arithmetic : Op → State → Stack → Action
+arithmetic multiply s (number y ∷ number x ∷ xs) = checked s (x * y) xs
+arithmetic (mul-div mode) s (number z ∷ number y ∷ number x ∷ xs) =
+    cond (ltb 𝟘 z) (checked s (scaled mode x y z) xs) none
+arithmetic absolute s (number n ∷ xs) = checked s (cond (ltb n 𝟘) (neg n) n) xs
+arithmetic sign s (number n ∷ xs) =
+    checked s (cond (ltb 𝟘 n) 𝟙 (cond (eqb n 𝟘) 𝟘 (neg_succ 0))) xs
+arithmetic nonnegative s (number n ∷ xs) = checked s (cond (ltb n 𝟘) 𝟘 (neg_succ 0)) xs
+arithmetic _ _ _ = none
+
+abbrev pub shuffle : Op → State → Stack → Action
+shuffle (exchange i j) s xs = elim (get_elem? xs i) [
+    none ↦ none
+  | some a ↦ elim (get_elem? xs j) [
+        none ↦ none | some b ↦ put s (set (set xs i b) j a)
+    ]
+    ]
+shuffle duplicate s (x ∷ xs) = put s (x ∷ x ∷ xs)
+shuffle (pop i) s (x ∷ xs) =
+    cond (leb i (length xs)) (put s (drop 1 (set (x ∷ xs) i x))) none
+shuffle rotate s (x ∷ y ∷ z ∷ xs) = put s (z ∷ x ∷ y ∷ xs)
+shuffle swap-two s (a ∷ b ∷ c ∷ d ∷ xs) = put s (d ∷ a ∷ c ∷ b ∷ xs)
+shuffle swap-three s (a ∷ b ∷ c ∷ d ∷ e ∷ xs) = put s (e ∷ a ∷ b ∷ d ∷ c ∷ xs)
+shuffle (remove n k) s xs =
+    cond (leb (n + k) (length xs)) (put s (take k xs ++ drop (n + k) xs)) none
+shuffle null-if-zero s (number n ∷ xs) =
+    put s (number n ∷ cond (eqb n 𝟘) (absent ∷ xs) xs)
+shuffle _ _ _ = none

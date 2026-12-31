@@ -11,3 +11,5 @@ pub mod P07
 pub mod P08
 pub mod P09
 pub mod Published
+pub mod GetterEffects
+pub mod Getters

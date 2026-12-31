@@ -66,6 +66,18 @@ On the second application step of `positions`, require exit `4` at `/audit/consi
 
 Restore the original rule, require a match and replay the recorded failure by run ID
 
+### Check a compiled getter
+
+Use [the TVM getter profile](tvm.spec.md#t5-compiled-evaa-getters) to check the calls behind the aligned snapshot, including the selected rates and the missing asset
+
+Run [the reference build](../tools/tolk/research/evaa/reference/check.sh) with `--capture NEW_DIRECTORY` to retain the FunC and Tolk compiler outputs, the accounts Acton mounted and the six [getter observations](../tools/tolk/research/evaa/reference/getters.tolk.in) per build
+
+[Prove a single call](../tvm-model/README.md#prove-an-evaa-getter) from its code and storage, then check its stack and gas against the two independent VM runs and Acton
+
+The [getter proof](../tvm-model/CLAIM.md#compiled-evaa-getters) applies to these twelve read-only calls, while the reconciliation proof still starts at the two delivered snapshots
+
+Keep `tolkEquivalence=not-proved` in the Tolk report
+
 ### Limits of the comparison
 
 The ports keep dictionaries, signed principals and referenced cells inside the local TVM

@@ -24,9 +24,20 @@ _FILES = {
     "limits": [
         "tools/tolk/tests/acceptance.ts",
     ],
+    "evaa_getters": [
+        "tools/tolk/research/evaa/Acton.toml",
+        "tools/tolk/research/evaa/LICENSE.md",
+        "tools/tolk/research/evaa/tests/books.tolk",
+        "tools/tolk/research/evaa/reference/check.sh",
+        "tools/tolk/research/evaa/reference/getters.tolk.in",
+        "tools/tolk/research/evaa/reference/positions.tolk.in",
+        "tools/tolk/research/evaa/reference/package.json",
+        "tools/tolk/research/evaa/reference/package-lock.json",
+    ],
     "machine": [
         "spec/tvm.spec.md",
         "spec/k.spec.md",
+        ".github/scripts/tolk-tools.sh",
     ],
     "notes": [
         ".github/scripts/release.test.mjs",
@@ -109,7 +120,7 @@ _COMPONENTS = {
     "contracts_probes": ["contract", "routing_helpers", "probe_helpers", "probe_tests"],
     "compiler": ["antt_source", "native"],
     "models": ["compiler", "tolk", "runner", "package"],
-    "tolk": ["shared", "runtime", "tolk_ci"],
+    "tolk": ["shared", "runtime", "tolk_ci", "evaa_getters"],
     "release": ["release_ci", "tolk_ci", "package"],
     "wasm_runtime": ["kernels", "compiler", "notes", "runner", "wasm_ci", "wasm_fixture", "host"],
 }
@@ -152,8 +163,11 @@ def ci_graph():
             files = files + native.glob([".github/scripts/*.py"], exclude = _FILES["package"], allow_empty = True)
         if name == "runtime":
             files = files + native.glob(["tools/tolk/src/**/*.ts"], exclude = _FILES["shared"], allow_empty = True)
+        if name == "evaa_getters":
+            files = files + native.glob(["tools/tolk/research/evaa/contracts/**"], allow_empty = True)
         if name == "machine":
             files = files + native.glob(["tools/tvm/**/*.ts"], exclude = ["tools/tvm/node_modules/**"], allow_empty = True)
+            files = files + ["evaa_getters"]
         native.filegroup(name = name, srcs = files)
     for name, deps in _COMPONENTS.items():
         native.filegroup(name = name, srcs = deps)

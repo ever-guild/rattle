@@ -1,0 +1,111 @@
+from Prim.Native.Nat use ℕ, zero, suc, log2, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌
+from native.Bool use eqb, leb, ltb
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from tvm.GetterHeap use Heap, Row, Cursor, lookup, field, start, skip
+
+pub record Label : Type 0 where
+    pub width : ℕ
+    pub bits : ℕ
+    pub used : ℕ
+
+abbrev pub read-label : ℕ → ℕ → Row → ℕ → ℕ → Option Label
+read-label left p r n repeated =
+    let same = ltb repeated 2 in
+    let used = cond same p (p + n) in
+    let x = cond same (repeated * (2 ^ n - 1)) (field r p n) in
+    cond (leb n left && leb used r.width)
+        (some (record { width = n; bits = x; used = used })) none
+
+-- Short form is a unary count followed by that many literal bits.
+abbrev pub unary : ℕ → Row → ℕ → Option ℕ
+unary zero _ _ = none
+unary (suc fuel) r p =
+    cond (ltb p r.width)
+        (cond (eqb (field r p 1) 0) (some (p - 1)) (unary fuel r (suc p))) none
+
+abbrev pub label : Row → ℕ → Option Label
+label r n =
+    let len = cond (eqb n 0) 0 (suc (log2 n)) in
+    cond (eqb (field r 0 1) 0)
+        (elim (unary (suc n) r 1) [
+            none ↦ none | some k ↦ read-label n (2 + k) r k 2
+        ])
+        (cond (eqb (field r 1 1) 0)
+            (read-label n (2 + len) r (field r 2 len) 2)
+            (read-label n (3 + len) r (field r 3 len) (field r 2 1)))
+
+pub record Result : Type 0 where
+    pub path : List ℕ
+    pub leaf : Option Cursor
+
+abbrev pub visit : ℕ → Option Cursor → Option Result
+visit i s = some (record { path = [ i ]; leaf = s })
+
+abbrev pub prepend : ℕ → Option Result → Option Result
+prepend _ none = none
+prepend i (some r) = some (record r { path = i ∷ r.path })
+
+-- The high bits of the remaining key select the label and then one edge.
+-- A mismatch is an observed absence, distinct from an unsupported trie.
+abbrev pub search : ℕ → Heap → ℕ → ℕ → ℕ → Option Result
+search zero _ _ _ _ = none
+search (suc fuel) h i n k = elim (lookup h i) [
+    none ↦ none
+  | some r ↦ elim (label r n) [
+        none ↦ none
+      | some x ↦
+        let left = n - x.width in
+        let prefix = k / (2 ^ left) % (2 ^ x.width) in
+        cond (eqb prefix x.bits)
+            (cond (eqb left 0) (visit i (some (skip (start i r) x.used)))
+                (elim r.refs [
+                    a ∷ b ∷ [] ↦
+                        let bit = k / 2 ^ (left - 1) % 2 in
+                        let next = cond (eqb bit 0) a b in
+                        cond (eqb x.used r.width)
+                            (prepend i (search fuel h next (left - 1) k)) none
+                  | _ ↦ none
+                ]))
+            (visit i none)
+        ]
+    ]
+
+-- Compare the exact ordered trees when a load uses a different index.
+-- The decoder admits at most 64 edges below a root.
+abbrev pub same-refs : (ℕ → ℕ → Bool) → List ℕ → List ℕ → Bool
+same-refs _ [] [] = true
+same-refs f (x ∷ xs) (y ∷ ys) = f x y && same-refs f xs ys
+same-refs _ _ _ = false
+
+abbrev pub same : ℕ → Heap → ℕ → ℕ → Bool
+same zero _ _ _ = false
+same (suc d) h a b =
+    cond (eqb a b) true
+        (elim (lookup h a) [
+            none ↦ false
+          | some x ↦ elim (lookup h b) [
+                none ↦ false
+              | some y ↦ eqb x.width y.width && eqb x.bits y.bits &&
+                    same-refs (same d h) x.refs y.refs
+            ]
+        ])
+
+abbrev pub seen : Heap → ℕ → List ℕ → Bool
+seen _ _ [] = false
+seen h i (x ∷ xs) = cond (same 65 h i x) true (seen h i xs)
+
+pub record Meter : Type 0 where
+    pub paid : ℕ
+    pub loaded : List ℕ
+
+abbrev pub debit : Meter → ℕ → Meter
+debit m n = record m { paid = m.paid + n }
+
+abbrev pub loads : Heap → List ℕ → Meter → Meter
+loads _ [] m = m
+loads h (x ∷ xs) m =
+    let t = cond (seen h x m.loaded) (debit m 25)
+        (record { paid = m.paid + 100; loaded = x ∷ m.loaded }) in
+    loads h xs t

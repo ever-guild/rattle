@@ -1,6 +1,8 @@
 import { Ajv2020 } from 'ajv/dist/2020.js'
 import { openBundle, publish } from './files.ts'
 import { replayProof } from './proof.ts'
+import { replayGetter } from './getter/bundle.ts'
+import { isGetter } from './getter/validate.ts'
 import { execFileSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -150,7 +152,9 @@ function replayRun(bytes: Buffer) {
 }
 
 export function replay(bundle: string, pin: string, fiftPin?: string) {
-    const { index, expected, records } = openBundle(bundle, pin)
+    const opened = openBundle(bundle, pin)
+    const { index, expected, records } = opened
+    if (isGetter(records[expected.indexOf('request.json')])) return replayGetter(bundle, pin, opened, fiftPin)
     if (index.schema === 'tvm.index.v1') return replayProof(bundle, pin, expected, records, fiftPin)
     const isRun = index.schema === 'tvm.run-index.v1'
     if (isRun) {

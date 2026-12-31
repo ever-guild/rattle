@@ -1,0 +1,504 @@
+[
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "func-supplier",
+    "build": "func",
+    "account": "supplier",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:9b69cea0a69366ef4ce61526c3b497787b797415c1214a9d4484e56a96f73b97",
+    "balance": "9999999979399",
+    "method": "get_asset_principal",
+    "methodId": 79099,
+    "args": [
+      "42"
+    ],
+    "code": {
+      "sha256": "21766c8d4a8b1ffcd8f2affa657aeae3e8eb41d6f2903791e6bc2cf64204fe65",
+      "rootHash": "fc687eee58f858f7185ff3d4c52801a84f6d358a3481776f1d099228b854f598",
+      "byteLength": 7706,
+      "depth": 15,
+      "cells": 244
+    },
+    "data": {
+      "sha256": "2b302c1c257cecacc6e8c8b095ad2b7a4fff9fa62f2305d2515fa14a1829de62",
+      "rootHash": "53d0e1a784170eceee3b70a92d9d8cd25443f5cbdaf42d412caeb9bca5f4bb2b",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "8ab91dc409d8964aac8ff3e5f7d52ff928750a638eaeffa9ee9d9c397898c3f7",
+    "acton": {
+      "methodId": 79099,
+      "exitCode": 0,
+      "gasConsumed": "3406",
+      "stack": [
+        "254"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "func-borrower",
+    "build": "func",
+    "account": "borrower",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:d200e1c8f554630fe7591125988513bcdc533b3d29163d205404ba007618f003",
+    "balance": "9999999979399",
+    "method": "get_asset_principal",
+    "methodId": 79099,
+    "args": [
+      "42"
+    ],
+    "code": {
+      "sha256": "21766c8d4a8b1ffcd8f2affa657aeae3e8eb41d6f2903791e6bc2cf64204fe65",
+      "rootHash": "fc687eee58f858f7185ff3d4c52801a84f6d358a3481776f1d099228b854f598",
+      "byteLength": 7706,
+      "depth": 15,
+      "cells": 244
+    },
+    "data": {
+      "sha256": "e64f239fcc4032309d65838e9a07d24ca3eba9946d97bb1b09009df655493d94",
+      "rootHash": "9a5be56ac684affdc5dd33d4f39a7ccbfdacec3ebbdaffe4402e8d210d216162",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "5e04b0ddcd992cc0f40af6a3b6250f40e93be05ce6b46a4f54263797d0848274",
+    "acton": {
+      "methodId": 79099,
+      "exitCode": 0,
+      "gasConsumed": "3406",
+      "stack": [
+        "-1"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "func-missing",
+    "build": "func",
+    "account": "supplier",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:9b69cea0a69366ef4ce61526c3b497787b797415c1214a9d4484e56a96f73b97",
+    "balance": "9999999979399",
+    "method": "get_asset_principal",
+    "methodId": 79099,
+    "args": [
+      "43"
+    ],
+    "code": {
+      "sha256": "21766c8d4a8b1ffcd8f2affa657aeae3e8eb41d6f2903791e6bc2cf64204fe65",
+      "rootHash": "fc687eee58f858f7185ff3d4c52801a84f6d358a3481776f1d099228b854f598",
+      "byteLength": 7706,
+      "depth": 15,
+      "cells": 244
+    },
+    "data": {
+      "sha256": "2b302c1c257cecacc6e8c8b095ad2b7a4fff9fa62f2305d2515fa14a1829de62",
+      "rootHash": "53d0e1a784170eceee3b70a92d9d8cd25443f5cbdaf42d412caeb9bca5f4bb2b",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "54628f8da73b616e8cffbc24a537b2ce52722cd54bf97b8b669c0d5c471c2d43",
+    "acton": {
+      "methodId": 79099,
+      "exitCode": 0,
+      "gasConsumed": "3408",
+      "stack": [
+        "0"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "func-supply-round",
+    "build": "func",
+    "account": "supplier",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:9b69cea0a69366ef4ce61526c3b497787b797415c1214a9d4484e56a96f73b97",
+    "balance": "9999999979399",
+    "method": "getAccountAssetBalance",
+    "methodId": 85756,
+    "args": [
+      "42",
+      "1250000000000",
+      "1000000000000"
+    ],
+    "code": {
+      "sha256": "21766c8d4a8b1ffcd8f2affa657aeae3e8eb41d6f2903791e6bc2cf64204fe65",
+      "rootHash": "fc687eee58f858f7185ff3d4c52801a84f6d358a3481776f1d099228b854f598",
+      "byteLength": 7706,
+      "depth": 15,
+      "cells": 244
+    },
+    "data": {
+      "sha256": "2b302c1c257cecacc6e8c8b095ad2b7a4fff9fa62f2305d2515fa14a1829de62",
+      "rootHash": "53d0e1a784170eceee3b70a92d9d8cd25443f5cbdaf42d412caeb9bca5f4bb2b",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "c8944ca75d3e717d7accbd46152d7558faa822b11a1af266dee4184ce27e59c5",
+    "acton": {
+      "methodId": 85756,
+      "exitCode": 0,
+      "gasConsumed": "4545",
+      "stack": [
+        "317"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "func-borrow-round",
+    "build": "func",
+    "account": "borrower",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:d200e1c8f554630fe7591125988513bcdc533b3d29163d205404ba007618f003",
+    "balance": "9999999979399",
+    "method": "getAccountAssetBalance",
+    "methodId": 85756,
+    "args": [
+      "42",
+      "1000000000000",
+      "1500000000000"
+    ],
+    "code": {
+      "sha256": "21766c8d4a8b1ffcd8f2affa657aeae3e8eb41d6f2903791e6bc2cf64204fe65",
+      "rootHash": "fc687eee58f858f7185ff3d4c52801a84f6d358a3481776f1d099228b854f598",
+      "byteLength": 7706,
+      "depth": 15,
+      "cells": 244
+    },
+    "data": {
+      "sha256": "e64f239fcc4032309d65838e9a07d24ca3eba9946d97bb1b09009df655493d94",
+      "rootHash": "9a5be56ac684affdc5dd33d4f39a7ccbfdacec3ebbdaffe4402e8d210d216162",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "a21da353024635290ab9128196e7bc1300f4bd92c6d664f7527cef17566c9dec",
+    "acton": {
+      "methodId": 85756,
+      "exitCode": 0,
+      "gasConsumed": "4651",
+      "stack": [
+        "-2"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "func-totals",
+    "build": "func",
+    "account": "master",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:a1c2bb12cade43ae884c99a10e6d1bbccea08b0b84e48fc14b3388c4c5d93f95",
+    "balance": "9999999979399",
+    "method": "get_asset_total_principals",
+    "methodId": 71695,
+    "args": [
+      "42"
+    ],
+    "code": {
+      "sha256": "6cc2a93e317921a93cb442009ba2445f182356b31b810a91735a37acf0804776",
+      "rootHash": "08b54a3ffc6dea19a27b8b1a903fe7a0760c9788aeed782e146bb9d3b13fe6b2",
+      "byteLength": 19052,
+      "depth": 20,
+      "cells": 465
+    },
+    "data": {
+      "sha256": "c64b4038366f79e8beebc51c4ee188657c7f68877633b6a35d1870be556794a1",
+      "rootHash": "0495de047b7fec2e8c97d78eb4111083aa8a4fcd436bf2f95f8577a0eec6055a",
+      "byteLength": 195,
+      "depth": 2,
+      "cells": 4
+    },
+    "requestSha256": "813b3e33e78573f849c17a1ca51581d8671465a26904d80c02ce27f5f62941b5",
+    "acton": {
+      "methodId": 71695,
+      "exitCode": 0,
+      "gasConsumed": "4126",
+      "stack": [
+        "254",
+        "1"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "tolk-supplier",
+    "build": "tolk",
+    "account": "supplier",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:9b69cea0a69366ef4ce61526c3b497787b797415c1214a9d4484e56a96f73b97",
+    "balance": "9999999979399",
+    "method": "get_asset_principal",
+    "methodId": 79099,
+    "args": [
+      "42"
+    ],
+    "code": {
+      "sha256": "94c4cf94799444786c7d483e7c848679d2daaf405797eeef22ed80721165212a",
+      "rootHash": "d95eca2003c23f84b948b5bbbdbb87933c53be284819ca9fd662b92f15b9ba69",
+      "byteLength": 8089,
+      "depth": 15,
+      "cells": 159
+    },
+    "data": {
+      "sha256": "2b302c1c257cecacc6e8c8b095ad2b7a4fff9fa62f2305d2515fa14a1829de62",
+      "rootHash": "53d0e1a784170eceee3b70a92d9d8cd25443f5cbdaf42d412caeb9bca5f4bb2b",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "60dfd524a139b1481a44e943677846bab3c683604538ec450de4cf4b0aa432f1",
+    "acton": {
+      "methodId": 79099,
+      "exitCode": 0,
+      "gasConsumed": "3263",
+      "stack": [
+        "254"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "tolk-borrower",
+    "build": "tolk",
+    "account": "borrower",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:d200e1c8f554630fe7591125988513bcdc533b3d29163d205404ba007618f003",
+    "balance": "9999999979399",
+    "method": "get_asset_principal",
+    "methodId": 79099,
+    "args": [
+      "42"
+    ],
+    "code": {
+      "sha256": "94c4cf94799444786c7d483e7c848679d2daaf405797eeef22ed80721165212a",
+      "rootHash": "d95eca2003c23f84b948b5bbbdbb87933c53be284819ca9fd662b92f15b9ba69",
+      "byteLength": 8089,
+      "depth": 15,
+      "cells": 159
+    },
+    "data": {
+      "sha256": "e64f239fcc4032309d65838e9a07d24ca3eba9946d97bb1b09009df655493d94",
+      "rootHash": "9a5be56ac684affdc5dd33d4f39a7ccbfdacec3ebbdaffe4402e8d210d216162",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "6935405258044a2344cdd98e7c210313d63558bc1c0af9ea4f274750ab8217e6",
+    "acton": {
+      "methodId": 79099,
+      "exitCode": 0,
+      "gasConsumed": "3263",
+      "stack": [
+        "-1"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "tolk-missing",
+    "build": "tolk",
+    "account": "supplier",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:9b69cea0a69366ef4ce61526c3b497787b797415c1214a9d4484e56a96f73b97",
+    "balance": "9999999979399",
+    "method": "get_asset_principal",
+    "methodId": 79099,
+    "args": [
+      "43"
+    ],
+    "code": {
+      "sha256": "94c4cf94799444786c7d483e7c848679d2daaf405797eeef22ed80721165212a",
+      "rootHash": "d95eca2003c23f84b948b5bbbdbb87933c53be284819ca9fd662b92f15b9ba69",
+      "byteLength": 8089,
+      "depth": 15,
+      "cells": 159
+    },
+    "data": {
+      "sha256": "2b302c1c257cecacc6e8c8b095ad2b7a4fff9fa62f2305d2515fa14a1829de62",
+      "rootHash": "53d0e1a784170eceee3b70a92d9d8cd25443f5cbdaf42d412caeb9bca5f4bb2b",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "92f6e9cadeb0e450fc9c5287e147bd88f93020039543fae0e400e5d70500d204",
+    "acton": {
+      "methodId": 79099,
+      "exitCode": 0,
+      "gasConsumed": "3265",
+      "stack": [
+        "0"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "tolk-supply-round",
+    "build": "tolk",
+    "account": "supplier",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:9b69cea0a69366ef4ce61526c3b497787b797415c1214a9d4484e56a96f73b97",
+    "balance": "9999999979399",
+    "method": "getAccountAssetBalance",
+    "methodId": 85756,
+    "args": [
+      "42",
+      "1250000000000",
+      "1000000000000"
+    ],
+    "code": {
+      "sha256": "94c4cf94799444786c7d483e7c848679d2daaf405797eeef22ed80721165212a",
+      "rootHash": "d95eca2003c23f84b948b5bbbdbb87933c53be284819ca9fd662b92f15b9ba69",
+      "byteLength": 8089,
+      "depth": 15,
+      "cells": 159
+    },
+    "data": {
+      "sha256": "2b302c1c257cecacc6e8c8b095ad2b7a4fff9fa62f2305d2515fa14a1829de62",
+      "rootHash": "53d0e1a784170eceee3b70a92d9d8cd25443f5cbdaf42d412caeb9bca5f4bb2b",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "0633a4a20fe3d75186b15dba37c4ab4bc8e3d00e8d592dfca5758361ebcc34eb",
+    "acton": {
+      "methodId": 85756,
+      "exitCode": 0,
+      "gasConsumed": "3549",
+      "stack": [
+        "317"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "tolk-borrow-round",
+    "build": "tolk",
+    "account": "borrower",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:d200e1c8f554630fe7591125988513bcdc533b3d29163d205404ba007618f003",
+    "balance": "9999999979399",
+    "method": "getAccountAssetBalance",
+    "methodId": 85756,
+    "args": [
+      "42",
+      "1000000000000",
+      "1500000000000"
+    ],
+    "code": {
+      "sha256": "94c4cf94799444786c7d483e7c848679d2daaf405797eeef22ed80721165212a",
+      "rootHash": "d95eca2003c23f84b948b5bbbdbb87933c53be284819ca9fd662b92f15b9ba69",
+      "byteLength": 8089,
+      "depth": 15,
+      "cells": 159
+    },
+    "data": {
+      "sha256": "e64f239fcc4032309d65838e9a07d24ca3eba9946d97bb1b09009df655493d94",
+      "rootHash": "9a5be56ac684affdc5dd33d4f39a7ccbfdacec3ebbdaffe4402e8d210d216162",
+      "byteLength": 135,
+      "depth": 1,
+      "cells": 2
+    },
+    "requestSha256": "432a0979dcf78298102f3125cbcee5b3951b7805430d4a595d37e03623725fe1",
+    "acton": {
+      "methodId": 85756,
+      "exitCode": 0,
+      "gasConsumed": "3665",
+      "stack": [
+        "-2"
+      ]
+    }
+  },
+  {
+    "schema": "tvm.getter-request.v1",
+    "case": "tolk-totals",
+    "build": "tolk",
+    "account": "master",
+    "profile": "cp0-getter-v1",
+    "environment": "evaa-getters-v1",
+    "globalVersion": 19,
+    "gasLimit": "1000000",
+    "fuel": 128,
+    "address": "0:a1c2bb12cade43ae884c99a10e6d1bbccea08b0b84e48fc14b3388c4c5d93f95",
+    "balance": "9999999979399",
+    "method": "get_asset_total_principals",
+    "methodId": 71695,
+    "args": [
+      "42"
+    ],
+    "code": {
+      "sha256": "134629d688e602b4242d87fd2da3b9c6b6e252c9d861faf0d12286341dd99713",
+      "rootHash": "caa923a211aebcd80b9d216c26c332e31f7d9e5badcaa2d34940a52ccb20c142",
+      "byteLength": 20472,
+      "depth": 26,
+      "cells": 323
+    },
+    "data": {
+      "sha256": "c64b4038366f79e8beebc51c4ee188657c7f68877633b6a35d1870be556794a1",
+      "rootHash": "0495de047b7fec2e8c97d78eb4111083aa8a4fcd436bf2f95f8577a0eec6055a",
+      "byteLength": 195,
+      "depth": 2,
+      "cells": 4
+    },
+    "requestSha256": "eef0c534867f6fda200ef517a8f2723903ed8fe6e24b214093d595ea926d747a",
+    "acton": {
+      "methodId": 71695,
+      "exitCode": 0,
+      "gasConsumed": "3081",
+      "stack": [
+        "254",
+        "1"
+      ]
+    }
+  }
+]

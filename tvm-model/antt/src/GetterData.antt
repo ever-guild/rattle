@@ -1,0 +1,56 @@
+from Prim.Native.Nat use ℕ, ◌-◌, ◌*◌, ◌^◌
+from native.Bool use eqb, ltb
+from native.Int use ℤ, of_nat, ◌-◌ as ◌-ᵢ◌
+from std.List use [], ◌∷◌
+from std.Bool use Bool, cond, ◌&&◌
+from std.Option use some, none
+from tvm.GetterHeap use Heap, Cursor, lookup, start, skip, rest, clip, child, read
+from tvm.GetterState use Action, State, Stack, put, number, cell, slice, absent
+from tvm.GetterDictionary use loads
+from tvm.GetterDecode use Op, load-ref, load-coins, load-address, load-dict, load-number, end-slice, convert
+
+abbrev pub integer : Bool → ℕ → ℕ → ℤ
+integer signed n x = cond (signed && ltb x (2 ^ (n - 1))) (of_nat x)
+    (cond signed (of_nat x -ᵢ of_nat (2 ^ n)) (of_nat x))
+
+abbrev pub remain : Bool → Cursor → Stack → Stack
+remain preload p xs = cond preload xs (slice p ∷ xs)
+
+abbrev pub data-op : Heap → Op → State → Stack → Action
+data-op h convert s (cell i ∷ xs) = elim (lookup h i) [
+    none ↦ none
+  | some r ↦ put (record s { meter = loads h [ i ] s.meter }) (slice (start i r) ∷ xs)
+    ]
+data-op h load-ref s (slice p ∷ xs) = elim (child h p) [
+    none ↦ none | some i ↦ put s (slice (rest p) ∷ cell i ∷ xs)
+    ]
+data-op _ end-slice s (slice p ∷ xs) =
+    cond (eqb p.bit p.end && eqb p.ref p.limit) (put s xs) none
+data-op h (load-number signed preload n) s (slice p ∷ xs) = elim (read h p n) [
+    none ↦ none
+  | some x ↦ put s (remain preload (skip p n) (number (integer signed n x) ∷ xs))
+    ]
+data-op h load-coins s (slice p ∷ xs) = elim (read h p 4) [
+    none ↦ none
+  | some n ↦ elim (read h (skip p 4) (8 * n)) [
+        none ↦ none
+      | some x ↦ put s (slice (skip (skip p 4) (8 * n)) ∷ number (of_nat x) ∷ xs)
+    ]
+    ]
+data-op h load-address s (slice p ∷ xs) = elim (read h p 267) [
+    none ↦ none
+  | some _ ↦ elim (read h p 11) [
+        none ↦ none
+      | some prefix ↦ cond (eqb prefix 1024)
+            (put s (slice (skip p 267) ∷ slice (clip p 267) ∷ xs)) none
+    ]
+    ]
+data-op h (load-dict preload) s (slice p ∷ xs) = elim (read h p 1) [
+    none ↦ none
+  | some b ↦ let q = skip p 1 in
+        cond (eqb b 0) (put s (remain preload q (absent ∷ xs)))
+            (elim (child h q) [
+                none ↦ none | some i ↦ put s (remain preload (rest q) (cell i ∷ xs))
+            ])
+    ]
+data-op _ _ _ _ = none

@@ -122,6 +122,7 @@ class DerivationGraphMutations(unittest.TestCase):
         for name in (
             "pr146-before", "pr146-after", "pr152-before", "pr152-after", "readme", "routing",
             "avm-routing", "schedule", "mode", "rename", "workflow", "wire", "toggle", "spec",
+            "getter", "evaa", "evaa-docs", "tolk-tools",
             "accounting", "accounting-docs", "inspection", "selector", "transfer", "guide", "viewer",
         ):
             roots[name] = cls.work / name
@@ -172,6 +173,12 @@ class DerivationGraphMutations(unittest.TestCase):
         for variant, name in (("accounting", "pair.subject.tolk.in"), ("accounting-docs", "README.md")):
             path = roots[variant] / "tools/tolk/research/accounting" / name
             replace_bytes(path, path.read_bytes() + b"\n")
+        for variant, name in (("getter", "reference/getters.tolk.in"), ("evaa", "contracts/user.tolk"),
+                              ("evaa-docs", "README.md")):
+            path = roots[variant] / "tools/tolk/research/evaa" / name
+            replace_bytes(path, path.read_bytes() + b"\n")
+        installer = roots["tolk-tools"] / ".github/scripts/tolk-tools.sh"
+        replace_bytes(installer, installer.read_bytes() + b"\n# graph mutation fixture\n")
         # A check added next to an inspection module must be executed even
         # when the evidence matrix does not reference it.
         inspection = roots["inspection"] / "tools/contracts/acceptance/inspect_balances_test.py"
@@ -233,6 +240,10 @@ in {{
   workflow = graph roots.workflow;
   wire = graph roots.wire;
   toggle = graph roots.toggle;
+  getter = graph roots.getter;
+  evaa = graph roots.evaa;
+  evaaDocs = graph roots.evaa-docs;
+  tolkTools = graph roots.tolk-tools;
   accounting = graph roots.accounting;
   accountingDocs = graph roots.accounting-docs;
   inspection = graph roots.inspection;
@@ -323,6 +334,16 @@ in {{
         self.assertEqual(changed(self.graphs["base"], self.graphs["toggle"], "checks"), set())
         self.assertEqual(changed(self.graphs["base"], self.graphs["toggle"], "native"),
                          {"acceptance"})
+
+    def test_evaa_getter_build_inputs_reach_tvm(self) -> None:
+        for variant, jobs in (
+            ("getter", {"tvm"}),
+            ("evaa", {"tvm", "acceptance"}),
+            ("evaaDocs", {"acceptance"}),
+            ("tolkTools", {"unit", "acceptance", "accounting", "tvm"}),
+        ):
+            with self.subTest(change=variant):
+                self.assertEqual(changed(self.graphs["base"], self.graphs[variant], "native"), jobs)
 
     def test_accounting_subject_does_not_run_acceptance(self) -> None:
         self.assertEqual(changed(self.graphs["base"], self.graphs["accounting"], "checks"), set())

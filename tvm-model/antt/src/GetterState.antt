@@ -1,0 +1,75 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Int use ℤ, of_nat
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+from tvm.GetterHeap use Heap, Cursor, lookup, start
+from tvm.GetterDictionary use Meter, Result, debit
+
+pub data Item : Type 0 where
+    number : ℤ → Item
+    absent : Item
+    cell : ℕ → Item
+    slice : Cursor → Item
+    cont : Cursor → Item
+
+abbrev pub Stack : Type 0
+Stack = List Item
+
+pub data Control : Type 0 where
+    code : Cursor → Control
+    quit : Control
+    halted : Control
+
+-- The frame list is c0, innermost first, with quit(0) below the bottom.
+-- Each saved continuation retains the caller's exact bit and reference bounds.
+-- The other control registers are immutable in this profile.
+pub record State : Type 0 where
+    pub pc : Control
+    pub stack : Stack
+    pub frames : List Cursor
+    pub meter : Meter
+
+pub record Probe : Type 0 where
+    pub root : ℕ
+    pub key : ℕ
+    pub width : ℕ
+    pub result : Result
+
+abbrev pub Action : Type 0
+Action = Option (State × Option Probe)
+
+abbrev pub done : State → Action
+done s = some (s, none)
+
+abbrev pub put : State → Stack → Action
+put s xs = done (record s { stack = xs })
+
+abbrev pub charged : State → Cursor → ℕ → State
+charged s p n = record s { pc = code p; meter = debit s.meter (10 + n) }
+
+abbrev pub root : Heap → Option Cursor
+root h = elim (lookup h 0) [ none ↦ none | some r ↦ some (start 0 r) ]
+
+abbrev pub initial : Heap → ℕ → Stack → Option State
+initial h method xs = elim (root h) [
+    none ↦ none
+  | some p ↦ some (record {
+        pc = code p; stack = number (of_nat method) ∷ xs; frames = [];
+        meter = record { paid = 0; loaded = [] }
+    })
+    ]
+
+abbrev pub enter : State → Cursor → Cursor → Stack → State
+enter s p q xs = record s { pc = code q; frames = p ∷ s.frames; stack = xs }
+
+abbrev pub resume : State → List Cursor → State
+resume s [] = record s { pc = quit; frames = []; meter = debit s.meter 5 }
+resume s (p ∷ ps) = record s { pc = code p; frames = ps; meter = debit s.meter 5 }
+
+pub returns : (s : State) (p q : Cursor) (xs : Stack) →
+    let t = enter s p q xs in
+    ((resume t t.frames).pc ≡ code p)
+    × ((resume t t.frames).frames ≡ s.frames)
+    × ((resume t t.frames).meter.paid ≡ s.meter.paid + 5)
+returns s p q xs = (refl, refl, refl)

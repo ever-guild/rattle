@@ -48,7 +48,7 @@ export const commands = (fift: string) => [
     'antt-core --kernel both --allow-native-ext nat [--show ROOT]... CACHE',
     'node tools/tvm/cli.ts verify-receipt --receipt FILE --receipt-sha256 EXTERNAL_PIN --json'
 ]
-type Measurement = { wallMs: number; peakKiB: number }
+export type Measurement = { wallMs: number; peakKiB: number }
 type Options = { tools: Checkers; sources: string; fift?: string }
 type Closure = ReturnType<typeof closure>
 
@@ -100,7 +100,10 @@ const valid = new Ajv2020().compile<ReturnType<typeof manifest>>(
 
 // GNU time reports the maximum resident size of the worker and its
 // descendants, including the two kernels and the reference processes.
-function measure({ tools, sources, fift }: Options) {
+export function measureWorker(
+    { tools, sources, fift }: Options,
+    worker: 'qualification.ts' | 'getter/qualification.ts'
+) {
     const scratch = mkdtempSync(join(tmpdir(), 'tvm-measure-'))
     try {
         const stats = join(scratch, 'peak')
@@ -114,7 +117,7 @@ function measure({ tools, sources, fift }: Options) {
                 stats,
                 '--',
                 process.execPath,
-                join(root, 'tools/tvm/lib/qualification.ts'),
+                join(root, 'tools/tvm/lib', worker),
                 resolve(tools.checker),
                 resolve(tools.core),
                 resolve(sources),
@@ -155,17 +158,22 @@ function measure({ tools, sources, fift }: Options) {
             'proof' in data && 'controls' in data && 'references' in data,
             'Missing qualification stage'
         )
-        const { cases, resultsSha256 } = suite()
-        const artifacts = readArtifacts(data.proof, data.references, data.controls, cases, fift)
-        requireEvidence(
-            identity(artifacts.proof.cases) ===
-                identity(inspectRuns(cases, artifacts.references, resultsSha256, fift)),
-            'Reference replay failed in the publishing process'
-        )
-        return { artifacts, measurement: { wallMs, peakKiB } }
+        return { data, measurement: { wallMs, peakKiB } }
     } finally {
         rmSync(scratch, { recursive: true, force: true })
     }
+}
+
+export function measureCore(options: Options) {
+    const { data, measurement } = measureWorker(options, 'qualification.ts')
+    const { cases, resultsSha256 } = suite()
+    const artifacts = readArtifacts(data.proof, data.references, data.controls, cases, options.fift)
+    requireEvidence(
+        identity(artifacts.proof.cases) ===
+            identity(inspectRuns(cases, artifacts.references, resultsSha256, options.fift)),
+        'Reference replay failed in the publishing process'
+    )
+    return { artifacts, measurement }
 }
 
 function checkDirectory(dir: string) {
@@ -175,8 +183,14 @@ function checkDirectory(dir: string) {
 
 // The output slot is owned by this profile. Invalidate its receipt
 // before attempting any work. Never follow links or remove other files.
-export function clearSlot(parent: string, kind: 'published' | 'staging' = 'published') {
-    const target = join(parent, kind === 'published' ? profile : '.' + profile + '.working')
+type Profile = typeof profile | 'cp0-getter-v1'
+export function clearSlot(
+    parent: string,
+    kind: 'published' | 'staging' = 'published',
+    id: Profile = profile
+) {
+    requireEvidence(id === profile || id === 'cp0-getter-v1', 'Unknown receipt slot')
+    const target = join(parent, kind === 'published' ? id : '.' + id + '.working')
     const stat = lstatSync(target, { throwIfNoEntry: false })
     if (stat) {
         requireEvidence(stat.isDirectory(), 'Unexpected receipt destination')
@@ -202,7 +216,8 @@ export function clearSlot(parent: string, kind: 'published' | 'staging' = 'publi
 export function withQualificationSlot<T>(
     parent: string,
     preflight: boolean,
-    work: (slot: string, target: string | undefined) => T
+    work: (slot: string, target: string | undefined) => T,
+    id: Profile = profile
 ) {
     const fd = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW)
     try {
@@ -211,29 +226,42 @@ export function withQualificationSlot<T>(
         })
         if (lock.status === 75) throw new Failure(5, 'QUALIFICATION_BUSY', 'Another qualification is running')
         requireEvidence(lock.status === 0, 'Cannot lock the acceptance directory')
-        const target = preflight ? undefined : clearSlot(parent)
-        const slot = clearSlot(parent, 'staging')
+        // A foreign staging file must not invalidate an existing receipt.
+        const slot = clearSlot(parent, 'staging', id)
+        const target = preflight ? undefined : clearSlot(parent, 'published', id)
         mkdirSync(slot, { mode: 0o700 })
+        let completed = false
         try {
-            return work(slot, target)
+            const result = work(slot, target)
+            completed = true
+            return result
         } finally {
-            clearSlot(parent, 'staging')
+            try {
+                clearSlot(parent, 'staging', id)
+            } catch (error) {
+                // Keep the original refusal when cleanup also fails.
+                if (completed) throw error
+            }
         }
     } finally {
         closeSync(fd)
     }
 }
 
-export function accept(tools: Checkers, sources?: string, fift?: string, preflight = false) {
+export function receiptParent() {
     const home = join(root, '.rattle-tvm')
     const parent = join(home, 'acceptance')
     checkDirectory(home)
     checkDirectory(parent)
-    return withQualificationSlot(parent, preflight, (slot, target) => {
+    return parent
+}
+
+export function accept(tools: Checkers, sources?: string, fift?: string, preflight = false) {
+    return withQualificationSlot(receiptParent(), preflight, (slot, target) => {
         const revision = reviewedRevision(undefined, preflight)
         if (!sources) throw new Failure(5, 'MISSING_SOURCES', 'Set TVM_SOURCES or use --sources DIR')
         const inputs = closure(tools)
-        const { artifacts, measurement } = measure({ tools, sources, fift })
+        const { artifacts, measurement } = measureCore({ tools, sources, fift })
         requireEvidence(
             reviewedRevision(undefined, preflight) === revision &&
                 identity(closure(tools).fields) === identity(inputs.fields),
@@ -267,7 +295,7 @@ export function accept(tools: Checkers, sources?: string, fift?: string, preflig
     })
 }
 
-export function openReceipt(receipt: string, pin: string, inputs: Closure, fift?: string) {
+export function receiptFiles(receipt: string, pin: string) {
     const dir = dirname(receipt)
     requireEvidence(
         basename(receipt) === 'receipt.json' &&
@@ -282,12 +310,19 @@ export function openReceipt(receipt: string, pin: string, inputs: Closure, fift?
     }
     const raw = file('receipt.json')
     requireEvidence(hash(raw) === pin, 'Wrong external receipt digest')
-    const record = parse(raw)
+    return {
+        raw,
+        record: parse(raw),
+        proof: file('proof.json'),
+        references: file('references.json'),
+        controls: file('controls.json')
+    }
+}
+
+export function openReceipt(receipt: string, pin: string, inputs: Closure, fift?: string) {
+    const { raw, record, proof, references, controls } = receiptFiles(receipt, pin)
     requireEvidence(valid(record), 'Malformed acceptance receipt')
     requireEvidence(!fift || fift === record.fiftSha256, 'Different requested Fift binary')
-    const proof = file('proof.json'),
-        references = file('references.json'),
-        controls = file('controls.json')
     const indices = inputs.indices(proof, references, controls)
     for (const [key, value] of Object.entries({ ...inputs.fields, ...indices }))
         requireEvidence(record[key as keyof typeof record] === value, 'Stale receipt field ' + key)

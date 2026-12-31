@@ -1,6 +1,8 @@
 # CP0 coverage
 
-The [inventory](coverage.json) follows the donor catalogue in array order
+The [arithmetic inventory](coverage.json) follows the donor catalogue in array order
+
+The [compiled getter profile](#compiled-getter-coverage) uses a separate ledger over the same IDs
 
 The [builder](../tools/tvm/lib/inventory.ts) joins the two catalogues, the Lean index and the Lean test suites by instruction ID
 
@@ -8,7 +10,7 @@ It reads the declared `InstrId` in each suite, including IDs that differ from fi
 
 Aliases in the Fift assembler do not add rows
 
-| Evidence | All CP0 IDs | In `cp0-arith-v1` |
+| Arithmetic evidence | All CP0 IDs | In `cp0-arith-v1` |
 |---|---:|---:|
 | Listed | 919 | 12 |
 | Covered by the P02 decoder | 12 | 12 |
@@ -86,3 +88,36 @@ Can the implicit return and quit transitions be aligned at every halt?
 The [raw results](fixtures/cp0-arith-v1/captures.json) retain both counts for further work
 
 Step counts stay outside the [comparison](CLAIM.md)
+
+## Compiled getter coverage
+
+[Rebuild the inventory](README.md#prove-an-evaa-getter) from the four compiled programs and the twelve calls in [the manifest](fixtures/cp0-getter-v1/programs.json)
+
+The [static scan](../tools/tvm/lib/getter/closure.ts) starts from the actual dispatcher, follows each 19-bit selector through the referenced dictionary, descends into both inline continuations and follows every `CALLDICT` back to the code root
+
+The 14 selector paths include distinct uses of the same key in different contracts
+
+All admitted keys have leaves, so dispatch cannot fall through to the trailing throw instruction
+
+The [ledger](fixtures/cp0-getter-v1/coverage.json) joins each complete word and helper lookup to zero-based `case#event` locations, its [source entry](fixtures/cp0-getter-v1/origins.json) and its AnTT definition
+
+The 12 traces reach all 230 static sites, with 489 explicit instructions, 41 implicit returns and 12 quits
+
+The 61 encodings cover 44 of 919 catalogue IDs, including six also used by the arithmetic profile
+
+| Catalogue group | Selected in T5 | Outside T5 |
+|---|---:|---:|
+| Arithmetic, stack, tuple | 23 | 307 |
+| Cell, dictionary | 16 | 326 |
+| Continuation, exception, codepage | 5 | 113 |
+| Config, globals, basic gas, PRNG | 0 | 54 |
+| Address, message | 0 | 13 |
+| Crypto | 0 | 50 |
+| Debug, misc | 0 | 12 |
+| Total | 44 | 875 |
+
+The [group check](../tools/tvm/lib/groups.ts) derives membership from the pinned catalogue and rejects duplicate or missing IDs and overlapping families
+
+Use the [getter controls](../tools/tvm/lib/getter/controls.ts) to check a different method, storage, path, debit, operand order, rounding direction or result
+
+These rows describe [the selected inputs and limits](profiles/cp0-getter-v1.json), with no coverage claim for other variants of an ID or fault paths outside this profile

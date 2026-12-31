@@ -157,7 +157,7 @@ test('CLI validates a full request before trying either runner', (t) => {
 
 test('Qualification rejects unsupported profiles and malformed options before opening a receipt', (t) => {
     const dir = scratch(t)
-    assert.equal(cli(dir, 2, 'accept', '--profile', 'cp0-getter-v1').code, 'UNSUPPORTED_PROFILE')
+    assert.equal(cli(dir, 2, 'accept', '--profile', 'cp0-unavailable-v1').code, 'UNSUPPORTED_PROFILE')
     for (const args of [
         ['accept'],
         ['accept', '--profile', input.profile, '--sources='],

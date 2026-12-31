@@ -4,6 +4,8 @@ import { resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { build, replay, saveBundle, saveRun } from './lib/bundle.ts'
 import { CheckFailure } from './lib/consumer.ts'
+import { example, isGetter } from './lib/getter/validate.ts'
+import { saveGetter } from './lib/getter/bundle.ts'
 import { prove, verify } from './lib/proof.ts'
 import { counterProbe } from './lib/counter.ts'
 import { Failure } from './lib/data.ts'
@@ -13,22 +15,22 @@ import { request } from './lib/profile.ts'
 import { referenceTools, runReferences } from './lib/sources.ts'
 
 const operations = {
-    run: ['request'],
-    prove: ['request', 'sources', 'fift-sha256', 'antt', 'core'],
-    accept: ['profile', 'sources', 'fift-sha256', 'antt', 'core', 'check-only'],
+    run: ['request', 'profile', 'case'],
+    prove: ['request', 'profile', 'case', 'sources', 'fift-sha256', 'antt', 'core'],
+    accept: ['profile', 'sources', 'fift-sha256', 'antt', 'core', 'check-only', 'baseline-sha256'],
     'verify-receipt': ['receipt', 'receipt-sha256', 'fift-sha256', 'antt', 'core'],
     verify: ['bundle', 'index-sha256', 'fift-sha256', 'antt', 'core'],
-    inventory: ['check', 'sources', 'counter'],
+    inventory: ['check', 'sources', 'counter', 'profile'],
     steps: ['antt', 'case', 'sources'],
     fragment: ['antt', 'boc', 'sources'],
-    compare: ['request', 'references', 'sources', 'fift-sha256'],
+    compare: ['request', 'profile', 'case', 'references', 'sources', 'fift-sha256'],
     replay: ['bundle', 'index-sha256', 'fift-sha256']
 }
 function usage(): never {
     throw new Failure(
         2,
         'USAGE',
-        'Expected accept --profile cp0-arith-v1, verify-receipt --receipt FILE --receipt-sha256 HEX, run or prove --request FILE, verify --bundle DIR --index-sha256 HEX, inventory --check, compare --request FILE --references lean,fift, replay --bundle DIR --index-sha256 HEX, steps --antt FILE [--case ID] [--sources DIR] or fragment --antt FILE [--boc HEX] [--sources DIR]'
+        'Expected accept --profile cp0-arith-v1 or cp0-getter-v1 [--baseline-sha256 HEX], verify-receipt --receipt FILE --receipt-sha256 HEX, run or prove (--request FILE | --profile cp0-getter-v1 --case NAME), verify --bundle DIR --index-sha256 HEX, inventory --check [--profile cp0-getter-v1], compare (--request FILE | --profile cp0-getter-v1 --case NAME) --references lean,fift, replay --bundle DIR --index-sha256 HEX, steps --antt FILE [--case ID] [--sources DIR] or fragment --antt FILE [--boc HEX] [--sources DIR]'
     )
 }
 function argumentsForCommand() {
@@ -48,6 +50,7 @@ function argumentsForCommand() {
                 profile: { type: 'string' },
                 'receipt-sha256': { type: 'string' },
                 'check-only': { type: 'boolean' },
+                'baseline-sha256': { type: 'string' },
                 boc: { type: 'string' },
                 case: { type: 'string' },
                 references: { type: 'string' },
@@ -77,7 +80,15 @@ async function main() {
     if (fiftPin !== undefined && !/^[0-9a-f]{64}$/.test(fiftPin)) return usage()
     if (command === 'inventory') {
         if (!values.check || values.sources === '') return usage()
-        const inventory = checkInventory(values.sources === undefined ? undefined : resolve(values.sources))
+        const sources = values.sources === undefined ? undefined : resolve(values.sources)
+        if (values.profile === 'cp0-getter-v1') {
+            if (values.counter) return usage()
+            const { getterInventory } = await import('./lib/getter/qualification.ts')
+            return getterInventory(sources)
+        }
+        if (values.profile !== undefined && values.profile !== 'cp0-arith-v1')
+            throw new Failure(2, 'UNSUPPORTED_PROFILE', 'No inventory for ' + values.profile)
+        const inventory = checkInventory(sources)
         return { ...inventory, ...(values.counter ? { counter: await counterProbe() } : {}), status: 0 }
     }
     if (command === 'fragment') {
@@ -90,9 +101,18 @@ async function main() {
         const { compareSteps } = await import('./lib/step-compare.ts')
         return compareSteps(values.antt, values.case, values.sources)
     }
+    function inputBytes() {
+        if (values.request !== undefined) {
+            if (!values.request || values.profile !== undefined || values.case !== undefined) return usage()
+            return readFileSync(values.request)
+        }
+        if (values.profile !== 'cp0-getter-v1' || !values.case) return usage()
+        return Buffer.from(JSON.stringify(example(values.case).input))
+    }
     if (command === 'run') {
-        if (!values.request) return usage()
-        return saveRun(resolve('.rattle-tvm/runs'), readFileSync(values.request))
+        const raw = inputBytes(),
+            dir = resolve('.rattle-tvm/runs')
+        return isGetter(raw) ? saveGetter(dir, 'run', raw) : saveRun(dir, raw)
     }
     const checkers = {
         checker: values.antt ?? process.env.ANTT_BIN ?? 'antt/target/debug/antt',
@@ -100,12 +120,32 @@ async function main() {
     }
     if (values.antt === '' || values.core === '') return usage()
     if (command === 'accept' || command === 'verify-receipt') {
-        const { accept, verifyReceipt } = await import('./lib/acceptance.ts')
+        const { accept, verifyReceipt, receiptFiles } = await import('./lib/acceptance.ts')
         try {
             if (command === 'accept') {
                 if (!values.profile || values.sources === '') return usage()
+                const baseline = values['baseline-sha256']
+                if (
+                    baseline !== undefined &&
+                    (!/^[a-f0-9]{64}$/.test(baseline) || values.profile !== 'cp0-getter-v1')
+                )
+                    return usage()
+                if (values.profile === 'cp0-getter-v1') {
+                    const { acceptGetter } = await import('./lib/getter/acceptance.ts')
+                    return acceptGetter(
+                        checkers,
+                        values.sources ?? process.env.TVM_SOURCES,
+                        fiftPin,
+                        values['check-only'],
+                        baseline
+                    )
+                }
                 if (values.profile !== 'cp0-arith-v1')
-                    throw new Failure(2, 'UNSUPPORTED_PROFILE', 'Only cp0-arith-v1 has a qualification suite')
+                    throw new Failure(
+                        2,
+                        'UNSUPPORTED_PROFILE',
+                        'No qualification suite for ' + values.profile
+                    )
                 return accept(
                     checkers,
                     values.sources ?? process.env.TVM_SOURCES,
@@ -115,7 +155,18 @@ async function main() {
             }
             const pin = values['receipt-sha256']
             if (!values.receipt || !pin || !/^[a-f0-9]{64}$/.test(pin)) return usage()
-            return verifyReceipt(resolve(values.receipt), pin, checkers, fiftPin)
+            const receipt = resolve(values.receipt)
+            const { record } = receiptFiles(receipt, pin)
+            if (
+                record &&
+                typeof record === 'object' &&
+                'profile' in record &&
+                record.profile === 'cp0-getter-v1'
+            ) {
+                const { verifyGetterReceipt } = await import('./lib/getter/acceptance.ts')
+                return verifyGetterReceipt(receipt, pin, checkers, fiftPin)
+            }
+            return verifyReceipt(receipt, pin, checkers, fiftPin)
         } catch (e) {
             if (e instanceof Failure && e.status === 2) throw e
             const status = e instanceof CheckFailure || e instanceof Failure ? e.status : 5
@@ -132,18 +183,25 @@ async function main() {
     }
     if (command === 'prove') {
         const sources = values.sources ?? process.env.TVM_SOURCES
-        if (!values.request || sources === '' || (fiftPin && !sources)) return usage()
-        return prove(resolve('.rattle-tvm/runs'), readFileSync(values.request), checkers, sources, fiftPin)
+        if (sources === '' || (fiftPin && !sources)) return usage()
+        const raw = inputBytes(),
+            dir = resolve('.rattle-tvm/runs')
+        return isGetter(raw)
+            ? saveGetter(dir, 'prove', raw, checkers, sources, fiftPin)
+            : prove(dir, raw, checkers, sources, fiftPin)
     }
     if (command === 'replay' || command === 'verify') {
         const pin = values['index-sha256']
         if (!values.bundle || !pin || !/^[a-f0-9]{64}$/.test(pin)) return usage()
-        if (command === 'verify') return verify(resolve(values.bundle), pin, checkers, fiftPin)
-        return replay(resolve(values.bundle), pin, fiftPin)
+        const dir = resolve(values.bundle)
+        if (command === 'verify') return verify(dir, pin, checkers, fiftPin)
+        return replay(dir, pin, fiftPin)
     }
-    if (!values.request || values.references !== 'lean,fift') return usage()
-    const { input, decoded } = request(readFileSync(values.request))
+    if (values.references !== 'lean,fift') return usage()
+    const raw = inputBytes()
     const dir = values.sources ?? process.env.TVM_SOURCES
+    if (isGetter(raw)) return saveGetter(resolve('.rattle-tvm/runs'), 'compare', raw, undefined, dir, fiftPin)
+    const { input, decoded } = request(raw)
     if (!dir) throw new Failure(5, 'MISSING_SOURCES', 'Set TVM_SOURCES or use --sources DIR')
     checkInventory()
     const tools = referenceTools(resolve(dir), fiftPin)

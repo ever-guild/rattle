@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Prove an EVAA getter call](tvm-model/README.md#prove-an-evaa-getter) from the compiled FunC or Tolk code and account data, inspect how the VM rounds a debt of −1 to −2 and replay the result offline
 - [Reconcile AVM balances](tools/contracts/README.md#reconcile-avm-balances) by account, block and currency and inspect each transfer and economics record
 - [Inspect AVM messages](tools/contracts/README.md#inspect-avm-messages) by ID, account or DApp and replay the saved blocks offline
 - [Compare AVM payment traces](tools/contracts/README.md#compare-the-sdk-router-and-shellnet) and [replay FUEL exhaustion and frozen delivery](tools/contracts/README.md#check-fuel-exhaustion-and-frozen-delivery) from Shellnet blocks

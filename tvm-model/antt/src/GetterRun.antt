@@ -1,0 +1,82 @@
+from Prim.Native.Nat use ℕ, zero, suc
+from native.Int use ℤ, of_nat, neg_succ, ◌-◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+from tvm.GetterHeap use Heap
+from tvm.GetterState use State, Stack, Control, halted
+from tvm.GetterStep use Ticket, stopped, blocked, next, Step, advance, complete
+
+abbrev pub Trace : Type 0
+Trace = List (Ticket × State)
+
+-- Every link carries the entire successor, not a cursor or a digest.
+pub data Chain (h : Heap) (l : ℕ) : State → Trace → State → Type 0 where
+    empty : {s : State} → Chain h l s [] s
+    link : {s t u : State} {e : Ticket} {ms : Trace} →
+        Step h l s (next e t) → Chain h l t ms u → Chain h l s ((e, t) ∷ ms) u
+
+pub compose : (h : Heap) (l : ℕ) (s t u : State) (xs ys : Trace) →
+    Chain h l s xs t → Chain h l t ys u → Chain h l s (xs ++ ys) u
+compose _ _ _ _ _ _ _ empty h = h
+compose h l _ mid u _ ys (link {t} {ms} a rest) k = link a (compose h l t mid u ms ys rest k)
+
+abbrev pub drive : Heap → ℕ → ℕ → State → Trace
+drive _ zero _ _ = []
+drive h (suc fuel) l s = elim (advance h l s) [
+    stopped ↦ [] | blocked ↦ [] | next e t ↦ (e, t) ∷ drive h fuel l t
+    ]
+
+pub data End : ℕ → State → Type 0 where
+    halt : {fuel : ℕ} {s : State} → s.pc ≡ halted → End fuel s
+    cutoff : {s : State} → End 0 s
+
+pub data Runs (h : Heap) (l : ℕ) : ℕ → State → Trace → State → Type 0 where
+    stop : {fuel : ℕ} {s : State} → End fuel s → Runs h l fuel s [] s
+    more : {fuel : ℕ} {s t u : State} {e : Ticket} {ms : Trace} →
+        Step h l s (next e t) → Runs h l fuel t ms u → Runs h l (suc fuel) s ((e, t) ∷ ms) u
+
+pub connected : (h : Heap) (l fuel : ℕ) (s : State) (ms : Trace) (t : State) →
+    Runs h l fuel s ms t → Chain h l s ms t
+connected _ _ _ _ _ _ (stop _) = empty
+connected h l _ _ _ u (more {fuel} {t} {ms} a r) = link a (connected h l fuel t ms u r)
+
+finished : (h : Heap) (l fuel : ℕ) (s : State) → End fuel s → drive h fuel l s ≡ []
+finished _ _ zero _ _ = refl
+finished _ _ (suc _) _ (halt e) = rw e refl
+
+pub checked : (h : Heap) (l fuel : ℕ) (s : State) (ms : Trace) (t : State) →
+    Runs h l fuel s ms t → drive h fuel l s ≡ ms
+checked h l fuel s _ _ (stop e) = finished h l fuel s e
+checked h l _ s _ u (more {fuel} {t} {e} {ms} a r) =
+    rw (complete h l s (next e t) a, checked h l fuel t ms u r) refl
+
+abbrev pub last : State → Trace → State
+last s [] = s
+last _ (m ∷ ms) = last m.1 ms
+
+pub endpoint : (h : Heap) (l : ℕ) (s : State) (ms : Trace) (t : State) → Chain h l s ms t → last s ms ≡ t
+endpoint _ _ _ _ _ empty = refl
+endpoint h l _ _ u (link {t} {ms} _ rest) = endpoint h l t ms u rest
+
+pub data Root : Type 0 where
+    data-root : Root
+    empty-root : Root
+
+pub record View : Type 0 where
+    pub raw : ℤ
+    pub visible : ℤ
+    pub consumed : ℕ
+    pub remaining : ℤ
+    pub stack : Stack
+    pub committed : Option (Root × Root)
+
+-- No admitted instruction writes c4 or c5. Successful quit automatically
+-- commits the original data root and the empty action list.
+abbrev pub observe : ℕ → State → Control → Option View
+observe l s halted = some (record {
+    raw = neg_succ 0; visible = of_nat 0; consumed = s.meter.paid;
+    remaining = of_nat l - of_nat s.meter.paid; stack = s.stack;
+    committed = some (data-root, empty-root)
+    })
+observe _ _ _ = none

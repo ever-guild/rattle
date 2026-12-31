@@ -1,0 +1,126 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "profile",
+    "status",
+    "sources",
+    "catalogue",
+    "qualified",
+    "programs",
+    "events",
+    "encodings",
+    "sites",
+    "selectors",
+    "proof",
+    "acceptance",
+    "comparison",
+    "closureSha256",
+    "coverageSha256",
+    "coverage",
+    "groups"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tvm.getter-inventory.v1"
+    },
+    "profile": {
+      "const": "cp0-getter-v1"
+    },
+    "status": {
+      "const": 0
+    },
+    "sources": {
+      "enum": ["rebuilt", "offline"]
+    },
+    "catalogue": {
+      "const": 919
+    },
+    "qualified": {
+      "const": 44
+    },
+    "programs": {
+      "const": 12
+    },
+    "events": {
+      "const": 542
+    },
+    "encodings": {
+      "const": 61
+    },
+    "sites": {
+      "const": 230
+    },
+    "selectors": {
+      "const": 14
+    },
+    "proof": {
+      "const": "not-run"
+    },
+    "acceptance": {
+      "const": "pending"
+    },
+    "comparison": {
+      "const": "matched"
+    },
+    "closureSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "coverageSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "coverage": {
+      "$ref": "getter-coverage.schema.json"
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "count", "covered", "missing"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 919
+          },
+          "covered": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 44,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "missing": {
+            "type": "array",
+            "minItems": 0,
+            "maxItems": 919,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

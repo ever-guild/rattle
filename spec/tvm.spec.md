@@ -307,7 +307,10 @@ casefile=tvm-model/fixtures/cp0-arith-v1/add42.json
 
 - `run` produces a candidate observation and trace. Claim `checked` only when the consumer has checked that exact evidence. `compare` runs both references. `prove` checks the byte-indexed instance and its required roots. Every run returns the bundle path and index digest for later commands.
 - `verify` reconstructs the obligations from the request and locally reviewed definitions, checks membership and exact identity, and runs the consumer afresh. Do not evaluate code supplied by a saved bundle. `replay` validates the externally supplied digest and reproduces the recorded comparison from the saved data without network, Lean or Fift. Replay cannot create new proof evidence.
-- `accept` is the only command that can issue the receipt defined in section 10. It rebuilds the ledger, runs all checks in section 9, and reports any missing stage. A false statement or mismatched replay cannot leave an older receipt in the output directory. With `--check-only`, run the same suite on a clean branch without publishing a receipt. A request for `cp0-getter-v1` remains unsupported until T5.
+- Only `accept` can issue the receipt in section 10, after rebuilding the ledger and running all checks in section 9
+- Report every missing stage and invalidate the profile’s old receipt before starting qualification, so a false statement or mismatched replay cannot leave the old receipt in place
+- Use `--check-only` on a clean branch to run the suite without publishing a receipt
+- For `cp0-getter-v1`, supply the arithmetic receipt digest with `--baseline-sha256` or use `--check-only` to run the full arithmetic qualification first
 - `verify-receipt` validates the external receipt pin, recorded merged revision, full closure and negative-control evidence, then rechecks the theorem roots using the separate consumer and both kernels. It requires no K installation. The same read-only interface is used during K admission.
 
 | Process status | Meaning |
@@ -375,7 +378,39 @@ For T4–T7, extend the typed domain, validator, reference projection, proofs, c
 
 T5 is self-contained. Run the [existing reference build](../tools/tolk/research/evaa/reference/check.sh) using its pinned FunC sources, a locked Tolk compiler and the admitted Acton environment. Capture both implementations before temporary files are removed. Reproduce key 42 in a 256-bit dictionary with principal 254 or −1 stored as a signed 64-bit value. Use the existing time 1750000000 and seed 42. For `getAccountAssetBalance`, require 317 from `(42,1250000000000,1000000000000)` in the positive state and −2 from `(42,1000000000000,1500000000000)` in the negative state. Require the fixture's `get_asset_principal(43)=0` and `get_asset_total_principals(42)=(254,1)` on the corresponding user and master contracts. Compare results through the actual dispatcher, including any implicit initial stack and environment. No K tooling is needed for these cases.
 
-**Internal messages.** Start with the [public pair](../tools/tolk/research/accounting/pair/rattle-tolk.json) and its [serialized accounting contract](tolk.accounting.spec.md#composing-the-pair). Carry original message and body, account state, balance, incoming value, block context, limits, libraries, global version and exact initial registers. Distinguish compute exit, committed storage, raw action list, action-phase result and actual delivery. The AnTT machine covers VM computation. A separate local transaction runner supplies fees, action execution, bounce generation and delivery evidence. Do not reconstruct unavailable state from the expected answer.
+### T5 compiled EVAA getters
+
+[Choose a call](../tvm-model/README.md#prove-an-evaa-getter) with `--profile cp0-getter-v1 --case NAME` or pass the corresponding [request](../tvm-model/schemas/getter-request.schema.json) to `run`, `prove` or `compare`
+
+The [manifest](../tvm-model/fixtures/cp0-getter-v1/programs.json) fixes the two User and two Master programs, the three account states and the arguments for each of the 12 calls
+
+The only variable is analysis fuel from 1 through 128, with a cutoff carrying the checked prefix and no claimed terminal
+
+- Use the [version 19 environment](../tvm-model/profiles/evaa-getters-v1.json), the full code in `c3`, the mounted data in `c4` and the unsigned method ID above the arguments
+- Require ordinary level-zero cells in a single-root unindexed BoC, minimal one- or two-byte counts and offsets, no CRC or absent cells, at most 512 reachable rows per table and depth at most 64
+- Check the [dispatcher and inline continuations](../tools/tvm/lib/getter/closure.ts) statically before relying on trace coverage, including both conditional arms and each referenced helper
+- Bind [44 CP0 IDs, 61 encodings and 14 selector paths](../tvm-model/COVERAGE.md#compiled-getter-coverage) to 230 distinct sites across four programs, with implicit return and quit recorded separately
+- Prove [step correspondence, connected execution and the observed result](../tvm-model/CLAIM.md#compiled-evaa-getters) for the exact wire inputs, checking both AnTT kernels
+- Rebuild the [EVAA fixtures](../tools/tolk/research/evaa/reference/check.sh) at issuance and compare the references per build, including intermediate Lean instruction words, debits and each build’s own gas total
+- Require the [getter receipt](../tvm-model/schemas/getter-acceptance.schema.json) to bind a verified sibling `cp0-arith-v1` receipt with the same Fift build and reviewed dependencies
+
+Before merge, [preflight](../tvm-model/README.md#qualify-the-getter-profile) leaves acceptance pending, and the K gate stays closed until both receipts verify on an eligible revision
+
+The proof scope excludes other storage, method IDs and environmental inputs, failed calls, implicit reference jumps, host access and compiler equivalence
+
+### Internal messages
+
+Start with the [public pair](../tools/tolk/research/accounting/pair/rattle-tolk.json) and its [serialized accounting contract](tolk.accounting.spec.md#composing-the-pair)
+
+Carry the original message and body, account state, balance, incoming value, block context, limits, libraries, global version and exact initial registers
+
+Distinguish compute exit, committed storage, raw action list, action-phase result and actual delivery
+
+The AnTT machine covers VM computation
+
+A separate local transaction runner supplies fees, action execution, bounce generation and delivery evidence
+
+Do not reconstruct unavailable state from the expected answer
 
 ### Completion matrix
 

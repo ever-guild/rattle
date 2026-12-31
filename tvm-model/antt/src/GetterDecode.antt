@@ -1,0 +1,134 @@
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌*◌, ◌/◌, ◌%◌
+from native.Bool use eqb, leb
+from std.Bool use Bool, cond, true, false, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from tvm.GetterHeap use Heap, Row, Cursor, lookup, field, skip, clip
+
+pub data Op : Type 0 where
+    page : Op
+    exchange : ℕ → ℕ → Op
+    swap-two : Op
+    swap-three : Op
+    duplicate : Op
+    pop : ℕ → Op
+    rotate : Op
+    remove : ℕ → ℕ → Op
+    null-if-zero : Op
+    push : ℕ → Op
+    multiply : Op
+    mul-div : Bool → Op
+    absolute : Op
+    sign : Op
+    nonnegative : Op
+    convert : Op
+    end-slice : Op
+    load-number : Bool → Bool → ℕ → Op
+    load-ref : Op
+    load-coins : Op
+    load-address : Op
+    load-dict : Bool → Op
+    push-data : Op
+    push-table : Op
+    dispatch : Op
+    get : Op
+    call : ℕ → Op
+    literal : Cursor → Op
+    jump-if : Op
+    branch : Op
+
+pub record Format : Type 0 where
+    pub op : Op
+    pub span : ℕ
+    pub charged : ℕ
+
+abbrev pub fixed : ℕ → Op → Option Format
+fixed n op = some (record { op = op; span = n; charged = n })
+
+-- Only the immediate forms admitted by the getters, in CP0 byte order.
+abbrev pub short : ℕ → Option Format
+short a =
+    cond (eqb a 1 || eqb a 6) (fixed 8 (exchange 0 a))
+    (cond (eqb a 18 || eqb a 24) (fixed 8 (exchange 1 (a % 16)))
+    (cond (eqb a 32) (fixed 8 duplicate)
+    (cond (eqb a 48 || eqb a 49 || eqb a 50) (fixed 8 (pop (a % 16)))
+    (cond (eqb a 88) (fixed 8 rotate)
+    (cond (eqb a 112) (fixed 8 (push 0))
+    (cond (eqb a 168) (fixed 8 multiply)
+    (cond (eqb a 184) (fixed 8 sign)
+    (cond (eqb a 208) (fixed 8 convert)
+    (cond (eqb a 209) (fixed 8 end-slice)
+    (cond (eqb a 212) (fixed 8 load-ref)
+    (cond (eqb a 224) (fixed 8 jump-if)
+    (cond (eqb a 226) (fixed 8 branch) none))))))))))))
+
+abbrev pub wide : ℕ → ℕ → Option Format
+wide a b =
+    let hi = b / 16 in
+    let lo = b % 16 in
+    cond (eqb a 16 && (eqb b 69 || eqb b 71 || eqb b 86)) (fixed 16 (exchange hi lo))
+    (cond (eqb a 65 && eqb b 4) (fixed 16 swap-three)
+    (cond (eqb a 80 && eqb b 3) (fixed 16 swap-two)
+    (cond (eqb a 95 && (eqb b 5 || eqb b 7 || eqb b 8)) (fixed 16 (remove b 0))
+    (cond (eqb a 108 && (eqb b 18 || eqb b 34)) (fixed 16 (remove hi lo))
+    (cond (eqb a 111 && eqb b 161) (fixed 16 null-if-zero)
+    (cond (eqb a 131 && eqb b 7) (fixed 16 (push 256))
+    (cond (eqb a 169 && (eqb b 132 || eqb b 134)) (fixed 16 (mul-div (eqb b 134)))
+    (cond (eqb a 182 && eqb b 11) (fixed 16 absolute)
+    (cond (eqb a 194 && eqb b 255) (fixed 16 nonnegative)
+    (cond (eqb a 210 && (eqb b 7 || eqb b 63)) (fixed 16 (load-number true false (suc b)))
+    (cond (eqb a 211 && (eqb b 31 || eqb b 63)) (fixed 16 (load-number false false (suc b)))
+    (cond (eqb a 237 && eqb b 68) (fixed 16 push-data)
+    (cond (eqb a 240 && (eqb b 1 || eqb b 5 || eqb b 37 || eqb b 38 ||
+            eqb b 60 || eqb b 162 || eqb b 178)) (fixed 16 (call b))
+    (cond (eqb a 244 && (eqb b 4 || eqb b 5)) (fixed 16 (load-dict (eqb b 5)))
+    (cond (eqb a 244 && eqb b 14) (fixed 16 get)
+    (cond (eqb a 244 && eqb b 188) (fixed 16 dispatch)
+    (cond (eqb a 250 && eqb b 0) (fixed 16 load-coins)
+    (cond (eqb a 250 && eqb b 64) (fixed 16 load-address)
+    (cond (eqb a 255 && eqb b 0) (fixed 16 page) none)))))))))))))))))))
+
+abbrev pub extended : ℕ → ℕ → ℕ → Option Format
+extended a b c =
+    cond (eqb a 215 && (eqb b 10 || eqb b 11) && eqb c 63)
+        (fixed 24 (load-number (eqb b 10) true (suc c)))
+    (cond (eqb a 244 && eqb b 164 && eqb c 19) (fixed 24 push-table) (wide a b))
+
+abbrev pub embed : Cursor → ℕ → ℕ → Option Format
+embed p n k = some (record {
+    op = literal (clip (skip p n) (8 * k)); span = n + 8 * k; charged = n
+    })
+
+-- The 13-bit PUSHINT header selects a signed 43-bit field here. Its
+-- admitted payload has a zero sign bit. Literal code pays only its header.
+abbrev pub format : Cursor → Row → ℕ → Option Format
+format p r a =
+    let b = field r (p.bit + 8) 8 in
+    let c = field r (p.bit + 16) 8 in
+    let amount = field r (p.bit + 13) 43 in
+    cond (eqb a 130 && eqb (b / 8) 3 && eqb amount 1000000000000)
+        (some (record { op = push amount; span = 56; charged = 13 }))
+    (cond (eqb a 147 || eqb a 154 || eqb a 155) (embed p 8 (a % 16))
+    (cond (eqb a 142 && (eqb b 17 || eqb b 18)) (embed p 16 b)
+        (elim (short a) [ some f ↦ some f | none ↦ extended a b c ])))
+
+pub record Word : Type 0 where
+    pub bits : ℕ
+    pub span : ℕ
+    pub charged : ℕ
+
+pub record Fetch : Type 0 where
+    pub op : Op
+    pub word : Word
+    pub next : Cursor
+
+abbrev pub decode : Heap → Cursor → Option Fetch
+decode h p = elim (lookup h p.cell) [
+    none ↦ none
+  | some r ↦ elim (format p r (field r p.bit 8)) [
+        none ↦ none
+      | some f ↦ let next = skip p f.span in
+        let w : Word = record { bits = field r p.bit f.span; span = f.span; charged = f.charged } in
+        cond (leb next.bit p.end && leb p.end r.width)
+            (some (record { op = f.op; word = w; next = next })) none
+    ]
+    ]

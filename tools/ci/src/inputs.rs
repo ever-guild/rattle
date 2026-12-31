@@ -134,6 +134,16 @@ pub fn labels(p: &str) -> Option<&'static [&'static str]> {
             &["wasm_fixture"]
         }
         _ if under("tools/wasm/") || under("spec/wasm/") => &["host"],
+        "tools/tolk/research/evaa/Acton.toml"
+        | "tools/tolk/research/evaa/LICENSE.md"
+        | "tools/tolk/research/evaa/tests/books.tolk"
+        | "tools/tolk/research/evaa/reference/check.sh"
+        | "tools/tolk/research/evaa/reference/getters.tolk.in"
+        | "tools/tolk/research/evaa/reference/positions.tolk.in"
+        | "tools/tolk/research/evaa/reference/package.json"
+        | "tools/tolk/research/evaa/reference/package-lock.json" => &["evaa_getters"],
+        ".github/scripts/tolk-tools.sh" => &["machine", "tolk_ci"],
+        _ if under("tools/tolk/research/evaa/contracts/") => &["evaa_getters"],
         _ if under("tools/tolk/examples/single/") => &["shared"],
         _ if under("tools/tolk/tests/") && p.ends_with(".test.ts") => &["unit_test"],
         _ if under("tools/tolk/research/accounting/") => &["settlement"],
@@ -211,6 +221,44 @@ mod tests {
             assert!(!native(p))
         }
     }
+    #[test]
+    fn evaa_getter_inputs_select_tvm_without_widening_tolk_tests() {
+        for path in [
+            "tools/tolk/research/evaa/Acton.toml",
+            "tools/tolk/research/evaa/LICENSE.md",
+            "tools/tolk/research/evaa/contracts/user.tolk",
+            "tools/tolk/research/evaa/contracts/logic/user-get-methods.tolk",
+            "tools/tolk/research/evaa/tests/books.tolk",
+            "tools/tolk/research/evaa/reference/check.sh",
+            "tools/tolk/research/evaa/reference/getters.tolk.in",
+            "tools/tolk/research/evaa/reference/positions.tolk.in",
+            "tools/tolk/research/evaa/reference/package.json",
+            "tools/tolk/research/evaa/reference/package-lock.json",
+        ] {
+            assert_eq!(labels(path), Some(["evaa_getters"].as_slice()), "{path}");
+        }
+        assert_eq!(
+            labels("tools/tolk/tests/driver.test.ts"),
+            Some(["unit_test"].as_slice())
+        );
+        assert_eq!(
+            labels("tools/tolk/tests/ledger.test.ts"),
+            Some(["unit_test"].as_slice())
+        );
+        assert_eq!(
+            labels("tools/tolk/research/evaa/README.md"),
+            Some(["runtime"].as_slice())
+        );
+        assert_eq!(
+            labels("tools/tolk/research/evaa/reference/unrelated.ts"),
+            Some(["runtime"].as_slice())
+        );
+        assert_eq!(
+            labels(".github/scripts/tolk-tools.sh"),
+            Some(["machine", "tolk_ci"].as_slice())
+        );
+    }
+
     #[test]
     fn unclassified_paths_are_not_silently_excluded() {
         assert_eq!(labels("new/area"), None);

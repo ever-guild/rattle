@@ -1,0 +1,30 @@
+// Run the actual method dispatcher with same_c3, persistent data, c7,
+// an explicit version and a fixed gas budget. No implicit zero argument.
+"oracle/fif/ton_oracle_runvm_lib.fif" include
+null vmlibs !
+// Bind the invocation and the actual decoded inputs in the raw output.
+"INVOCATION" $1 print-kv
+$2 x>B B>boc code_cell !
+"CODE" code_cell @ maybe-cell>hash$ print-kv
+"DATA" $3 x>B B>boc maybe-cell>hash$ print-kv
+"ADDRESS" $4 x>B B>boc maybe-cell>hash$ print-kv
+"BALANCE" $5 parse-int (.) print-kv
+variable index
+6 index !
+$# 5 - {
+  index @ $() parse-int dup (.) "ARG" swap print-kv
+  index @ 1+ index !
+} swap times
+code_cell @ <s $3 x>B B>boc
+0x076ef1ea 0 0 1750000000 0 0 42 $5 parse-int null 2 tuple
+$4 x>B B>boc <s null code_cell @ 0 null 2 tuple 0 null null 0 null null 18 tuple 1 tuple
+1000000 19 1085 runvmx
+gas_used ! actions_cell ! data_cell ! exit_code !
+"EXIT" exit_code @ (.) print-kv
+"GAS" gas_used @ (.) print-kv
+"C4" data_cell @ maybe-cell>hash$ print-kv
+"C5" actions_cell @ maybe-cell>hash$ print-kv
+depth dup (.) "DEPTH" swap print-kv
+0 stack_i !
+{ val>$ stack_i @ swap print-stack stack_i @ 1+ stack_i ! } swap times
+bye

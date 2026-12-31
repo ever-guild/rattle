@@ -1,0 +1,123 @@
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌
+from native.Bool use eqb, leb, leb-eq-true_iff, leb-eq-false_iff
+from native.Decide use dec_le
+from std.Bool use cond
+from std.Option use Option, some, none
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from tvm.GetterHeap use Heap
+from tvm.GetterDecode use Word, Fetch, decode
+from tvm.GetterState use State, Control, Probe, Action, code, quit, halted, resume, charged
+from tvm.GetterExec use exec
+
+pub data Phase : Type 0 where
+    terminal : Phase
+    unsupported : Phase
+    exiting : Phase
+    returning : Phase
+    fetched : Fetch → Phase
+
+abbrev pub phase : Heap → Control → Phase
+phase _ halted = terminal
+phase _ quit = exiting
+phase h (code p) =
+    cond (eqb p.bit p.end)
+        (cond (eqb p.ref p.limit) returning unsupported)
+        (elim (decode h p) [ none ↦ unsupported | some f ↦ fetched f ])
+
+pub data Ticket : Type 0 where
+    close : Ticket
+    leave : Ticket
+    instruction : Word → Option Probe → Ticket
+
+pub data Move : Type 0 where
+    stopped : Move
+    blocked : Move
+    next : Ticket → State → Move
+
+abbrev pub finish : State → State
+finish s = record s { pc = halted }
+
+abbrev pub pay : ℕ → Ticket → State → Move
+pay l e t = cond (leb t.meter.paid l) (next e t) blocked
+
+abbrev pub resolve : ℕ → Word → Action → Move
+resolve _ _ none = blocked
+resolve l w (some (t, p)) = pay l (instruction w p) t
+
+abbrev pub execute : Heap → State → Fetch → Action
+execute h s f = exec h (charged s f.next f.word.charged) f.next f.op
+
+abbrev pub dispatch : Heap → ℕ → State → Phase → Move
+dispatch _ _ _ terminal = stopped
+dispatch _ _ _ unsupported = blocked
+dispatch _ _ s exiting = next close (finish s)
+dispatch _ l s returning = pay l leave (resume s s.frames)
+dispatch h l s (fetched f) = resolve l f.word (execute h s f)
+
+abbrev pub advance : Heap → ℕ → State → Move
+advance h l s = dispatch h l s (phase h s.pc)
+
+-- An exhausted transition is outside the getter profile. Only an effect
+-- whose full price fits the budget may contribute a link to a run.
+pub data Bill (l : ℕ) (e : Ticket) (t : State) : Move → Type 0 where
+    paid : t.meter.paid ≤ l → Bill l e t (next e t)
+    short : l < t.meter.paid → Bill l e t blocked
+
+pub data Effect (l : ℕ) (w : Word) : Action → Move → Type 0 where
+    omitted : Effect l w none blocked
+    performed : {t : State} {p : Option Probe} {m : Move} →
+        Bill l (instruction w p) t m → Effect l w (some (t, p)) m
+
+pub data Rule (h : Heap) (l : ℕ) (s : State) : Phase → Move → Type 0 where
+    halt : Rule h l s terminal stopped
+    unknown : Rule h l s unsupported blocked
+    exit : Rule h l s exiting (next close (finish s))
+    return-step : {m : Move} → Bill l leave (resume s s.frames) m → Rule h l s returning m
+    perform : {f : Fetch} {m : Move} →
+        Effect l f.word (execute h s f) m → Rule h l s (fetched f) m
+
+abbrev pub Step : Heap → ℕ → State → Move → Type 0
+Step h l s m = Rule h l s (phase h s.pc) m
+
+bill : (l : ℕ) (e : Ticket) (t : State) → Bill l e t (pay l e t)
+bill l e t = elim (dec_le t.meter.paid l) [
+    yes ok ↦ rw ((leb-eq-true_iff _ _).1 ok) (paid ok)
+  | no h ↦ let low : l < t.meter.paid = omega h in
+        rw ((leb-eq-false_iff _ _).1 low) (short low)
+  ]
+
+effect : (l : ℕ) (w : Word) (a : Action) → Effect l w a (resolve l w a)
+effect _ _ none = omitted
+effect l w (some (t, p)) = performed (bill l (instruction w p) t)
+
+progress : (h : Heap) (l : ℕ) (s : State) (p : Phase) → Rule h l s p (dispatch h l s p)
+progress _ _ _ terminal = halt
+progress _ _ _ unsupported = unknown
+progress _ _ _ exiting = exit
+progress _ l s returning = return-step (bill l leave (resume s s.frames))
+progress h l s (fetched f) = perform (effect l f.word (execute h s f))
+
+pub sound : (h : Heap) (l : ℕ) (s : State) → Step h l s (advance h l s)
+sound h l s = progress h l s (phase h s.pc)
+
+settled : (l : ℕ) (e : Ticket) (t : State) (m : Move) → Bill l e t m → pay l e t ≡ m
+settled _ _ _ _ (paid ok) = rw ((leb-eq-true_iff _ _).1 ok) refl
+settled _ _ _ _ (short low) = rw ((leb-eq-false_iff _ _).1 low) refl
+
+resolved : (l : ℕ) (w : Word) (a : Action) (m : Move) → Effect l w a m → resolve l w a ≡ m
+resolved _ _ _ _ omitted = refl
+resolved l w _ m (performed {t} {p} b) = settled l (instruction w p) t m b
+
+forced : (h : Heap) (l : ℕ) (s : State) (p : Phase) (m : Move) →
+    Rule h l s p m → dispatch h l s p ≡ m
+forced _ _ _ _ _ halt = refl
+forced _ _ _ _ _ unknown = refl
+forced _ _ _ _ _ exit = refl
+forced _ l s _ m (return-step b) = settled l leave (resume s s.frames) m b
+forced h l s _ m (perform {f} r) = resolved l f.word (execute h s f) m r
+
+pub complete : (h : Heap) (l : ℕ) (s : State) (m : Move) → Step h l s m → advance h l s ≡ m
+complete h l s m = forced h l s (phase h s.pc) m
+
+pub unique : (h : Heap) (l : ℕ) (s : State) (a b : Move) → Step h l s a → Step h l s b → a ≡ b
+unique h l s a b x y = sym (complete h l s a x) ∙ complete h l s b y
