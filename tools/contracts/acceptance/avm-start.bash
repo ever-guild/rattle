@@ -22,6 +22,16 @@ fi
   printf '%s  SHA256SUMS\n' "$manifest" | sha256sum --check
   sha256sum --quiet --check SHA256SUMS
 )
+if [[ $fixture == probe && ${4:-} == published ]]; then
+  guest_sdk=$(realpath -e "${SDK_077:?Set SDK_077 to the original AVM SDK 0.7.7}")
+  (
+    cd "$guest_sdk"
+    printf '%s  SHA256SUMS\n' c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff | sha256sum --check
+    sha256sum --quiet --check SHA256SUMS
+  )
+else
+  guest_sdk=$sdk
+fi
 mkdir -- "$1"
 out=$(realpath "$1")
 test -d "$out"
@@ -34,11 +44,11 @@ fi
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 profile="$sdk/profiles/wasmtime-release-profile.v1"
-cp -R "$sdk/crates" "$sdk/Cargo.lock" "$sdk/Cargo.toml" .
+cp -R "$guest_sdk/crates" "$guest_sdk/Cargo.lock" "$guest_sdk/Cargo.toml" .
 chmod -R u+w crates
 mkdir -p "examples/$fixture/src"
 if [[ $fixture == wallet ]]; then
-  cp -R "$sdk/examples/wallet/." examples/wallet/
+  cp -R "$guest_sdk/examples/wallet/." examples/wallet/
 else
   for path in Cargo.toml Cargo.lock avm-contract.toml src/lib.rs; do
     cp "$here/../adapters/acki/$fixture/$path" "examples/$fixture/$path"
@@ -52,7 +62,7 @@ if [[ -z $guest_cargo || -z $guest_rustc ]]; then
   guest_rustc=$(rustup which --toolchain 1.99.1 rustc)
 fi
 CARGO="$guest_cargo" RUSTC="$guest_rustc" \
-  "${AVM_GUEST_BUILDER:-$sdk/bin/avm-contract-build}" build --manifest-path "$work/examples/$fixture/Cargo.toml"
+  "${AVM_GUEST_BUILDER:-$guest_sdk/bin/avm-contract-build}" build --manifest-path "$work/examples/$fixture/Cargo.toml"
 art="$work/examples/$fixture/target/avm"
 sdk_stand(){ ${AVM_SDK_LOADER:+"$AVM_SDK_LOADER"} "$sdk/bin/avm-local-stand" "$@"; }
 stand(){ local c=$1; shift; sdk_stand "$c" "${version_args[@]}" --state "$PWD/state" --wasmtime-profile "$profile" "$@"; }

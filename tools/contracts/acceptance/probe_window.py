@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from avm_payments import capture, digest, exercise, history_args, run
-from avm_probe import payments, require
+from avm_probe import AVM12, payments, require
 
 BM = "https://shellnet.ackinacki.org"
 
@@ -175,7 +175,7 @@ def main():
     os.umask(0o077)
     minters = Path(os.environ["SDK_SOURCE"]) / "host/verification-tests/fixtures/shellnet/system-minters.txt"
     trial = read(args.trial / "trial.json")
-    require(trial["schema"] in ("wc/avm-probe/1", "wc/avm-probe/2") and trial["network"] == "shellnet"
+    require(trial["schema"] in (AVM12, "wc/avm-probe/1", "wc/avm-probe/2") and trial["network"] == "shellnet"
             and len(trial["calls"]) == 8, "Expected a complete Shellnet trial")
     out = args.out
     out.mkdir(parents=True)

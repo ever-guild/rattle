@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
 # Local-only SHELL reserve and callback probe.
 set -euo pipefail
-out_path=${1:?Usage: avm-probe.sh OUT [--boundaries] [--avm-1-2]}
+out_path=${1:?Usage: avm-probe.sh OUT [--boundaries] [--avm-1-2 [--published]]}
 shift
 boundaries=no
 version=1.1
+guest=current
 funding=2000000
 for option in "$@"; do
   case $option in
+    --published) guest=published ;;
     --boundaries) boundaries=yes ;;
     --avm-1-2) version=1.2; funding=2000000000000000 ;;
     *) echo "Unknown option $option" >&2; exit 2 ;;
   esac
 done
+if [[ $guest == published && ( $version != 1.2 || $boundaries == yes ) ]]; then
+  echo 'Use --published with --avm-1-2 and no --boundaries' >&2
+  exit 2
+fi
 # shellcheck source=avm-start.bash
-source "$(dirname "$0")/avm-start.bash" "$out_path" probe "$version"
+source "$(dirname "$0")/avm-start.bash" "$out_path" probe "$version" "$guest"
 # shellcheck source=avm-peers.bash
 source "$here/avm-peers.bash"
 stand inspect --account "$addr" > prior-sender.json

@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from avm_probe import predict, schedule
+from avm_probe import AVM12, delivery_charge, predict, schedule
 from partition_candidates import candidates
 
 
@@ -26,6 +26,13 @@ class ScheduleTests(unittest.TestCase):
             ids[index] = "02" * 32
             with self.subTest(index=index), self.assertRaisesRegex(ValueError, "spans blocks"):
                 predict({"times": [15, 15, 15], "blockIds": ids}, actor, actor)
+
+    def test_avm12_prices_the_published_guest_in_base_units(self):
+        rows = schedule(AVM12)
+        self.assertEqual(rows, [(peer, mode, 8_000_000_000)
+                                for peer in ("local", "remote") for mode in range(1, 5)])
+        self.assertEqual([delivery_charge(peer, mode) for peer, mode, _ in rows],
+                         [0] * 4 + [24_434_000, 23_640_000] * 2)
 
     def test_unknown_schema_is_rejected(self):
         with self.assertRaises(ValueError):

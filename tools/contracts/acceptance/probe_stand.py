@@ -234,6 +234,8 @@ def check(root: Path, boundaries: bool = False, *, avm12: bool = False) -> dict:
                              "predictedSenderBalance": str(sender.balance),
                              "predictedPeerBalance": str(peer.balance),
                              "projection": projected["changes"]})
+            if avm12:
+                outcomes[-1]["deliveryCharge"] = str(remote_charge)
             previous_journal = journal
     result = {"verified": len(outcomes), "finalReceipts": previous_journal["height"], "cases": outcomes}
     if avm12:
@@ -249,6 +251,10 @@ if __name__ == "__main__":
     parser.add_argument("out", type=Path)
     parser.add_argument("--boundaries", action="store_true")
     parser.add_argument("--avm-1-2", action="store_true")
+    parser.add_argument("--published", action="store_true")
     args = parser.parse_args()
     result = check(args.out, args.boundaries, avm12=args.avm_1_2)
+    if args.published:
+        from avm_probe import check_published
+        check_published(args.out, result)
     print(json.dumps(result, sort_keys=True))

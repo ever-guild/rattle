@@ -25,8 +25,34 @@ def shells(n):
     return [{"currencyId": 2, "amount": str(n)}]
 
 
+AVM12 = "wc/avm-probe-1.2/1"
+UNIT = 1_000_000_000
+
+
+# SDK 0.8.0, published guest, success and refusal. Two final pages in both cases.
+def delivery_charge(peer, mode):
+    fuel = 20_928 if mode in (1, 3) else 20_134
+    return (fuel + 2 * 1753) * 1000 if peer == "remote" else 0
+
+
+def check_published(root, result):
+    require(result.get("avmVersion") == "1.2" and "boundaryReserves" not in result,
+            "Expected the AVM 1.2 payment schedule")
+    published = json.loads(Path(__file__).with_name("shellnet-probe.json").read_bytes())
+    for name, expected in {
+        "contract.wasm": published["codeHash"],
+        "contract.acab": "4b658e1acb988b2a1cc1045ed718903cf6826e25a9ac91905f28b6d5715b786d",
+        "contract.descriptor": "e7e727bec5c76a1486599cbaf043788442998c6265ad5f7ef99f3ddcff17937f",
+    }.items():
+        require(blake3((root / name).read_bytes()).hexdigest() == expected, f"Unexpected {name}")
+    for case, (peer, mode, _) in zip(result["cases"], schedule(AVM12), strict=True):
+        require(case["deliveryCharge"] == str(delivery_charge(peer, mode)),
+                f"Published probe charge differs for {case['case']}")
+
+
 def schedule(schema):
     reserves = {
+        AVM12: {"local": (8 * UNIT,) * 4, "remote": (8 * UNIT,) * 4},
         "wc/avm-probe/1": {"local": (8, 8, 8, 8), "remote": (8, 8, 8, 8)},
         "wc/avm-probe/2": {"local": (0, 1, 1031, 1032), "remote": (1, 1, 1031, 1032)},
     }
@@ -115,9 +141,13 @@ def predict(call, sender, peer, reserve=8, *, fee_unit=1, paid_charge=None):
 
 def payments(plan, wasm):
     schema = plan["schema"]
-    require(schema in ("wc/avm-probe/1", "wc/avm-probe/2") and plan["network"] == "shellnet"
+    require(schema in (AVM12, "wc/avm-probe/1", "wc/avm-probe/2") and plan["network"] == "shellnet"
             and plan["genesis"] == "shellnet-avm-" + "22" * 32, "Expected the Shellnet probe")
     require(blake3(wasm).hexdigest() == plan["codeHash"], "Probe Wasm differs from the deployment")
+    if schema == AVM12:
+        published = json.loads(Path(__file__).with_name("shellnet-probe.json").read_bytes())
+        require(all(plan[k] == published[k] for k in ("codeHash", "selectedCodeId")),
+                "AVM 1.2 charges apply only to the published probe")
     code = digest(plan["selectedCodeId"])
     actors = {k: Account(v, code) for k, v in plan["actors"].items()}
     a, b, c = (actors[k] for k in ("sender", "local", "remote"))
@@ -132,7 +162,8 @@ def payments(plan, wasm):
             value = digest(call[key])
             require(value not in ids, "Repeated message ID")
             ids.add(value)
-        expected.append(predict(call, a, actors[peer], reserve))
+        fees = dict(fee_unit=UNIT, paid_charge=delivery_charge(peer, mode)) if schema == AVM12 else {}
+        expected.append(predict(call, a, actors[peer], reserve, **fees))
     return {"schema": "wc/avm-payments/1", "network": plan["network"],
             "genesis": plan["genesis"], "calls": expected}
 

@@ -583,12 +583,35 @@ Use `history --routes --expect-payments FILE` with your own [ordered payments](s
 
 Keep the digest from the `match` case. Replay offline with `rattle-contract audit avm-history --evidence "$run/observed/match/bundle" --index-sha256 HASH`. Providers may prune old blocks
 
-**New trial** The first command submits three test mints, three deploys and eight payments to public Shellnet. It uses the [SDK minter](https://github.com/gosh-sh/avm-sdk/blob/da280e8cb8c6ddebbba7b74f8bd3910403a9a6fc/docs/network.md#get-test-shell), the committed probe code and disposable keys. The keys are deleted on exit. The second command reads the blocks and checks the trial. Retry it with a fresh output directory without sending again
+### Replay Shellnet on AVM 1.2
+
+The [31 December trial](acceptance/shellnet-avm12.json) used the published guest. Build it with SDK 0.7.7 and run it on SDK 0.8.0. Set `SDK_077` and `SDK_SOURCE` to those directories and [build the reader](#replay-avm-history-offline) with 0.8.0
 
 ```sh
-python3 -B acceptance/shellnet_probe.py --submit-shellnet --sdk-run "$run/probe" --out "$run/trial"
-python3 -B acceptance/probe_window.py --trial "$run/trial" --wasm "$run/probe/contract.wasm" \
-  --out "$run/checked"
+run=$(mktemp -d)
+acceptance/avm-probe.sh "$run/published" --avm-1-2 --published
+plan=acceptance/shellnet-avm12.json
+python3 -B acceptance/avm_probe.py --plan "$plan" --wasm "$run/published/contract.wasm" > "$run/payments.json"
+python3 -B acceptance/avm_payments.py --expect "$run/payments.json" \
+  --system-minters "$SDK_SOURCE/host/verification-tests/fixtures/shellnet/system-minters.txt" \
+  --endpoint https://shellnet.ackinacki.org --before 1798729747 --block-count 256 \
+  --out "$run/observed" > "$run/results.json"
+python3 -B acceptance/probe_fees.py --sdk-run "$run/published" --plan "$plan" \
+  --evidence "$run/observed/match/bundle" \
+  --index-sha256 "$(jq -er '.cases[] | select(.case=="match").indexSha256' "$run/results.json")"
+```
+
+All eight calls matched 20 account changes and 53 SHELL records. Across DApps, delivery burned 24,434,000 base units on success and 23,640,000 on refusal. Each same-DApp call stayed in one block. The meter comes from the stand. The network config hash differed from the SDK default in all 256 blocks. The active partitions remain unknown
+
+**New trial** The first command submits three test mints, three deploys and eight payments to public Shellnet. It uses disposable keys and deletes them on exit. Keep the trial directory. Retry only the read with a fresh output directory if the provider lags
+
+```sh
+python3 -B acceptance/shellnet_probe.py --submit-shellnet --avm-1-2 --sdk-run "$run/published" --out "$run/trial"
+python3 -B acceptance/probe_window.py --trial "$run/trial" --wasm "$run/published/contract.wasm" \
+  --out "$run/checked" > "$run/checked.json"
+python3 -B acceptance/probe_fees.py --sdk-run "$run/published" --plan "$run/checked/plan.json" \
+  --evidence "$run/checked/match/bundle" \
+  --index-sha256 "$(jq -er '.cases[] | select(.case=="match").indexSha256' "$run/checked.json")"
 ```
 
 To replay payments without the deployment blocks, add `--capture-bases "$WC_DRIVER"` to the first command and `--check-bases` to the second
@@ -628,7 +651,7 @@ python3 -B acceptance/partition_candidates.py \
   --evidence "$run/observed/match/bundle" --index-sha256 "$index"
 ```
 
-A candidate pairs an ordinary same-DApp send and receipt on different provider threads. Keep the bundle, index digest and candidate together. A thread change alone leaves the active partition rules and settlement unknown. To start another boundary trial, add `--boundaries` to `shellnet_probe.py` and use the matching local run
+A candidate pairs an ordinary same-DApp send and receipt on different provider threads. Keep the bundle, index digest and candidate together. A thread change alone leaves the active partition rules and settlement unknown. The recorded boundary schedule uses AVM 1.1 prices. Keep it offline on AVM 1.2
 
 ### Check FUEL exhaustion and frozen delivery
 
@@ -651,12 +674,7 @@ python3 -B acceptance/limits_window.py --plan acceptance/shellnet-limits.json --
 
 The recorded window spans 511 blocks. All six replies matched. History returned 5 with `NO_REPLAYABLE_ROUTE` because the window had no same-DApp case. Keep the printed index digest for `audit avm-history` on `$run/limit-read/checked`
 
-To repeat on fresh accounts, run the following separately. The first command sends two test mints, two deploys and six payments on Shellnet. It waits 125 seconds after the second payment to accrue rent. The second command also compares the saved account reads
-
-```sh
-python3 -B acceptance/shellnet_probe.py --submit-shellnet --limits --sdk-run "$run/limits" --out "$run/limit-trial"
-python3 -B acceptance/limits_window.py --trial "$run/limit-trial" --out "$run/limit-check"
-```
+The limits guest uses AVM 1.1 reserves. Replay the saved trial offline. Those reserves no longer cover the same calls on Shellnet
 
 ## Read one imported receiver
 
