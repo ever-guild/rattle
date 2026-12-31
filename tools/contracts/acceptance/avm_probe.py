@@ -98,9 +98,14 @@ class Account:
         require(0 < self.balance < 2**128, "Expected a funded account")
 
     def image(self):
-        raw = (b"\x00" + self.code + struct.pack("<HI", 1, 2)
-               + self.balance.to_bytes(16, "little") + struct.pack("<I", len(self.state)) + self.state)
+        raw = account_bytes(self.code, self.balance, self.state)
         return blake3(raw).hexdigest(), shells(self.balance)
+
+
+def account_bytes(code, balance, state):
+    """Encode the probe's active account with a single ECC 2 balance."""
+    return (b"\x00" + code + struct.pack("<HI", 1, 2)
+            + balance.to_bytes(16, "little") + struct.pack("<I", len(state)) + state)
 
 
 def change(before, after):

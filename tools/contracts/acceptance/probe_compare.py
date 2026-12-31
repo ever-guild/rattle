@@ -10,7 +10,7 @@ import sys
 import tempfile
 
 from blake3 import blake3
-from avm_probe import AVM12, AVM12_LIMITS, INITIAL_COST, UNIT, check_published, payments, require, schedule
+from avm_probe import AVM12, AVM12_LIMITS, INITIAL_COST, UNIT, account_bytes, check_published, payments, require, schedule
 from partition_candidates import audit, candidates
 from probe_stand import check, frame, read, replacement, trace
 
@@ -74,7 +74,9 @@ def check_split(call, paid):
     raw, middle, message = frame(callback)
     queued = call["enqueue"]["sender"]
     expected_balance = queued["balances"]["2"] + refund
-    require(middle.hex() == queued["state"] and raw[260:266] == bytes.fromhex("010002000000")
+    control = frame(call["guests"][-1])[0]
+    require(raw[:266] == control[:266]
+            and middle.hex() == queued["state"] and raw[260:266] == bytes.fromhex("010002000000")
             and int.from_bytes(raw[266:282], "little") == expected_balance,
             "Split callback opened the wrong sender image")
     require(message == wire and callback["message_id"] == blake3(wire).hexdigest()
@@ -99,6 +101,12 @@ def check_split(call, paid):
     else:
         require(callback["output"] == call["guests"][2]["output"], "Split handler failure differs")
     require(split["accounts"] == accounts, "Wrong split balance or state")
+    selection = frame(call["guests"][0])[0][220:252]
+    images = {}
+    for address, account in accounts.items():
+        data = account_bytes(selection, account["balances"]["2"], bytes.fromhex(account["state"]))
+        images[address] = {"account_hash": blake3(data).hexdigest(), "bytes": len(data)}
+    require(split["images"] == images, "Wrong split account image")
     return {"modelSplitCharge": charge, "modelSplitStatus": status,
             "modelReceiverRan": admitted, "modelRefund": refund}
 

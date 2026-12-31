@@ -96,6 +96,20 @@ def split_controls(root, stand):
             raise
         raise AssertionError(f"Accepted a changed split receipt for {paid['case']}")
 
+    def change_selection(split):
+        callback = split["guests"][-1]
+        data = bytearray.fromhex(callback["input"])
+        data[220] ^= 1
+        callback["input"] = data.hex()
+
+    def change_image(split):
+        split["images"][split["settlement"]["sender"]]["account_hash"] = "00" * 32
+
+    reject_change(0, change_selection, "Split callback opened the wrong sender image")
+    reject_change(1, change_image, "Wrong split account image")
+    reject_change(2, lambda c: c["images"][c["settlement"]["receiver"]].update(bytes=106),
+                  "Wrong split account image")
+
     # Status 56 covers both a rolled-back execution and a pre-Wasm rejection.
     reject_change(0, lambda c: c["guests"].pop(1), "Wrong split admission or origin")
     reject_change(1, lambda c: c["guests"].insert(1, calls[1]["guests"][1]),
