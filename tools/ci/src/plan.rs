@@ -479,6 +479,30 @@ pub fn verify() -> Result<()> {
         (".gitignore", ""),
         ("ci.bzl", "lint python"),
         ("tools/ci/src/plan.rs", "lint python"),
+        (
+            "tools/tolk/research/evaa/contracts/user.tolk",
+            "acceptance accounting tvm unit",
+        ),
+        (
+            "tools/tolk/research/evaa/contracts/deleted-input.tolk",
+            "acceptance accounting tvm unit",
+        ),
+        (
+            "tools/tolk/research/evaa/reference/getters.tolk.in",
+            "acceptance accounting tvm unit",
+        ),
+        (
+            "tools/tolk/research/evaa/tests/books.tolk",
+            "acceptance accounting tvm unit",
+        ),
+        (
+            "tools/tolk/research/evaa/README.md",
+            "acceptance accounting unit",
+        ),
+        (
+            ".github/scripts/tolk-tools.sh",
+            "acceptance accounting installer lint python tvm unit",
+        ),
         (".github/scripts/pr-base.sh", "lint python"),
     ] {
         let nodes = graph([file])?;

@@ -637,7 +637,7 @@ jobs:
         run: |
           npm ci --prefix tools/tolk --ignore-scripts --no-audit --no-fund
           npm run typecheck --prefix tools/tvm
-          shellcheck tools/tvm/reference-build.sh tools/tvm/tests/inputs.sh
+          shellcheck tools/tvm/reference-build.sh tools/tvm/tests/inputs.sh tools/tolk/research/evaa/reference/check.sh
           bash tools/tvm/tests/inputs.sh
       - name: Run TVM unit tests
         if: needs.changes.outputs.warm_only != 'true'
@@ -657,13 +657,15 @@ jobs:
           if (( ${#node_tests[@]} )); then node --test "${node_tests[@]}"; fi
       - name: Check TVM inventory
         if: needs.changes.outputs.warm_only != 'true'
-        run: node tools/tvm/cli.ts inventory --check --json
+        run: |
+          node tools/tvm/cli.ts inventory --check --json
+          node tools/tvm/cli.ts inventory --check --profile cp0-getter-v1 --json > "$RUNNER_TEMP/getters.json"
       - name: Check signed arithmetic and the rounding controls
         if: needs.changes.outputs.warm_only != 'true'
         run: |
           test -x antt/target/debug/antt-core
           node tools/tvm/rounding.ts --antt antt/target/debug/antt
-      - name: Check P01 through P09 and all 280 concrete programs with both kernels
+      - name: Check P01 through P09, 280 arithmetic programs and 12 compiled EVAA calls with both kernels
         if: needs.changes.outputs.warm_only != 'true'
         env:
           RATTLE_TVM_ANTT: antt/target/debug/antt
@@ -671,7 +673,8 @@ jobs:
         run: |
           node --test --test-concurrency=1 tools/tvm/tests/p01.test.ts \
             tools/tvm/tests/p02.test.ts tools/tvm/tests/rules.test.ts tools/tvm/tests/mixed.test.ts \
-            tools/tvm/tests/proof.test.ts tools/tvm/tests/acceptance.test.ts
+            tools/tvm/tests/proof.test.ts tools/tvm/tests/acceptance.test.ts \
+            tools/tvm/tests/getter-proof.test.ts
       - name: Compare all steps and reject two changed rules
         if: needs.changes.outputs.warm_only != 'true'
         run: |
@@ -689,6 +692,9 @@ jobs:
             | sha256sum | awk '{print "key=" $1}' >> "$GITHUB_OUTPUT"
           sudo apt-get update
           sudo apt-get install -y libsodium-dev cmake ninja-build gperf ccache libsecp256k1-dev libmicrohttpd-dev time zstd
+      - name: Install Acton and the XML test reader for the EVAA rebuild
+        if: steps.donors.outcome == 'success'
+        run: .github/scripts/tolk-tools.sh acton
       - name: Cache the reference builds independently of the qualification results
         if: steps.donors.outcome == 'success'
         uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
@@ -701,7 +707,7 @@ jobs:
       - name: Build and test the independent runners
         if: steps.donors.outcome == 'success'
         run: bash tools/tvm/reference-build.sh
-      - name: Qualify the merged arithmetic profile and verify the receipt offline
+      - name: Qualify arithmetic and EVAA getters and verify both receipts offline
         if: steps.donors.outcome == 'success'
         run: |
           set -euo pipefail
@@ -713,11 +719,24 @@ jobs:
           pin=$(jq -er '.receiptSha256' "$out/qualification.json")
           test "$(jq -er .revision "$receipt")" = "$GITHUB_SHA"
           cp -R "$(dirname "$receipt")" "$out/"
-          env -u TVM_SOURCES node tools/tvm/cli.ts verify-receipt --receipt "$out/cp0-arith-v1/receipt.json" \
-            --receipt-sha256 "$pin" --json | tee "$out/verification.json"
+          node tools/tvm/cli.ts accept --profile cp0-getter-v1 --baseline-sha256 "$pin" \
+            --fift-sha256 "$fift" --json | tee "$out/getter-qualification.json"
+          getter=$(jq -er '.receipt' "$out/getter-qualification.json")
+          getter_pin=$(jq -er '.receiptSha256' "$out/getter-qualification.json")
+          test "$(jq -er .revision "$getter")" = "$GITHUB_SHA"
+          test "$(jq -er .baseline.receiptSha256 "$getter")" = "$pin"
+          cp -R "$(dirname "$getter")" "$out/"
+          env -u TVM_SOURCES node tools/tvm/cli.ts verify-receipt --receipt "$out/cp0-getter-v1/receipt.json" \
+            --receipt-sha256 "$getter_pin" --fift-sha256 "$fift" --json | tee "$out/getter-verification.json"
+          # Getter verification already replays the archived arithmetic receipt in full.
+          jq -e --arg pin "$pin" '.baselineVerification | select(.verified and .receiptSha256 == $pin)' \
+            "$out/getter-verification.json" > "$out/verification.json"
           tar -C antt/target/debug -czf "$out/checkers.tar.gz" antt antt-core
-          printf 'TVM cp0-arith-v1 at %s (12/919)\n\nReceipt SHA-256 %s\n' "$GITHUB_SHA" "$pin" >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish the verified receipt, raw evidence and matching checkers
+          {
+            printf 'TVM cp0-arith-v1 at %s (12/919)\n\nReceipt SHA-256 %s\n' "$GITHUB_SHA" "$pin"
+            printf 'TVM cp0-getter-v1 at %s (44/919)\n\nReceipt SHA-256 %s\n' "$GITHUB_SHA" "$getter_pin"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish both verified receipts, raw evidence and matching checkers
         if: steps.donors.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

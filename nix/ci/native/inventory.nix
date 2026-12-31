@@ -338,11 +338,24 @@ let
   };
   tvm = withoutReadmes "tools/tvm";
   tvmModel = withoutReadmes "tvm-model";
+  # The getter rebuild uses part of the Tolk template and its FunC reference.
+  evaaGetters = paths [
+    "tools/tolk/research/evaa/Acton.toml"
+    "tools/tolk/research/evaa/LICENSE.md"
+    "tools/tolk/research/evaa/contracts"
+    "tools/tolk/research/evaa/tests/books.tolk"
+    "tools/tolk/research/evaa/reference/check.sh"
+    "tools/tolk/research/evaa/reference/getters.tolk.in"
+    "tools/tolk/research/evaa/reference/positions.tolk.in"
+    "tools/tolk/research/evaa/reference/package.json"
+    "tools/tolk/research/evaa/reference/package-lock.json"
+  ];
   rattleStageReadme = paths [ "rattle/README.md" ];
   anttAction = paths [ ".github/actions/antt" ];
   anttWorkflow = paths [ ".github/actions/antt" ".github/workflows/antt.yml" ];
   tvmScripts = paths [
     ".github/scripts/runner.sh"
+    ".github/scripts/tolk-tools.sh"
     "tools/tolk/package.json"
     "tools/tolk/package-lock.json"
   ];
@@ -374,6 +387,6 @@ let
 in {
   inherit antt rattleProject rattleCompiler x86Model wasmRattleSupport wasmFirstPrograms bazelImpact tolkCompilerTool tolkCore tolkTvmShared tolkUnit tolkAcceptance
     anttNotices tolkAccounting tolkScripts tolkUnitScripts wasm wasmFixture wasmCandidateTests
-    wasmScripts wasmIntegrationScripts suiteFiles spec tvm tvmModel
+    wasmScripts wasmIntegrationScripts suiteFiles spec tvm tvmModel evaaGetters
     rattleStageReadme anttAction anttWorkflow tvmScripts releaseInputs callerInputs;
 }

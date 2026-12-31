@@ -31,6 +31,7 @@ let
     wasm-integration-scripts = inventory.wasmIntegrationScripts;
     tvm = inventory.tvm;
     tvm-model = inventory.tvmModel;
+    evaa-getters = inventory.evaaGetters;
     tvm-scripts = inventory.tvmScripts;
     tvm-spec = inventory.spec.tvm;
     release-inputs = inventory.releaseInputs;
@@ -86,7 +87,7 @@ in {
   bazel = nativeWithoutSuite "bazel" [ "rattle-project" "x86-model" "bazel-impact" "antt" ];
   installer = nativeWithoutSuite "installer" [ "release-inputs" ];
   callers = nativeWithoutSuite "callers" [ "caller-inputs" ];
-  tvm = nativeWithoutSuite "tvm" [ "tvm" "tvm-model" "tvm-spec" "antt" "antt-action" "tolk-tvm-shared" "tvm-scripts" ];
+  tvm = nativeWithoutSuite "tvm" [ "tvm" "tvm-model" "tvm-spec" "antt" "antt-action" "tolk-tvm-shared" "tvm-scripts" "evaa-getters" ];
   antt = nativeWithoutSuite "antt-kernels" [ "antt" "antt-workflow" ];
   unit = nativeWithoutSuite "tolk-unit" [ "tolk-core" "tolk-unit" "tolk-spec" "tolk-unit-scripts" ];
   acceptance = nativeWithoutSuite "tolk-acceptance" [ "tolk-core" "tolk-acceptance" "tolk-scripts" "tolk-compiler-tool" "rattle-compiler" "x86-model" "antt" "antt-notices" ];
