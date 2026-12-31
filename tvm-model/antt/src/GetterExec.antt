@@ -1,0 +1,84 @@
+from Prim.Native.Nat use ℕ, ◌^◌
+from native.Int use of_nat, neg_succ, up, eqb, leb, ltb
+from std.List use ◌∷◌
+from std.Option use some, none
+from std.Bool use Bool, cond, true, false, ◌&&◌
+from tvm.GetterHeap use Heap, Cursor, child, rest
+from tvm.GetterState use Action, State, Stack, put, done, number, cell, cont, slice, enter, root, code, Probe
+from tvm.GetterDictionary use search, loads
+from tvm.GetterDecode use Op, page, exchange, swap-two, swap-three, rotate, duplicate, pop, remove,
+    null-if-zero, push, multiply, mul-div, absolute, sign, nonnegative,
+    load-number, load-ref, load-coins, load-address, load-dict, convert, end-slice,
+    push-table, push-data, literal, dispatch, get, call, branch, jump-if
+from tvm.GetterData use data-op
+from tvm.GetterStack use arithmetic, shuffle
+
+abbrev pub jump : State → Stack → Action
+jump s (cont q ∷ number b ∷ xs) =
+    done (record s { stack = xs; pc = cond (eqb b (of_nat 0)) s.pc (code q) })
+jump _ _ = none
+
+abbrev pub choose : State → Cursor → Stack → Action
+choose s p (cont right ∷ cont left ∷ number b ∷ xs) =
+    done (enter s p (cond (eqb b (of_nat 0)) right left) xs)
+choose _ _ _ = none
+
+abbrev pub found : Bool → State → Stack → Probe → Action
+found jump s xs e = elim e.result.leaf [
+    none ↦ cond jump none (some (record s { stack = number (of_nat 0) ∷ xs }, some e))
+  | some p ↦ cond jump
+        (some (record s { stack = xs; pc = code p }, some e))
+        (some (record s { stack = number (neg_succ 0) ∷ slice p ∷ xs }, some e))
+    ]
+
+-- DICTIGETJMPZ uses a signed 19-bit key. All admitted method and helper
+-- numbers are non-negative. DICTUGET uses the entire unsigned 256-bit key.
+abbrev pub probe : Heap → Bool → State → Stack → Action
+probe h jump s (number w ∷ cell i ∷ number k ∷ xs) =
+    let n : ℕ = cond jump 19 256 in
+    let bits : ℕ = cond jump 18 256 in
+    cond (eqb w (of_nat n) && leb (of_nat 0) k && ltb k (of_nat (2 ^ bits)))
+        (elim (search 65 h i n (up k)) [
+            none ↦ none
+          | some r ↦ let meter = loads h r.path s.meter in
+                found jump (record s { meter = meter }) xs
+                    (record { width = n; key = up k; root = i; result = r })
+        ]) none
+probe _ _ _ _ = none
+
+abbrev pub exec : Heap → State → Cursor → Op → Action
+exec _ s _ page = done s
+exec _ s _ (push n) = put s (number (of_nat n) ∷ s.stack)
+exec _ s _ (literal p) = put s (cont p ∷ s.stack)
+exec _ s _ push-data = put s (cell 512 ∷ s.stack)
+exec h s p push-table = elim (child h p) [
+    none ↦ none
+  | some i ↦ put (record s { pc = code (rest p) }) (number (of_nat 19) ∷ cell i ∷ s.stack)
+    ]
+exec h s _ dispatch = probe h true s s.stack
+exec h s _ get = probe h false s s.stack
+exec h s p (call n) = elim (root h) [
+    none ↦ none | some q ↦ done (enter s p q (number (of_nat n) ∷ s.stack))
+    ]
+exec _ s _ jump-if = jump s s.stack
+exec _ s p branch = choose s p s.stack
+exec _ s _ (exchange i j) = shuffle (exchange i j) s s.stack
+exec _ s _ duplicate = shuffle duplicate s s.stack
+exec _ s _ swap-two = shuffle swap-two s s.stack
+exec _ s _ swap-three = shuffle swap-three s s.stack
+exec _ s _ rotate = shuffle rotate s s.stack
+exec _ s _ (pop i) = shuffle (pop i) s s.stack
+exec _ s _ (remove n k) = shuffle (remove n k) s s.stack
+exec _ s _ null-if-zero = shuffle null-if-zero s s.stack
+exec _ s _ multiply = arithmetic multiply s s.stack
+exec _ s _ (mul-div mode) = arithmetic (mul-div mode) s s.stack
+exec _ s _ absolute = arithmetic absolute s s.stack
+exec _ s _ sign = arithmetic sign s s.stack
+exec _ s _ nonnegative = arithmetic nonnegative s s.stack
+exec h s _ convert = data-op h convert s s.stack
+exec h s _ end-slice = data-op h end-slice s s.stack
+exec h s _ (load-number a b n) = data-op h (load-number a b n) s s.stack
+exec h s _ load-ref = data-op h load-ref s s.stack
+exec h s _ load-coins = data-op h load-coins s s.stack
+exec h s _ load-address = data-op h load-address s s.stack
+exec h s _ (load-dict a) = data-op h (load-dict a) s s.stack

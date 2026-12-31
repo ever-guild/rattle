@@ -1,0 +1,191 @@
+from Prim.Native.Nat use ℕ, suc, ◌≤◌
+from native.Bool use leb
+from native.Int use of_nat
+from std.List use [], ◌∷◌
+from std.Option use Option, some
+from std.Bool use true, ◌&&◌
+from std.Logic use ◌↔◌
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+from tvm.GetterHeap use Wire, Book, Heap, valid, serialize
+from tvm.GetterState use State, Stack, number, initial, resume, Action, Probe
+from tvm.GetterDecode use Fetch
+use TvmConsumer.GetterEffects as E
+from tvm.GetterStep use Step, Move, Ticket, next, advance, sound, unique, complete,
+    Phase, phase, exiting, returning, fetched, close, leave, finish, instruction, execute,
+    Effect, performed, paid, Rule, exit, perform, return-step
+from tvm.GetterRun use Trace, Chain, empty, link, Runs, more, View, connected, endpoint, checked, drive, last, observe
+
+pub data Profile : Type 0 where
+    cp0-getter-v1 : Profile
+
+pub data Build : Type 0 where
+    func : Build
+    tolk : Build
+
+pub data Account : Type 0 where
+    supplier : Account
+    borrower : Account
+    master : Account
+
+-- Only workchain-zero accounts are admitted. The remaining immutable
+-- fields of c7 are given by the single environment constructor.
+pub data Environment : Type 0 where
+    evaa-getters-v1 : Environment
+
+abbrev pub address : Account → ℕ
+address supplier = 70295436563089404271969498376595464735426544878665355433443505507437127351191
+address borrower = 94987256513239529106574003573011802680931399024948396647812592384118915395587
+address master = 73166428085683302112570709197290270494393444026837688945833079282831038431125
+
+-- One table ties each selected build and account to the exact original
+-- wire literals. The consumer reads all seven entries back from the core.
+pub record Images : Type 0 where
+    pub funcUser : Wire
+    pub funcMaster : Wire
+    pub tolkUser : Wire
+    pub tolkMaster : Wire
+    pub positive : Wire
+    pub negative : Wire
+    pub pool : Wire
+
+abbrev pub contract : Images → Build → Account → Wire
+contract i func master = i.funcMaster
+contract i func _ = i.funcUser
+contract i tolk master = i.tolkMaster
+contract i tolk _ = i.tolkUser
+
+abbrev pub data-for : Images → Account → Wire
+data-for i master = i.pool
+data-for i supplier = i.positive
+data-for i borrower = i.negative
+
+-- TVM lists the top item first. The selector goes above these arguments.
+pub data Call : Account → ℕ → Stack → Type 0 where
+    supply : Call supplier 79099 [ number (of_nat 42) ]
+    borrow : Call borrower 79099 [ number (of_nat 42) ]
+    missing : Call supplier 79099 [ number (of_nat 43) ]
+    supply-round : Call supplier 85756
+        [ number (of_nat 1000000000000), number (of_nat 1250000000000), number (of_nat 42) ]
+    borrow-round : Call borrower 85756
+        [ number (of_nat 1500000000000), number (of_nat 1000000000000), number (of_nat 42) ]
+    totals : Call master 71695 [ number (of_nat 42) ]
+
+abbrev pub Literal : Book → Wire → Type 0
+Literal rows bytes = (valid rows ≡ true) × (serialize rows ≡ bytes)
+
+abbrev pub Request :
+    Images → Build → Account → ℕ → ℕ → ℕ → ℕ → ℕ → Stack → Wire → Wire → Heap → State → Type 0
+Request images build account addr balance fuel l method args program store h s =
+    (addr ≡ address account) × (balance ≡ 9999999979399) × (l ≡ 1000000)
+    × (leb 1 fuel && leb fuel 128 ≡ true) × Call account method args
+    × (program ≡ contract images build account) × (store ≡ data-for images account)
+    × Literal h.code program × Literal h.store store × (initial h method args ≡ some s)
+
+abbrev pub Reached :
+    Images → Build → Account → ℕ → ℕ → ℕ → ℕ → ℕ → Stack → Wire → Wire → Heap → State → Type 0
+Reached images build account addr balance fuel l method args program store h t =
+    (s : State) × (ms : Trace) × Request images build account addr balance fuel l method args program store h s
+    × Chain h l s ms t
+
+pub deterministic : (images : Images) (build : Build) (account : Account) (addr balance fuel l method : ℕ) (args : Stack)
+    (program store : Wire) (h : Heap) (t : State) →
+    Reached images build account addr balance fuel l method args program store h t →
+    Step h l t (advance h l t) × ((a b : Move) → Step h l t a → Step h l t b → a ≡ b)
+deterministic _ _ _ _ _ _ l _ _ _ _ h t _ = (sound h l t, unique h l t)
+
+-- The consumer has no rule for an unsupported transition or a short
+-- budget. A successful instruction needs its exact effect, lookup evidence
+-- and total debit. A return must restore the innermost saved continuation.
+pub data Permit (h : Heap) (l : ℕ) (s : State) : Phase → Ticket → State → Type 0 where
+    quit : Permit h l s exiting close (finish s)
+    restore : (E.restore s s.frames).meter.paid ≤ l →
+        Permit h l s returning leave (E.restore s s.frames)
+    apply : {f : Fetch} {t : State} {p : Option Probe} →
+        E.expected h s f ≡ some (t, p) →
+        t.meter.paid ≤ l →
+        Permit h l s (fetched f) (instruction f.word p) t
+
+abbrev pub Allowed : Heap → ℕ → State → Ticket → State → Type 0
+Allowed h l s e t = Permit h l s (phase h s.pc) e t
+
+paid-effect : (l : ℕ) (f : Fetch) (a : Action) (e : Ticket) (t : State) →
+    Effect l f.word a (next e t) →
+    (p : Option Probe) × (a ≡ some (t, p)) × (e ≡ instruction f.word p) × (t.meter.paid ≤ l)
+paid-effect _ _ _ _ _ (performed {p} (paid ok)) = (p, refl, refl, ok)
+
+from-rule : (h : Heap) (l : ℕ) (s : State) (q : Phase) (e : Ticket) (t : State) →
+    Rule h l s q (next e t) → Permit h l s q e t
+from-rule _ _ _ _ _ _ exit = quit
+from-rule h l s _ _ _ (return-step (paid ok)) =
+    lift (resume s s.frames) (E.returns s s.frames) ok
+  where
+    lift : (t : State) → E.restore s s.frames ≡ t → t.meter.paid ≤ l → Permit h l s returning leave t
+    lift t eq a = rw (← eq) (restore (rw (sym eq) at a))
+from-rule h l s _ e t (perform {f} x) =
+    let r = paid-effect l f (execute h s f) e t x in
+    rw r.2 (apply {f = f} {p = r.0} (E.agrees h s f ∙ r.1) r.3)
+
+to-rule : (h : Heap) (l : ℕ) (s : State) (q : Phase) (e : Ticket) (t : State) →
+    Permit h l s q e t → Rule h l s q (next e t)
+to-rule _ _ _ _ _ _ quit = exit
+to-rule h l s _ _ _ (restore ok) =
+    lift (E.restore s s.frames) (sym (E.returns s s.frames)) ok
+  where
+    lift : (t : State) → resume s s.frames ≡ t → t.meter.paid ≤ l → Rule h l s returning (next leave t)
+    lift t eq a = rw (← eq) (return-step (paid (rw (sym eq) at a)))
+to-rule h l s _ _ t (apply {f} {p} eq ok) = perform (lift (execute h s f) (sym (E.agrees h s f) ∙ eq))
+  where
+    lift : (a : Action) → a ≡ some (t, p) → Effect l f.word a (next (instruction f.word p) t)
+    lift a pr = rw pr (performed (paid ok))
+
+pub correspondence : (h : Heap) (l : ℕ) (s : State) (e : Ticket) (t : State) →
+    (advance h l s ≡ next e t) ↔ Allowed h l s e t
+correspondence h l s e t =
+    (λ p. from-rule h l s (phase h s.pc) e t (subst-step (advance h l s) (next e t) p (sound h l s)),
+     λ a. complete h l s (next e t) (to-rule h l s (phase h s.pc) e t a))
+  where
+    subst-step : (a b : Move) → a ≡ b → Step h l s a → Step h l s b
+    subst-step a b eq k = rw (eq) at k
+
+pub data Replay (h : Heap) (l : ℕ) : State → Trace → State → Type 0 where
+    nil : {s : State} → Replay h l s [] s
+    cons : {s t u : State} {e : Ticket} {ms : Trace} →
+        Allowed h l s e t → Replay h l t ms u → Replay h l s ((e, t) ∷ ms) u
+
+pub replay : (h : Heap) (l : ℕ) (s : State) (ms : Trace) (t : State) →
+    Chain h l s ms t → Replay h l s ms t
+replay _ _ _ _ _ empty = nil
+replay h l s _ u (link {t} {e} {ms} a rest) =
+    cons (from-rule h l s (phase h s.pc) e t a) (replay h l t ms u rest)
+
+abbrev pub Claim :
+    Profile → Images → Build → ℕ → Environment → Account → ℕ → ℕ → ℕ → ℕ → ℕ → Stack →
+    Wire → Wire → Heap → State → Trace → State → Option View → Type 0
+Claim profile images build version env account addr balance fuel l method args program store h s ms t view =
+    (profile ≡ cp0-getter-v1) × (version ≡ 19) × (env ≡ evaa-getters-v1)
+    × Request images build account addr balance fuel l method args program store h s
+    × Runs h l fuel s ms t
+    × Chain h l s ms t
+    × Replay h l s ms t
+    × (drive h fuel l s ≡ ms)
+    × (last s ms ≡ t)
+    × (observe l t t.pc ≡ view)
+
+pub instantiate : (images : Images) (build : Build) (account : Account) (addr balance fuel l method : ℕ) (args : Stack)
+    (program store : Wire) (h : Heap) (s : State) (ms : Trace) (t : State) (view : Option View) →
+    Request images build account addr balance fuel l method args program store h s →
+    Runs h l fuel s ms t →
+    observe l t t.pc ≡ view →
+    Claim cp0-getter-v1 images build 19 evaa-getters-v1 account addr balance fuel l method args program store h s ms t view
+instantiate images build account addr balance fuel l method args program store h s ms t view request r e =
+    let path = connected h l fuel s ms t r in
+    (refl, refl, refl, request, r, path, replay h l s ms t path, checked h l fuel s ms t r, endpoint h l s ms t path, e)
+
+pub follow : (h : Heap) (l fuel : ℕ) (s t u : State) (e : Ticket) (ms : Trace) →
+    advance h l s ≡ next e t → Runs h l fuel t ms u → Runs h l (suc fuel) s ((e, t) ∷ ms) u
+follow h l fuel s t u e ms p r =
+    let step : Step h l s (next e t) = subst-step (advance h l s) (next e t) p (sound h l s) in
+    more step r
+  where
+    subst-step : (a b : Move) → a ≡ b → Step h l s a → Step h l s b
+    subst-step a b eq k = rw (eq) at k

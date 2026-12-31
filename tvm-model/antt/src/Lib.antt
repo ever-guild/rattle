@@ -20,3 +20,12 @@ pub mod Invariant
 pub mod Gas
 pub mod Run
 pub mod Observation
+pub mod GetterHeap
+pub mod GetterDictionary
+pub mod GetterDecode
+pub mod GetterState
+pub mod GetterStack
+pub mod GetterData
+pub mod GetterExec
+pub mod GetterStep
+pub mod GetterRun

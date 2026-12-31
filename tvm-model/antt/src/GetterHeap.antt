@@ -1,0 +1,156 @@
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌
+from native.Bool use eqb, leb, ltb
+from native.List use length, get_elem?
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Bool use Bool, cond, true, false, ◌&&◌
+
+-- An exact big-endian byte string with a byte count to preserve leading zeroes.
+-- Split at the header and at cell boundaries. Groups of sixteen consecutive
+-- rows keep lookup and reduction shallow for the 465-cell FunC master.
+abbrev pub Bytes : Type 0
+Bytes = ℕ × ℕ
+
+abbrev pub Wire : Type 0
+Wire = Bytes × List (List Bytes)
+
+pub record Row : Type 0 where
+    pub width : ℕ
+    pub bits : ℕ
+    pub refs : List ℕ
+
+abbrev pub row : ℕ → ℕ → List ℕ → Row
+row n x rs = record { width = n; bits = x; refs = rs }
+
+abbrev pub Book : Type 0
+Book = List (List Row)
+
+abbrev pub append : Bytes → Bytes → Bytes
+append a b = (a.0 + b.0, a.1 * 256 ^ b.0 + b.1)
+
+abbrev pub links : ℕ → List ℕ → Bytes
+links _ [] = (0, 0)
+links w (i ∷ rest) = append (w, i) (links w rest)
+
+abbrev pub serialize-row : ℕ → Row → Bytes
+serialize-row w r =
+    let size = (r.width + 7) / 8 in
+    let pad = 8 * size - r.width in
+    let bits = cond (eqb pad 0) r.bits ((2 * r.bits + 1) * 2 ^ (pad - 1)) in
+    let head : ℕ = 256 * length r.refs + r.width / 8 + size in
+    append (append (2, head) (size, bits)) (links w r.refs)
+
+abbrev pub pack : ℕ → List Row → List Bytes
+pack _ [] = []
+pack w (x ∷ xs) = serialize-row w x ∷ pack w xs
+
+abbrev pub payload : ℕ → Book → List (List Bytes)
+payload _ [] = []
+payload w (xs ∷ rest) = pack w xs ∷ payload w rest
+
+abbrev pub count : Book → ℕ
+count [] = zero
+count (xs ∷ rest) = length xs + count rest
+
+abbrev pub size : List Bytes → ℕ
+size [] = zero
+size (x ∷ xs) = x.0 + size xs
+
+abbrev pub total : List (List Bytes) → ℕ
+total [] = zero
+total (xs ∷ rest) = size xs + total rest
+
+abbrev pub bytes : ℕ → ℕ
+bytes n = cond (ltb n 256) 1 2
+
+abbrev pub header : ℕ → ℕ → Bytes
+header n m =
+    let w = bytes n in
+    let o = bytes m in
+    let first = append (4, 3052313714) (2, w * 256 + o) in
+    let counts = append (w, n) (2 * w, 256 ^ w) in
+    append (append first counts) (o + w, m * 256 ^ w)
+
+abbrev pub serialize : Book → Wire
+serialize b =
+    let n = count b in
+    let body = payload (bytes n) b in
+    (header n (total body), body)
+
+abbrev pub edges : ℕ → ℕ → List ℕ → Bool
+edges _ _ [] = true
+edges i n (r ∷ rs) = ltb i r && ltb r n && edges i n rs
+
+abbrev pub group : ℕ → ℕ → List Row → Bool
+group _ _ [] = true
+group i n (r ∷ rs) =
+    leb r.width 1023 && ltb r.bits (2 ^ r.width) && leb (length r.refs) 4 &&
+    edges i n r.refs && group (suc i) n rs
+
+abbrev pub groups : ℕ → ℕ → Book → Bool
+groups _ _ [] = false
+groups i n (xs ∷ []) = ltb 0 (length xs) && leb (length xs) 16 && group i n xs
+groups i n (xs ∷ ys ∷ rest) =
+    eqb (length xs) 16 && group i n xs && groups (i + 16) n (ys ∷ rest)
+
+abbrev pub valid : Book → Bool
+valid b = leb (count b) 512 && groups 0 (count b) b && leb (total (serialize b).1) 65535
+
+pub record Heap : Type 0 where
+    pub code : Book
+    pub store : Book
+
+abbrev pub shift : List ℕ → List ℕ
+shift [] = []
+shift (x ∷ xs) = (512 + x) ∷ shift xs
+
+abbrev pub entry : Book → ℕ → Option Row
+entry b i = elim (get_elem? b (i / 16)) [
+    none ↦ none | some xs ↦ get_elem? xs (i % 16)
+    ]
+
+abbrev pub lookup : Heap → ℕ → Option Row
+lookup h i =
+    cond (ltb i 512) (entry h.code i)
+        (elim (entry h.store (i - 512)) [
+            none ↦ none | some r ↦ some (row r.width r.bits (shift r.refs))
+        ])
+
+-- Each cursor denotes a half-open interval of bits and of references.
+-- An embedded continuation has a shorter upper bound than its code cell.
+pub record Cursor : Type 0 where
+    pub cell : ℕ
+    pub bit : ℕ
+    pub end : ℕ
+    pub ref : ℕ
+    pub limit : ℕ
+
+abbrev pub at : ℕ → ℕ → ℕ → ℕ → ℕ → Cursor
+at c p q i j = record { cell = c; bit = p; end = q; ref = i; limit = j }
+
+abbrev pub start : ℕ → Row → Cursor
+start i r = at i 0 r.width 0 (length r.refs)
+
+abbrev pub skip : Cursor → ℕ → Cursor
+skip s n = at s.cell (s.bit + n) s.end s.ref s.limit
+
+abbrev pub rest : Cursor → Cursor
+rest s = at s.cell s.bit s.end (suc s.ref) s.limit
+
+abbrev pub clip : Cursor → ℕ → Cursor
+clip s n = at s.cell s.bit (s.bit + n) s.ref s.ref
+
+abbrev pub field : Row → ℕ → ℕ → ℕ
+field r p n = r.bits / 2 ^ (r.width - (p + n)) % (2 ^ n)
+
+abbrev pub read : Heap → Cursor → ℕ → Option ℕ
+read h s n = elim (lookup h s.cell) [
+    none ↦ none
+  | some r ↦ cond (leb (s.bit + n) s.end && leb s.end r.width) (some (field r s.bit n)) none
+    ]
+
+abbrev pub child : Heap → Cursor → Option ℕ
+child h s = elim (lookup h s.cell) [
+    none ↦ none
+  | some r ↦ cond (ltb s.ref s.limit && leb s.limit (length r.refs)) (get_elem? r.refs s.ref) none
+    ]

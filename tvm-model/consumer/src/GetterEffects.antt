@@ -1,0 +1,127 @@
+from Prim.Native.Nat use ℕ, ◌+◌
+from native.Int use ℤ, 𝟘, 𝟙, neg, neg_succ, of_nat, ◌*◌, ◌/◌, ltb, eqb
+from std.List use List, [], ◌∷◌
+from std.Option use some, none
+from std.Bool use Bool, cond, true, false
+from std.Path use refl, ◌≡◌
+from tvm.Values use fits
+from tvm.GetterHeap use Heap, Cursor, child, rest
+from tvm.GetterState use Action, State, Stack, put, done, number, cell, cont, enter, root, code, quit, resume
+from tvm.GetterDecode use Fetch, Op, page, exchange, swap-two, swap-three, rotate, duplicate, pop, remove,
+    null-if-zero, push, multiply, mul-div, absolute, sign, nonnegative,
+    load-number, load-ref, load-coins, load-address, load-dict, convert, end-slice,
+    push-table, push-data, literal, dispatch, get, call, branch, jump-if
+from tvm.GetterStack use shuffle, arithmetic
+from tvm.GetterExec use probe, choose, jump, exec
+from tvm.GetterData use data-op
+from tvm.GetterStep use execute
+
+-- The consumer names the caller it expects to resume and charges exactly
+-- five gas, including the last return to quit(0).
+abbrev pub restore : State → List Cursor → State
+restore s [] = record s { pc = quit; frames = []; meter = record s.meter { paid = s.meter.paid + 5 } }
+restore s (p ∷ ps) = record s { pc = code p; frames = ps; meter = record s.meter { paid = s.meter.paid + 5 } }
+
+pub returns : (s : State) (ps : List Cursor) → restore s ps ≡ resume s ps
+returns _ [] = refl
+returns _ (_ ∷ _) = refl
+
+-- Specify the top three operands, the rounding direction and the range
+-- check without delegating to the arithmetic instruction implementation.
+abbrev pub result : State → ℤ → Stack → Action
+result s n xs = cond (fits n) (some (record s { stack = number n ∷ xs }, none)) none
+
+abbrev pub amounts : Op → State → Stack → Action
+amounts multiply s (number y ∷ number x ∷ xs) = result s (x * y) xs
+amounts (mul-div ceiling) s (number z ∷ number y ∷ number x ∷ xs) =
+    let q = cond ceiling (neg (neg (x * y) / z)) ((x * y) / z) in
+    cond (ltb 𝟘 z) (result s q xs) none
+amounts absolute s (number x ∷ xs) = result s (cond (ltb x 𝟘) (neg x) x) xs
+amounts sign s (number x ∷ xs) =
+    result s (cond (ltb 𝟘 x) 𝟙 (cond (eqb x 𝟘) 𝟘 (neg_succ 0))) xs
+amounts nonnegative s (number x ∷ xs) = result s (cond (ltb x 𝟘) 𝟘 (neg_succ 0)) xs
+amounts _ _ _ = none
+
+-- This table selects the primitive using the decoded opcode. Shuffle,
+-- data access, dictionary traversal and calls share the reviewed primitives.
+abbrev pub effect : Heap → State → Cursor → Op → Action
+effect _ s _ page = done s
+effect _ s _ (push n) = put s (number (of_nat n) ∷ s.stack)
+effect _ s _ (literal q) = put s (cont q ∷ s.stack)
+effect _ s _ push-data = put s (cell 512 ∷ s.stack)
+effect h s p push-table = elim (child h p) [
+    none ↦ none
+  | some i ↦ put (record s { pc = code (rest p) }) (number (of_nat 19) ∷ cell i ∷ s.stack)
+    ]
+effect h s _ dispatch = probe h true s s.stack
+effect h s _ get = probe h false s s.stack
+effect h s p (call n) = elim (root h) [
+    none ↦ none | some q ↦ done (enter s p q (number (of_nat n) ∷ s.stack))
+    ]
+effect _ s _ jump-if = jump s s.stack
+effect _ s p branch = choose s p s.stack
+effect _ s _ (exchange i j) = shuffle (exchange i j) s s.stack
+effect _ s _ duplicate = shuffle duplicate s s.stack
+effect _ s _ swap-two = shuffle swap-two s s.stack
+effect _ s _ swap-three = shuffle swap-three s s.stack
+effect _ s _ rotate = shuffle rotate s s.stack
+effect _ s _ (pop i) = shuffle (pop i) s s.stack
+effect _ s _ (remove n k) = shuffle (remove n k) s s.stack
+effect _ s _ null-if-zero = shuffle null-if-zero s s.stack
+effect _ s _ multiply = amounts multiply s s.stack
+effect _ s _ (mul-div mode) = amounts (mul-div mode) s s.stack
+effect _ s _ absolute = amounts absolute s s.stack
+effect _ s _ sign = amounts sign s s.stack
+effect _ s _ nonnegative = amounts nonnegative s s.stack
+effect h s _ d = data-op h d s s.stack
+
+pub numeric : (d : Op) (s : State) (xs : Stack) → amounts d s xs ≡ arithmetic d s xs
+numeric multiply _ (number _ ∷ number _ ∷ _) = refl
+numeric (mul-div _) _ (number _ ∷ number _ ∷ number _ ∷ _) = refl
+numeric absolute _ (number _ ∷ _) = refl
+numeric sign _ (number _ ∷ _) = refl
+numeric nonnegative _ (number _ ∷ _) = refl
+numeric _ _ _ = refl
+
+pub dispatching : (h : Heap) (s : State) (p : Cursor) (d : Op) → effect h s p d ≡ exec h s p d
+dispatching _ _ _ page = refl
+dispatching _ _ _ (push _) = refl
+dispatching _ _ _ (literal _) = refl
+dispatching _ _ _ push-data = refl
+dispatching _ _ _ push-table = refl
+dispatching _ _ _ dispatch = refl
+dispatching _ _ _ get = refl
+dispatching _ _ _ (call _) = refl
+dispatching _ _ _ jump-if = refl
+dispatching _ _ _ branch = refl
+dispatching _ _ _ (exchange _ _) = refl
+dispatching _ _ _ duplicate = refl
+dispatching _ _ _ swap-two = refl
+dispatching _ _ _ swap-three = refl
+dispatching _ _ _ rotate = refl
+dispatching _ _ _ (pop _) = refl
+dispatching _ _ _ (remove _ _) = refl
+dispatching _ _ _ null-if-zero = refl
+dispatching _ s _ multiply = numeric multiply s s.stack
+dispatching _ s _ (mul-div m) = numeric (mul-div m) s s.stack
+dispatching _ s _ absolute = numeric absolute s s.stack
+dispatching _ s _ sign = numeric sign s s.stack
+dispatching _ s _ nonnegative = numeric nonnegative s s.stack
+dispatching _ _ _ convert = refl
+dispatching _ _ _ end-slice = refl
+dispatching _ _ _ (load-number _ _ _) = refl
+dispatching _ _ _ load-ref = refl
+dispatching _ _ _ load-coins = refl
+dispatching _ _ _ load-address = refl
+dispatching _ _ _ (load-dict _) = refl
+
+abbrev pub priced : State → Fetch → State
+priced s f = record s {
+    pc = code f.next; meter = record s.meter { paid = s.meter.paid + (10 + f.word.charged) }
+    }
+
+abbrev pub expected : Heap → State → Fetch → Action
+expected h s f = effect h (priced s f) f.next f.op
+
+pub agrees : (h : Heap) (s : State) (f : Fetch) → expected h s f ≡ execute h s f
+agrees h s f = dispatching h (priced s f) f.next f.op
