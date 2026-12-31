@@ -62,11 +62,9 @@ let
     export AVM_GUEST_BUILDER_077="$AVM_GUEST_BUILDER"
     export AVM_GUEST_BUILDER="${guestBuilder sdk.sdk080}/bin/avm-contract-build"
     export AVM_STABLE_WORKDIR=yes
-    bash "$src/tools/contracts/acceptance/avm-fees.sh" "$TMPDIR/fees"
-    python3 -B "$src/tools/contracts/acceptance/probe_compare.py" --sdk-run "$TMPDIR/fees/shellnet-avm12" \
-      --stand "${hostStand12}/bin/rattle-avm-stand" --plan "$src/tools/contracts/acceptance/shellnet-avm12.json" \
-      > "$out/split-model.json"
+    bash "$src/tools/contracts/acceptance/avm-fees.sh" "$TMPDIR/fees" "${hostStand12}/bin/rattle-avm-stand"
     for plan in shellnet-avm12 shellnet-thresholds; do
+      cp "$TMPDIR/fees/$plan/split-model.json" "$out/$plan-split-model.json"
       cp "$TMPDIR/fees/$plan/payments.json" "$out/$plan.json"
     done
   '';

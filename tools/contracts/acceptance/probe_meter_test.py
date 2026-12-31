@@ -1,4 +1,5 @@
 """Check that the AVM 1.2 settlement depends on both recorded meters."""
+from copy import deepcopy
 import json
 from pathlib import Path
 import re
@@ -76,7 +77,38 @@ def thresholds(source):
             raise AssertionError("A rolled-back write survived")
 
 
+def split_controls(root, stand):
+    from probe_compare import check_split, replay
+
+    cases = check(root, avm12=True, thresholds=True)["cases"]
+    calls = replay(root, stand, cases)
+
+    def reject_change(index, change, reason):
+        call = deepcopy(calls[index])
+        paid = cases[index + 4]
+        check_split(call, paid)
+        change(call["split"])
+        try:
+            check_split(call, paid)
+        except ValueError as error:
+            if str(error) == reason:
+                return
+            raise
+        raise AssertionError(f"Accepted a changed split receipt for {paid['case']}")
+
+    # Status 56 covers both a rolled-back execution and a pre-Wasm rejection.
+    reject_change(0, lambda c: c["guests"].pop(1), "Wrong split admission or origin")
+    reject_change(1, lambda c: c["guests"].insert(1, calls[1]["guests"][1]),
+                  "Wrong split admission or origin")
+    reject_change(0, lambda c: c["guests"][1].update(fuel_used=20929), "Split execution or meter differs")
+    reject_change(2, lambda c: c["settlement"].update(beneficiary=c["settlement"]["sender"]),
+                  "Wrong split reserve or refund")
+    reject_change(3, lambda c: c["settlement"].update(returned={}), "Wrong split reserve or refund")
+
+
 if __name__ == "__main__":
     test_meters(Path(sys.argv[1]))
     if len(sys.argv) > 2:
         thresholds(Path(sys.argv[2]))
+    if len(sys.argv) > 3:
+        split_controls(Path(sys.argv[2]), Path(sys.argv[3]))

@@ -104,6 +104,8 @@ python3 -B acceptance/probe_compare.py --sdk-run "$run/published" \
   --plan acceptance/shellnet-avm12.json
 ```
 
-Wasmtime 48.0.12 replays eight signed payments with an eight-SHELL reserve. The checker compares 24 guest executions and 24 account images with the SDK. For each same-DApp payment, a copy of the router changes the partition after enqueue. The next payment starts from the SDK control state
+Wasmtime 48.0.12 replays eight signed payments. With eight SHELL per reserve, the checker compares 24 guest executions and 24 account images with the SDK. For each same-DApp payment, a copy of the router changes the partition after enqueue. The next payment starts from the SDK control state
 
-`modelSplitCharge` gives the local charge in base units. On success the receiver keeps the unused reserve. On refusal the sender gets it back with the five transferred units, even if the callback handler fails. Only the local router changes the partition. `targetSplit` stays `unobserved`
+For the threshold run, add `--thresholds` when building the published probe and pass `shellnet-thresholds.json` as the plan. The SDK runs 23 guest executions. Two calls return status 56. One runs the receiver and rolls back its write. The other cannot pay for the first page and skips the receiver
+
+`modelReceiverRan` distinguishes those paths in the local split replay. `modelSplitCharge` and `modelRefund` use base units. On success the receiver keeps the unused reserve. On refusal the sender gets it back with the five transferred units, even if the callback handler fails. Only the local router changes the partition. `targetSplit` stays `unobserved`

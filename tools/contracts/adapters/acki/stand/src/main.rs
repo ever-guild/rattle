@@ -189,10 +189,7 @@ impl Stand {
             .clone();
         let before = route::resolve(from, send.to, self.split)?;
         if guest::UNIT > 1 {
-            ensure!(
-                send.reserve == 8 * guest::UNIT,
-                "expected the eight-SHELL AVM 1.2 probe"
-            );
+            ensure!(send.reserve > 0, "expected a funded AVM 1.2 probe");
             ensure!(
                 receiver.due(c, &self.case.selection, self.case.time)? == 0,
                 "unexpected AVM 1.2 receiver rent"
@@ -262,7 +259,8 @@ impl Stand {
         };
         let fixed = json!({"external_reserve":external_fee,"ingress":ingress_fee,
                            "delivery":delivery_fee,"callback":callback_fee});
-        if !free && budget < guest::PAGE_PRICE {
+        let below_initial_page = !free && budget < guest::PAGE_PRICE;
+        if below_initial_page && guest::UNIT == 1 {
             ensure!(
                 payment && activate && reserve == 0,
                 "insufficient initial memory reserve"
@@ -283,6 +281,9 @@ impl Stand {
         self.case.height += 1;
         let (charged, status) = if storage.status != 0 {
             (0, storage.status)
+        } else if below_initial_page {
+            // AVM 1.2 rejects before Wasm and returns the full funded reserve.
+            (0, 56)
         } else {
             for (&id, &amount) in &transferable {
                 credit(&mut pending.balances, id, amount)?;
