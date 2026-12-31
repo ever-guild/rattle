@@ -1,0 +1,76 @@
+.credit-demo {
+  margin: 1.5em 0;
+  padding: clamp(0.9em, 3vw, 1.5em);
+  color: var(--fg);
+  background: var(--quote-bg);
+  border: 1px solid var(--quote-border);
+  border-radius: 0.75em;
+}
+
+.credit-demo small {
+  display: block;
+  margin-top: 0.3em;
+}
+
+.credit-demo dl,
+.credit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.6em;
+}
+
+.credit-demo dl {
+  justify-content: space-between;
+  max-width: 28em;
+}
+
+.credit-demo dt,
+.credit-demo label,
+.credit-actions {
+  font-size: 0.9em;
+}
+
+.credit-demo dd {
+  margin: 0;
+  font: 600 clamp(1.5em, 4vw, 2em)/1.4 var(--mono-font, monospace);
+}
+
+.credit-demo input {
+  display: block;
+  width: 100%;
+  margin: 0.25em 0 0.75em;
+  min-height: 2em;
+  accent-color: var(--links);
+  cursor: pointer;
+}
+
+.credit-actions button {
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid currentColor;
+  border-radius: 0.4em;
+  padding: 0.65em 0.85em;
+  font: 600 1em var(--mono-font, monospace);
+  cursor: pointer;
+}
+
+.credit-actions button:hover {
+  background: var(--fg);
+  color: var(--bg);
+}
+
+.credit-demo :focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}
+
+.credit-actions output {
+  font-weight: 600;
+}
+
+@media print {
+  .credit-demo {
+    display: none;
+  }
+}

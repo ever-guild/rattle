@@ -32,6 +32,49 @@ Separate proof of the rules from evidence for the shipped WASM and the deployed 
 
 Preserve `proof: unchecked` and never report experimental or unavailable checks as verified
 
+## Learn Rattle
+
+For a teaching request, open the guide home page below to choose a route by goal and level, or go directly to a chapter
+
+Use one exercise at a time. Let the learner predict the result before showing the answer. Follow the setup chapter for standalone AnTT blocks and check each in its own project with `--no-cache`
+
+For the [browser example](https://ever-guild.github.io/rattle/guide/credit.html), start both calls at 60 with a limit of 100 and compare deposits of 40 and 41
+
+Distinguish the returned balance from a host write, then remove a premise in AnTT
+
+Report the observed balance, the arithmetic claim and the host assumptions separately
+
+Keep `proof: unchecked` for general WASM translation
+
+Use the lesson’s prebuilt tools in an empty directory for a new exercise unless the user or project pins a different release
+
+If the required archive is missing, give its name and tag before creating any files
+
+- [Home](https://ever-guild.github.io/rattle/guide/index.md)
+- [How to use this book](https://ever-guild.github.io/rattle/guide/start.md)
+- [Check a deposit limit](https://ever-guild.github.io/rattle/guide/credit.md)
+- [Install the tools](https://ever-guild.github.io/rattle/guide/install.md)
+- [Prove a deposit fits](https://ever-guild.github.io/rattle/guide/first-proof.md)
+- [Reading AnTT syntax](https://ever-guild.github.io/rattle/guide/syntax.md)
+- [Data and records](https://ever-guild.github.io/rattle/guide/data.md)
+- [Opening a definition](https://ever-guild.github.io/rattle/guide/unfolding.md)
+- [Tactics as terms](https://ever-guild.github.io/rattle/guide/tactics.md)
+- [Equality as a path](https://ever-guild.github.io/rattle/guide/paths.md)
+- [Transport along a path](https://ever-guild.github.io/rattle/guide/transport.md)
+- [Propositions and sets](https://ever-guild.github.io/rattle/guide/propositions.md)
+- [Dimensions and faces](https://ever-guild.github.io/rattle/guide/faces.md)
+- [Fill a square](https://ever-guild.github.io/rattle/guide/filling.md)
+- [Higher inductive types](https://ever-guild.github.io/rattle/guide/hit.md)
+- [Univalence in action](https://ever-guild.github.io/rattle/guide/univalence.md)
+- [Cartesian cubical theory](https://ever-guild.github.io/rattle/guide/theory.md)
+- [The kernel and its limits](https://ever-guild.github.io/rattle/guide/trust.md)
+- [Contracts in Rattle](https://ever-guild.github.io/rattle/guide/contracts.md)
+- [Working with an agent](https://ever-guild.github.io/rattle/guide/agents.md)
+- [Symbols and commands](https://ever-guild.github.io/rattle/guide/symbols.md)
+- [Glossary](https://ever-guild.github.io/rattle/guide/glossary.md)
+- [Further reading](https://ever-guild.github.io/rattle/guide/reading.md)
+- [About this guide](https://ever-guild.github.io/rattle/guide/about.md)
+
 ## Reuse the project context
 
 Read the request, project instructions, manifests, tests and saved reports before choosing a setup

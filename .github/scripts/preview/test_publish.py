@@ -42,11 +42,17 @@ def artifact(data):
 
 class PublishedSources(unittest.TestCase):
     def test_select_latest_workflow_for_the_current_head(self):
-        old = dict(RUN, id=44, path=".github/workflows/guide.yml")
-        self.assertEqual(p.source_for(PR, [old]), (44, "rattle-guide"))
+        old = dict(RUN, id=44)
         self.assertEqual(p.source_for(PR, [old, RUN]), (50, NAME))
         for change in ({"status": "in_progress"}, {"conclusion": "failure"}, {"conclusion": "cancelled"}):
             self.assertIsNone(p.source_for(PR, [old, RUN, dict(RUN, id=55, **change)]))
+
+    def test_only_the_pr_preview_can_publish_a_guide(self):
+        manual = dict(RUN, id=53, event="workflow_dispatch", path=".github/workflows/documentation.yml")
+        legacy = dict(RUN, id=52, path=".github/workflows/guide.yml")
+        self.assertIsNone(p.source_for(PR, [manual, legacy]))
+        self.assertEqual(p.source_for(PR, [RUN, manual, legacy]), (50, NAME))
+        self.assertIsNone(p.source_for(PR, [dict(RUN, conclusion="failure"), manual, legacy]))
 
     def test_exclude_wrong_producers_and_revisions(self):
         for change in ({"head_sha": "f" * 40}, {"event": "push"}, {"head_branch": "other"},

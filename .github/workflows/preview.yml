@@ -44,7 +44,7 @@ jobs:
         with:
           node-version: 24
           package-manager-cache: false
-      - name: Build the site and run any Guide lessons
+      - name: Build the site and run the Guide lessons
         if: *building
         run: bash .github/scripts/site.sh "$RUNNER_TEMP/site"
       - name: Open the generated site in the sandboxed viewer
@@ -55,6 +55,7 @@ jobs:
           CHROME_BIN=$(command -v google-chrome) NODE_PATH=tools/wasm/node_modules \
             node .github/scripts/preview/browser.cjs "$RUNNER_TEMP/preview.json"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        id: site
         if: *building
         with:
           name: rattle-preview-${{ github.event.number }}
@@ -62,3 +63,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
           overwrite: true
+      - name: Link the offline site
+        if: *building
+        env:
+          SITE_URL: ${{ steps.site.outputs.artifact-url }}
+        run: |
+          echo "[Download the site]($SITE_URL) and open \`guide/index.html\` in the extracted directory" >> "$GITHUB_STEP_SUMMARY"

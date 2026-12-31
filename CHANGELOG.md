@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [Try a deposit](https://ever-guild.github.io/rattle/guide/credit.html) in the browser, [prove the bound in AnTT](https://ever-guild.github.io/rattle/guide/first-proof.html) or study [the guide](https://ever-guild.github.io/rattle/guide/) from the first check to cubical types and Rattle contracts with an agent using [llms.txt](docs/llms.txt)
 - [Reconcile AVM balances](tools/contracts/README.md#reconcile-avm-balances) by account, block and currency and inspect each transfer and economics record
 - [Inspect AVM messages](tools/contracts/README.md#inspect-avm-messages) by ID, account or DApp and replay the saved blocks offline
 - [Compare AVM payment traces](tools/contracts/README.md#compare-the-sdk-router-and-shellnet) and [replay FUEL exhaustion and frozen delivery](tools/contracts/README.md#check-fuel-exhaustion-and-frozen-delivery) from Shellnet blocks

@@ -1,0 +1,20 @@
+[book]
+title = "Rattle & AnTT"
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+site-url = "/rattle/guide/"
+git-repository-url = "https://github.com/ever-guild/rattle"
+no-section-label = true
+
+[output.html.search]
+enable = false
+
+[output.html.print]
+enable = false
+
+[output.markdown]

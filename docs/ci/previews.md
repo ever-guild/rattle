@@ -18,11 +18,23 @@ CHROME_BIN=$(command -v google-chrome) NODE_PATH=tools/wasm/node_modules \
 python3 -B -m unittest discover .github/scripts
 ```
 
-With a `guide/` directory, the site build calls `guide/ci.sh` to run the examples and generate the book. This step downloads the pinned tools. Without it, the site consists of `docs/`. Files outside the published site, such as the root README, keep their regular [documentation checks](architecture.md)
+[The site build](../../.github/scripts/site.sh) runs the [Guide lessons](../../guide/README.md) with the pinned tools and generates HTML and Markdown together
+
+The [preview workflow](../../.github/workflows/preview.yml) links to the same site as a downloadable `rattle-preview-<number>` archive
+
+For the credit certificate and the negative test, pass `--full` to the site build or select `full` in the manual [Documentation workflow](../../.github/workflows/documentation.yml)
+
+The manual run keeps its `rattle-guide` archive for seven days and does not publish to Pages
+
+Files outside the published site, such as the root README, keep their regular [documentation checks](architecture.md)
 
 ## Publication and cleanup
 
-The read-only **Documentation preview** workflow builds the proposed merge, tests it in Chrome and uploads a site archive. It can run code from the pull request. The locked Nix graph tracks the site sources and checks the Guide index when present
+The read-only **Documentation preview** workflow builds the proposed merge, tests it in Chrome and uploads a site archive
+
+It can run code from the pull request
+
+The locked Nix graph tracks the site sources and checks the Guide scripts and lesson index
 
 **Pages** runs from `main`. It matches each successful build to an open pull request, repository, branch and head SHA. It verifies the archive digest and reads regular files into a bounded JSON document. The publisher never extracts or executes that archive. Each preview is limited to 512 files, 4 MiB per file and 16 MiB in total. The public site can hold 128 MiB of encoded preview data
 

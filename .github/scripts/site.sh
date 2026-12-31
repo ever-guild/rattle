@@ -3,16 +3,14 @@
 set -euo pipefail
 
 site=${1:?Pass a new output directory}
+if (( $# > 2 )) || [[ $# == 2 && $2 != --full ]]; then
+    echo 'Usage: bash .github/scripts/site.sh NEW_DIRECTORY [--full]' >&2
+    exit 2
+fi
 test ! -e "$site"
 bash -n docs/install
-if [[ -d guide ]]; then
-    bash guide/ci.sh "$site"
-else
-    cp -R docs "$site"
-fi
+bash guide/ci.sh "$@"
 test -s "$site/index.html"
 test -f "$site/.nojekyll"
 test ! -e "$site/preview/data"
-if [[ -d guide ]]; then
-    test -s "$site/guide/index.html"
-fi
+test -s "$site/guide/index.html"
