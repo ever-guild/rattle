@@ -662,7 +662,9 @@ python3 -B acceptance/partition_candidates.py \
   --evidence "$run/observed/match/bundle" --index-sha256 "$index"
 ```
 
-A candidate pairs an ordinary same-DApp send and receipt on different provider threads. Keep the bundle, index digest and candidate together. A thread change alone leaves the active partition rules and settlement unknown. The recorded boundary schedule uses AVM 1.1 prices. Keep it offline on AVM 1.2
+`candidates` lists same-DApp deliveries that changed provider threads. `reserveBurns` checks every thread. It lists receivers with one input where the reason 1 credit and a positive burn add up to the reserve. A delivery can appear in both lists.
+
+Keep the bundle and index digest. Both signals leave the active partition rules and settlement unknown. The recorded boundary schedule uses AVM 1.1 prices. Keep it offline on AVM 1.2
 
 ### Check FUEL exhaustion and frozen delivery
 

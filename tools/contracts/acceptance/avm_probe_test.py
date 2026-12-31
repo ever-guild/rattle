@@ -72,7 +72,7 @@ class CandidateTests(unittest.TestCase):
                                    dict(block="b", location="consumed", providerThread="second")])
         self.report = dict(indexSha256="digest", network="test", genesis="fixture",
                            findings=dict(routes=dict(cases=[self.route], unpaired=[]),
-                                         links=dict(calls=[self.call])))
+                                         links=dict(calls=[self.call]), ledger=dict(groups=[])))
 
     def test_candidate_cannot_certify_split(self):
         result = candidates(self.report)
@@ -86,6 +86,25 @@ class CandidateTests(unittest.TestCase):
             candidates(self.report)
         self.route["differentProviderThreads"] = False
         self.assertEqual(candidates(self.report)["candidates"], [])
+
+    def test_reserve_burn_does_not_depend_on_a_thread_change(self):
+        self.call["evidence"][1]["providerThread"] = "first"
+        self.route["differentProviderThreads"] = False
+        group = dict(block="b", receiver="to", messages=["id"], otherInputs=0,
+                     reserveShells="8", reason1Credit="5", reason1Burn="3")
+        ledger = self.report["findings"]["ledger"]
+        ledger["groups"] = [group]
+        result = candidates(self.report)
+        self.assertEqual(result["candidates"], [])
+        self.assertEqual(result["reserveBurns"][0]["receiverGroup"], group)
+        self.assertEqual(result["targetSplit"], "unobserved")
+        self.assertEqual(result["settlement"], "unknown")
+        for change in (dict(block="a"), dict(receiver="from"), dict(messages=["id", "other"]),
+                       dict(otherInputs=1), dict(reserveShells="7"), dict(reason1Credit="6"),
+                       dict(reason1Burn="0", reason1Credit="8"), dict(reason1Burn=None)):
+            with self.subTest(change=change):
+                ledger["groups"] = [{**group, **change}]
+                self.assertEqual(candidates(self.report)["reserveBurns"], [])
 
     def test_missing_or_duplicate_delivery(self):
         delivery = self.call["evidence"].pop()

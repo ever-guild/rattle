@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Find same-DApp messages observed on different provider threads."""
+"""Find same-DApp thread changes and receiver burns in audited blocks."""
 import argparse
 import json
 import os
@@ -25,6 +25,10 @@ def candidates(report):
     findings = report["findings"]
     routes = findings["routes"]
     calls = {call["messageId"]: call for call in findings["links"]["calls"]}
+    # A provider thread need not identify the active execution partition.
+    # Restrict the second signal to an isolated receiver and an exact reserve.
+    groups = {(g["block"], g["receiver"]): g for g in findings["ledger"]["groups"]}
+    burns = []
     found = []
     same = 0
     for route in routes["cases"]:
@@ -38,6 +42,13 @@ def candidates(report):
                 or delivery["block"] != route["deliveryBlock"]
                 or changed != route["differentProviderThreads"]):
             raise ValueError(f"Inconsistent audit for {route['messageId']}")
+        group = groups.get((delivery["block"], call["destination"]))
+        if (group and group["messages"] == [call["messageId"]] and group["otherInputs"] == 0
+                and group["reserveShells"] == call["reserveShells"]
+                and group["reason1Burn"] is not None and group["reason1Credit"] is not None
+                and int(group["reason1Burn"]) > 0
+                and int(group["reason1Credit"]) + int(group["reason1Burn"]) == int(call["reserveShells"])):
+            burns.append({**route, "source": call["source"], "receiverGroup": group})
         if changed:
             found.append({**route, "source": call["source"], "destination": call["destination"],
                           "origin": origin, "delivery": delivery, "callback": call["callback"],
@@ -46,7 +57,7 @@ def candidates(report):
             same += 1
     return {"schema": "wc/avm-partition-candidates/1", "indexSha256": report["indexSha256"],
             "network": report["network"], "genesis": report["genesis"],
-            "candidates": found, "sameThread": same, "unpaired": routes["unpaired"],
+            "candidates": found, "reserveBurns": burns, "sameThread": same, "unpaired": routes["unpaired"],
             "activePartitions": "unknown", "settlement": "unknown", "targetSplit": "unobserved"}
 
 
