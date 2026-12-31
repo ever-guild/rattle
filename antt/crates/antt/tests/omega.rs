@@ -2653,10 +2653,11 @@ fn a_hosts_term_has_the_set_by_a_line_or_a_stated_import() {
     use antt_elab::message::Part;
     use antt_elab::names::{Name, NameTable, branded};
     use antt_elab::session::entry::{Entry, GuestScope, ImportLine};
-    use antt_elab::session::{CheckOptions, NoModules};
+    use antt_elab::session::{CheckOptions, NoModules, Status};
     use antt_elab::span::Span;
     let stating = |call: &'static str, line: &'static str, stated: &'static [&str]| {
         antt_terms::with_large_stack(move |stack| {
+            let missing = line == "Prim.{Unit}" && !stated.contains(&"Prim.Native.Nat.Arith");
             let nat = antt_terms::native::NativeRegistry::new(antt_native::ALL).select("nat");
             let opts = CheckOptions {
                 natives: nat.expect("nat is offered"),
@@ -2694,7 +2695,16 @@ fn a_hosts_term_has_the_set_by_a_line_or_a_stated_import() {
                 );
                 let f = names.name(&Name::read("x").expect("a name"), x);
                 let built = g.function(f.expect("x"), ty.expect("read"));
-                let reports = entry.submit(&names, &built.expect("closes")).reports;
+                let submitted = entry.submit(&names, &built.expect("closes"));
+                assert!(submitted.refused.is_none());
+                let reports = submitted.reports;
+                assert_eq!(reports.len(), 1);
+                if missing {
+                    assert_eq!(reports[0].status, Status::Rejected);
+                    assert!(reports[0].errors.iter().any(|error| error.span == call));
+                } else {
+                    assert_eq!(reports[0].status, Status::Admitted);
+                }
                 let spelled = |part: &Part| match part {
                     Part::Import(it) => Some(format!("LINE {}.{}", it.module, it.names.join(" "))),
                     _ => None,

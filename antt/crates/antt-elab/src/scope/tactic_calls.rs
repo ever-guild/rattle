@@ -244,14 +244,24 @@ impl<'a, 't> Scoper<'a, 't> {
             covered,
             ambiguous,
         } = missing;
-        self.lacks_its_own_set(&module, &written, covered);
-
-        if !covered
+        let native_kit = !covered
             && !ambiguous
             && self.globals.file_of(tactic.row) == crate::session::PRIM_FILE
-            && tactic.set == Some(forms::ARITH)
-            && self.available.get(&module).is_none_or(Result::is_err)
+            && tactic.set == Some(forms::ARITH);
+        // A host can state Nat and leave Arith to the term's own imports.
+        // If the line is missing, submit rejects the call and supplies the line.
+        if native_kit
+            && self.mentioned.is_none()
+            && !self.available.contains_key(&module)
+            && module
+                .rsplit_once('.')
+                .is_some_and(|(parent, _)| self.available.get(parent).is_some_and(Result::is_ok))
         {
+            return Ok(());
+        }
+        self.lacks_its_own_set(&module, &written, covered);
+
+        if native_kit && self.available.get(&module).is_none_or(Result::is_err) {
             // A file already records the failed import. Its elaborator can still
             // explain which hypothesis or earlier declaration the call needs.
             if self.mentioned.is_some() {
