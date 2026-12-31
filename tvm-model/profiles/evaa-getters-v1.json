@@ -1,0 +1,46 @@
+{
+  "id": "evaa-getters-v1",
+  "globalVersion": 19,
+  "codepage": 0,
+  "now": 1750000000,
+  "seed": "42",
+  "mode": 1085,
+  "stack": "arguments in declared order, then unsigned method id on top",
+  "gas": { "limit": "1000000", "max": "1000000", "credit": "0", "consumed": "0" },
+  "registers": {
+    "cc": "code",
+    "c0": "quit(0)",
+    "c1": "quit(1)",
+    "c2": "excQuit",
+    "c3": "code",
+    "c4": "data",
+    "c5": "empty",
+    "c7": [
+      [
+        124711402,
+        0,
+        0,
+        1750000000,
+        0,
+        0,
+        "42",
+        ["balance", null],
+        "address",
+        null,
+        "code",
+        ["0", null],
+        0,
+        null,
+        null,
+        0,
+        null,
+        null
+      ]
+    ]
+  },
+  "libraries": [],
+  "hostCalls": [],
+  "loaded": [],
+  "debug": false,
+  "committed": false
+}

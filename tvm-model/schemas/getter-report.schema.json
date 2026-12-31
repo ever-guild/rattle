@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "profile",
+    "mode",
+    "scope",
+    "assumptions",
+    "requestSha256",
+    "profileSha256",
+    "environmentSha256",
+    "sourcesLockSha256",
+    "proofSha256",
+    "terminal",
+    "steps",
+    "events",
+    "instructions",
+    "proof",
+    "coreRecheck",
+    "traceVerification",
+    "proofRoots",
+    "comparison",
+    "runners",
+    "firstDifference",
+    "replay",
+    "status"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tvm.getter-report.v1"
+    },
+    "profile": {
+      "const": "cp0-getter-v1"
+    },
+    "mode": {
+      "enum": ["run", "prove", "compare"]
+    },
+    "scope": {
+      "enum": ["complete EVAA getter run", "EVAA getter prefix"]
+    },
+    "assumptions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 25,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "requestSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "profileSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "environmentSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "sourcesLockSha256": {
+      "$ref": "#/$defs/sha256"
+    },
+    "proofSha256": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/sha256"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "terminal": {
+      "enum": ["halt", "cutoff", "unsupported"]
+    },
+    "steps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 128
+    },
+    "events": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 128
+    },
+    "instructions": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 128
+    },
+    "proof": {
+      "enum": ["not-run", "checked", "rejected", "inconclusive"]
+    },
+    "coreRecheck": {
+      "enum": ["not-run", "checked", "rejected", "inconclusive"]
+    },
+    "traceVerification": {
+      "enum": ["not-run", "checked", "rejected", "inconclusive"]
+    },
+    "proofRoots": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 100,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(?:TvmConsumer|tvm)\\.[A-Za-z0-9]+\\.[A-Za-z0-9-]+$"
+      }
+    },
+    "comparison": {
+      "enum": ["matched", "not-run", "mismatch", "incomplete"]
+    },
+    "runners": {
+      "enum": [
+        null,
+        {
+          "lean": {
+            "version": "4.24.0",
+            "fields": ["exitCode", "gasConsumed", "stack", "committed", "c4", "c5", "steps"]
+          },
+          "fift": {
+            "version": 19,
+            "mode": 1085,
+            "fields": ["exitCode", "gasConsumed", "stack", "c4", "c5"],
+            "unobserved": ["committed", "steps"]
+          },
+          "acton": {
+            "version": "1.2.1",
+            "fields": ["exitCode", "gasConsumed", "stack", "methodId"],
+            "unobserved": ["committed", "c4", "c5", "steps"]
+          }
+        }
+      ]
+    },
+    "firstDifference": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["path", "source", "expected", "actual"],
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "source": {
+              "enum": ["lean", "fift", "acton"]
+            },
+            "expected": {
+              "type": "string",
+              "minLength": 1
+            },
+            "actual": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        {
+          "const": null
+        }
+      ]
+    },
+    "referenceFailure": {
+      "const": "FRESH_CAPTURE_FAILED"
+    },
+    "replay": {
+      "enum": [
+        ["replay", "--bundle", "<bundle>", "--index-sha256", "<external-sha256>", "--json"],
+        [
+          "replay",
+          "--bundle",
+          "<bundle>",
+          "--index-sha256",
+          "<external-sha256>",
+          "--fift-sha256",
+          "<external-fift-sha256>",
+          "--json"
+        ]
+      ]
+    },
+    "status": {
+      "enum": [0, 2, 3, 4, 5]
+    }
+  }
+}

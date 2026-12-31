@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "kind", "reason", "steps", "pc"],
+  "properties": {
+    "schema": {
+      "const": "tvm.getter-stop.v1"
+    },
+    "kind": {
+      "enum": ["cutoff", "unsupported"]
+    },
+    "reason": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024
+    },
+    "steps": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 128
+    },
+    "pc": {
+      "oneOf": [
+        {
+          "enum": ["quit", "halt"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell", "bit", "end", "ref", "refEnd"],
+          "properties": {
+            "cell": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            "bit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            "ref": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "refEnd": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          }
+        }
+      ]
+    }
+  }
+}

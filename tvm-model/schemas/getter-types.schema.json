@@ -1,0 +1,1650 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "cursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell", "bit", "end", "ref", "refEnd"],
+      "properties": {
+        "cell": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "bit": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "ref": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        },
+        "refEnd": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4
+        }
+      }
+    },
+    "pc": {
+      "oneOf": [
+        {
+          "enum": ["quit", "halt"]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell", "bit", "end", "ref", "refEnd"],
+          "properties": {
+            "cell": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            "bit": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            "end": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            },
+            "ref": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            },
+            "refEnd": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4
+            }
+          }
+        }
+      ]
+    },
+    "item": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["int"],
+          "properties": {
+            "int": {
+              "type": "string",
+              "pattern": "^(0|-?[1-9][0-9]{0,77})$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["null"],
+          "properties": {
+            "null": {
+              "const": true
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": {
+            "cell": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 1023
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slice"],
+          "properties": {
+            "slice": {
+              "$ref": "#/$defs/cursor"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cont"],
+          "properties": {
+            "cont": {
+              "$ref": "#/$defs/cursor"
+            }
+          }
+        }
+      ]
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pc", "stack", "returns", "loaded", "paid"],
+      "properties": {
+        "pc": {
+          "$ref": "#/$defs/pc"
+        },
+        "stack": {
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["int"],
+                "properties": {
+                  "int": {
+                    "type": "string",
+                    "pattern": "^(0|-?[1-9][0-9]{0,77})$"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["null"],
+                "properties": {
+                  "null": {
+                    "const": true
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cell"],
+                "properties": {
+                  "cell": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1023
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["slice"],
+                "properties": {
+                  "slice": {
+                    "$ref": "#/$defs/cursor"
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["cont"],
+                "properties": {
+                  "cont": {
+                    "$ref": "#/$defs/cursor"
+                  }
+                }
+              }
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 32
+        },
+        "returns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/cursor"
+          },
+          "minItems": 0,
+          "maxItems": 16
+        },
+        "loaded": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "minItems": 0,
+          "uniqueItems": true,
+          "maxItems": 64
+        },
+        "paid": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
+    },
+    "lookup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["root", "key", "width", "path", "leaf"],
+      "properties": {
+        "root": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1023
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^(0|-?[1-9][0-9]{0,77})$"
+        },
+        "width": {
+          "enum": [19, 256]
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "minItems": 1,
+          "maxItems": 65
+        },
+        "leaf": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/cursor"
+            }
+          ]
+        }
+      }
+    },
+    "decoded": {
+      "allOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["id", "hex", "costBits", "span", "arg"],
+          "properties": {
+            "id": {
+              "enum": [
+                "SWAP",
+                "XCHG_0I",
+                "XCHG_IJ",
+                "XCHG_1I",
+                "DUP",
+                "DROP",
+                "NIP",
+                "POP",
+                "XCHG3",
+                "XCHG2",
+                "ROT",
+                "BLKDROP",
+                "BLKDROP2",
+                "NULLSWAPIFNOT",
+                "PUSHINT_4",
+                "PUSHINT_LONG",
+                "PUSHPOW2",
+                "PUSHCONT",
+                "PUSHCONT_SHORT",
+                "MUL",
+                "MULDIV",
+                "MULDIVC",
+                "ABS",
+                "SGN",
+                "GTINT",
+                "CTOS",
+                "ENDS",
+                "LDI",
+                "LDU",
+                "LDREF",
+                "PLDI",
+                "PLDU",
+                "IFJMP",
+                "IFELSE",
+                "PUSHCTR",
+                "CALLDICT",
+                "LDDICT",
+                "PLDDICT",
+                "DICTUGET",
+                "DICTPUSHCONST",
+                "DICTIGETJMPZ",
+                "LDGRAMS",
+                "LDMSGADDR",
+                "SETCP"
+              ]
+            },
+            "hex": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 40,
+              "pattern": "^(?:[0-9a-f]{2})+$"
+            },
+            "costBits": {
+              "type": "integer",
+              "enum": [8, 13, 16, 24]
+            },
+            "span": {
+              "type": "integer",
+              "minimum": 8,
+              "maximum": 160
+            },
+            "arg": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "SWAP"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "01"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 1
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "XCHG_0I"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "06"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 6
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "XCHG_IJ"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "1045"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 69
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "1047"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 71
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "1056"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 86
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "XCHG_1I"
+                },
+                "costBits": {
+                  "const": 8
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "12"
+                    },
+                    "span": {
+                      "const": 8
+                    },
+                    "arg": {
+                      "const": 18
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "18"
+                    },
+                    "span": {
+                      "const": 8
+                    },
+                    "arg": {
+                      "const": 24
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "DUP"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "20"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 32
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "DROP"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "30"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 48
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "NIP"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "31"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 49
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "POP"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "32"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 50
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "XCHG3"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "4104"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 4
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "XCHG2"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "5003"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 3
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "ROT"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "58"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 88
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "BLKDROP"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "5f05"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 5
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "5f07"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 7
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "5f08"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 8
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "BLKDROP2"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "6c12"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 18
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "6c22"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 34
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "NULLSWAPIFNOT"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "6fa1"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 161
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PUSHINT_4"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "70"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 112
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PUSHINT_LONG"
+                },
+                "costBits": {
+                  "const": 13
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "8218e8d4a51000"
+                },
+                "span": {
+                  "const": 56
+                },
+                "arg": {
+                  "const": 0
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PUSHPOW2"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "8307"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 7
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PUSHCONT"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "pattern": "^8e11(?:[0-9a-f]{2}){17}$"
+                    },
+                    "span": {
+                      "const": 152
+                    },
+                    "arg": {
+                      "const": 17
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "pattern": "^8e12(?:[0-9a-f]{2}){18}$"
+                    },
+                    "span": {
+                      "const": 160
+                    },
+                    "arg": {
+                      "const": 18
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PUSHCONT_SHORT"
+                },
+                "costBits": {
+                  "const": 8
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "pattern": "^93(?:[0-9a-f]{2}){3}$"
+                    },
+                    "span": {
+                      "const": 32
+                    },
+                    "arg": {
+                      "const": 147
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "pattern": "^9a(?:[0-9a-f]{2}){10}$"
+                    },
+                    "span": {
+                      "const": 88
+                    },
+                    "arg": {
+                      "const": 154
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "pattern": "^9b(?:[0-9a-f]{2}){11}$"
+                    },
+                    "span": {
+                      "const": 96
+                    },
+                    "arg": {
+                      "const": 155
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "MUL"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "a8"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 168
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "MULDIV"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "a984"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 132
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "MULDIVC"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "a986"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 134
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "ABS"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "b60b"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 11
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "SGN"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "b8"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 184
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "GTINT"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "c2ff"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 255
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "CTOS"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "d0"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 208
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "ENDS"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "d1"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 209
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "LDI"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "d207"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 7
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "d23f"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 63
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "LDU"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "d31f"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 31
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "d33f"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 63
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "LDREF"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "d4"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 212
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PLDI"
+                },
+                "costBits": {
+                  "const": 24
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "d70a3f"
+                },
+                "span": {
+                  "const": 24
+                },
+                "arg": {
+                  "const": 63
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PLDU"
+                },
+                "costBits": {
+                  "const": 24
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "d70b3f"
+                },
+                "span": {
+                  "const": 24
+                },
+                "arg": {
+                  "const": 63
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "IFJMP"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "e0"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 224
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "IFELSE"
+                },
+                "costBits": {
+                  "const": 8
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "e2"
+                },
+                "span": {
+                  "const": 8
+                },
+                "arg": {
+                  "const": 226
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PUSHCTR"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "ed44"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 68
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "CALLDICT"
+                },
+                "costBits": {
+                  "const": 16
+                }
+              },
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f001"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 1
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f005"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 5
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f025"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 37
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f026"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 38
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f03c"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 60
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f0a2"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 162
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "hex": {
+                      "type": "string",
+                      "const": "f0b2"
+                    },
+                    "span": {
+                      "const": 16
+                    },
+                    "arg": {
+                      "const": 178
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "LDDICT"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "f404"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 4
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "PLDDICT"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "f405"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 5
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "DICTUGET"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "f40e"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 14
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "DICTPUSHCONST"
+                },
+                "costBits": {
+                  "const": 24
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "f4a413"
+                },
+                "span": {
+                  "const": 24
+                },
+                "arg": {
+                  "const": 19
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "DICTIGETJMPZ"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "f4bc"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 188
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "LDGRAMS"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "fa00"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 0
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "LDMSGADDR"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "fa40"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 64
+                }
+              }
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "const": "SETCP"
+                },
+                "costBits": {
+                  "const": 16
+                },
+                "hex": {
+                  "type": "string",
+                  "const": "ff00"
+                },
+                "span": {
+                  "const": 16
+                },
+                "arg": {
+                  "const": 0
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["index", "instruction", "lookup", "charge"],
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 127
+        },
+        "instruction": {
+          "oneOf": [
+            {
+              "enum": ["return", "halt"]
+            },
+            {
+              "$ref": "#/$defs/decoded"
+            }
+          ]
+        },
+        "lookup": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/lookup"
+            }
+          ]
+        },
+        "charge": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/cursor"
+    },
+    {
+      "$ref": "#/$defs/item"
+    },
+    {
+      "$ref": "#/$defs/state"
+    },
+    {
+      "$ref": "#/$defs/lookup"
+    },
+    {
+      "$ref": "#/$defs/decoded"
+    },
+    {
+      "$ref": "#/$defs/event"
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "cursor": {
+      "$ref": "getter-types.schema.json#/$defs/cursor"
+    },
+    "state": {
+      "$ref": "getter-types.schema.json#/$defs/state"
+    },
+    "event": {
+      "$ref": "getter-types.schema.json#/$defs/event"
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "requestSha256", "states", "events"],
+  "properties": {
+    "schema": {
+      "const": "tvm.getter-trace.v1"
+    },
+    "requestSha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "states": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/state"
+      },
+      "minItems": 1,
+      "maxItems": 129
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/event"
+      },
+      "minItems": 0,
+      "maxItems": 128
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["invocation", "inputs", "exitCode", "gasConsumed", "stack", "steps", "committed", "c4", "c5"],
+  "properties": {
+    "invocation": { "type": "string", "pattern": "^(fresh|pinned)/[a-f0-9]{64}/[a-f0-9]{64}$" },
+    "inputs": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 79 }
+    },
+    "exitCode": { "type": "integer" },
+    "gasConsumed": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,6})$", "maxLength": 7 },
+    "stack": {
+      "type": "array",
+      "maxItems": 32,
+      "items": { "type": "string", "pattern": "^(0|-?[1-9][0-9]{0,77})$", "maxLength": 79 }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 128,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["site", "height", "paid"],
+        "properties": {
+          "site": {
+            "oneOf": [{ "type": "string", "enum": ["return", "halt", "jump"] }, { "$ref": "#/$defs/site" }]
+          },
+          "height": { "type": "integer", "minimum": 0, "maximum": 32 },
+          "paid": { "type": "integer", "minimum": 0, "maximum": 1000000 }
+        }
+      }
+    },
+    "committed": { "type": "boolean" },
+    "c4": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "c5": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+  },
+  "$defs": {
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["op", "costBits", "span", "word", "bits", "refs"],
+      "properties": {
+        "op": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "costBits": { "type": "integer", "enum": [8, 13, 16, 24] },
+        "span": { "type": "integer", "minimum": 8, "maximum": 160 },
+        "word": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,48})$", "maxLength": 49 },
+        "bits": { "type": "integer", "minimum": 0, "maximum": 1023 },
+        "refs": { "type": "integer", "minimum": 0, "maximum": 4 }
+      }
+    }
+  }
+}

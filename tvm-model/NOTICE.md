@@ -9,3 +9,11 @@ The [origin map](origins.json) identifies the external Lean handlers for each se
 The reference job uses separate checkouts of the donor and [TON](https://github.com/ton-blockchain/ton/tree/0488cdb7cd63d23a7b06df1d0ff009195c5f335d)
 
 The checkout and build products of TON, Fift and Lean stay outside the distribution
+
+The [EVAA research fixtures](fixtures/cp0-getter-v1/) include compiled Master and User code and account captures from the [upstream FunC contracts](https://github.com/evaafi/contracts/tree/d9138cb24f03b53522774351aceb38c51a047eee/contracts) and the [local Tolk ports](../tools/tolk/research/evaa/contracts/)
+
+Keep the [Business Source License 1.1](fixtures/cp0-getter-v1/LICENSE.md) with the six BoCs, outside the CLI distribution
+
+The [capture script](../tools/tolk/research/evaa/reference/check.sh) checks the source archive digest and license before running either compiler
+
+The [getter origin map](fixtures/cp0-getter-v1/origins.json) identifies the Lean and TON source files and symbols for each selected instruction, implicit return and quit

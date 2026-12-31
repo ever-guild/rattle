@@ -1,0 +1,646 @@
+[
+  {
+    "id": "ABS",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/Abs.lean",
+      "sha256": "39a7e6e3f7adaf280c643086a3da5f2c3abcdadb9b18a5c02d5c622669824bcd",
+      "symbol": "execInstrArithAbs"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_abs"
+    },
+    "target": "tvm.GetterStack.arithmetic"
+  },
+  {
+    "id": "BLKDROP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/Blkdrop.lean",
+      "sha256": "1a3c145973ed19f8180fb495de6a372e75fb6b487e2ea71fa8c4b03ea9727d8b",
+      "symbol": "execInstrFlowBlkdrop"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_blkdrop"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "BLKDROP2",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/Blkdrop2.lean",
+      "sha256": "c0ff8ee1df6e226de053d798df58c963a033fb0aea1574f10f2a597d5e4ca1c7",
+      "symbol": "execInstrFlowBlkdrop2"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_blkdrop2"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "CALLDICT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/CallDict.lean",
+      "sha256": "082e6830e5fd5ffdba02f63417d00d1b002643a1baf333f2935931ea56127253",
+      "symbol": "execInstrFlowCallDict"
+    },
+    "ton": {
+      "file": "crypto/vm/contops.cpp",
+      "sha256": "9923244842f34e7747d30846ffe8efc8b456de3f6deae8e95535506bc2f1b31e",
+      "symbol": "exec_calldict_short"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "CTOS",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/Ctos.lean",
+      "sha256": "f4148cf7ce5855fbafa7f2248cf29d353131613e8e9e67b6108fb340635e1c97",
+      "symbol": "execInstrCellCtos"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_cell_to_slice"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "DICTIGETJMPZ",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Dict/DictGetExec.lean",
+      "sha256": "e810e54572060b5cdcf93148d766b1c093e192ac85619d1ee9a447ec2581673e",
+      "symbol": "execInstrDictDictGetExec"
+    },
+    "ton": {
+      "file": "crypto/vm/dictops.cpp",
+      "sha256": "0ff272bca0007dc886511286d35dbec15bdf84f19b4d1fa768040d02168439b3",
+      "symbol": "exec_dict_get_exec"
+    },
+    "target": "tvm.GetterExec.probe"
+  },
+  {
+    "id": "DICTPUSHCONST",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Dict/DictPushConst.lean",
+      "sha256": "0eb58455626d068d9fac914ff4a8c965e37fc393f9f9c0d48e3ee5aadd0928b5",
+      "symbol": "execInstrDictDictPushConst"
+    },
+    "ton": {
+      "file": "crypto/vm/dictops.cpp",
+      "sha256": "0ff272bca0007dc886511286d35dbec15bdf84f19b4d1fa768040d02168439b3",
+      "symbol": "exec_push_const_dict"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "DICTUGET",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Dict/DictGet.lean",
+      "sha256": "2a077b3901deae632dfa977ccfc09701e98f0f573c42752fa56cc22d3938a139",
+      "symbol": "execInstrDictDictGet"
+    },
+    "ton": {
+      "file": "crypto/vm/dictops.cpp",
+      "sha256": "0ff272bca0007dc886511286d35dbec15bdf84f19b4d1fa768040d02168439b3",
+      "symbol": "exec_dict_get"
+    },
+    "target": "tvm.GetterExec.probe"
+  },
+  {
+    "id": "DROP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Pop.lean",
+      "sha256": "e3b179110396594c04664de8c0a9903f3d9747182ab7c56271c0758894a514f2",
+      "symbol": "execInstrStackPop"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_drop"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "DUP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Push.lean",
+      "sha256": "960a7e0a5f691063db65bfe5fc1742f8f5db011bd5a9bb489eca090378197b5c",
+      "symbol": "execInstrStackPush"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_dup"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "ENDS",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/Ends.lean",
+      "sha256": "47d595f218e5850df6eddf89e43e948ea02695dd4165d67c0f7480d560b62adf",
+      "symbol": "execInstrCellEnds"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_slice_chk_empty"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "GTINT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/GtInt.lean",
+      "sha256": "581f1e28d763901234d6644dc5e8e29d53a693489c131a8f4fe64d058fbd500c",
+      "symbol": "execInstrArithGtInt"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_cmp_int"
+    },
+    "target": "tvm.GetterStack.arithmetic"
+  },
+  {
+    "id": "IFELSE",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/Ifelse.lean",
+      "sha256": "5136fcf3db97b06f802aae78e4839e36f1c7252be55e6806ce93a976b3ab11af",
+      "symbol": "execInstrFlowIfelse"
+    },
+    "ton": {
+      "file": "crypto/vm/contops.cpp",
+      "sha256": "9923244842f34e7747d30846ffe8efc8b456de3f6deae8e95535506bc2f1b31e",
+      "symbol": "exec_if_else"
+    },
+    "target": "tvm.GetterExec.choose"
+  },
+  {
+    "id": "IFJMP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/Ifjmp.lean",
+      "sha256": "7d37ae5fc9ceed0fc93184a7b86c86c5a088d94dcfeecf3688d9442e576b59da",
+      "symbol": "execInstrFlowIfjmp"
+    },
+    "ton": {
+      "file": "crypto/vm/contops.cpp",
+      "sha256": "9923244842f34e7747d30846ffe8efc8b456de3f6deae8e95535506bc2f1b31e",
+      "symbol": "exec_if_jmp"
+    },
+    "target": "tvm.GetterExec.jump"
+  },
+  {
+    "id": "LDDICT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Dict/Lddict.lean",
+      "sha256": "e491d4dfd4f4849e04b2c4d49d4f268e0b2dce357c752861e5a19d39f60841f0",
+      "symbol": "execInstrDictLddict"
+    },
+    "ton": {
+      "file": "crypto/vm/dictops.cpp",
+      "sha256": "0ff272bca0007dc886511286d35dbec15bdf84f19b4d1fa768040d02168439b3",
+      "symbol": "exec_load_dict"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "LDGRAMS",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/TonEnv/LdGrams.lean",
+      "sha256": "80aa01a0d8885ff4d6359166163e5ba88b7e9e3667037e2e6738a4569cd17062",
+      "symbol": "execInstrTonEnvLdGrams"
+    },
+    "ton": {
+      "file": "crypto/vm/tonops.cpp",
+      "sha256": "0f3b7bf1890af3968e730b37d6ca54e41e7713cd98b8f4170621d14abdf91815",
+      "symbol": "exec_load_var_integer"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "LDI",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/LoadInt.lean",
+      "sha256": "6855c7ba95c31b96cb57187d16536b0a71ecad0c5205edb9ca1e99c34863ebdb",
+      "symbol": "execInstrCellLoadInt"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_load_int_fixed"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "LDMSGADDR",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/TonEnv/LdMsgAddr.lean",
+      "sha256": "61c8a9c4d947bb028fa4e9c86bb6af500c15f1e4cbea96f2d133a59e6bd93424",
+      "symbol": "execInstrTonEnvLdMsgAddr"
+    },
+    "ton": {
+      "file": "crypto/vm/tonops.cpp",
+      "sha256": "0f3b7bf1890af3968e730b37d6ca54e41e7713cd98b8f4170621d14abdf91815",
+      "symbol": "exec_load_message_addr"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "LDREF",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/Ldref.lean",
+      "sha256": "16b0e37704069757d954b3e2f9ec836e91153e5d5f31d0f99941f39783f82af4",
+      "symbol": "execInstrCellLdref"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_load_ref"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "LDU",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/Ldu.lean",
+      "sha256": "88522c361289621a0ea8e2db67eb3409e3190dbc5979ecf409140906bbd49494",
+      "symbol": "execInstrCellLdu"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_load_int_fixed"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "MUL",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/Mul.lean",
+      "sha256": "0e0932960319a2a3af55e036b050299a365ff4c29ed07b37c83340f8a53cdb11",
+      "symbol": "execInstrArithMul"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_mul"
+    },
+    "target": "tvm.GetterStack.arithmetic"
+  },
+  {
+    "id": "MULDIV",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/MulDivMod.lean",
+      "sha256": "c278b98044f85236b6a9b30870673a3a8d7da2d1167343304a897b4fca9763b9",
+      "symbol": "execInstrArithMulDivMod"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_muldivmod"
+    },
+    "target": "tvm.GetterStack.arithmetic"
+  },
+  {
+    "id": "MULDIVC",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/MulDivMod.lean",
+      "sha256": "c278b98044f85236b6a9b30870673a3a8d7da2d1167343304a897b4fca9763b9",
+      "symbol": "execInstrArithMulDivMod"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_muldivmod"
+    },
+    "target": "tvm.GetterStack.arithmetic"
+  },
+  {
+    "id": "NIP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Pop.lean",
+      "sha256": "e3b179110396594c04664de8c0a9903f3d9747182ab7c56271c0758894a514f2",
+      "symbol": "execInstrStackPop"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_nip"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "NULLSWAPIFNOT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/NullSwapIfNot.lean",
+      "sha256": "61930b784c49384595508ccadce504f5d371720967897987aa3be99598be040e",
+      "symbol": "execInstrArithNullSwapIfNot"
+    },
+    "ton": {
+      "file": "crypto/vm/tupleops.cpp",
+      "sha256": "041e344c7e79fbe70a383774ffde2efe948a10632e3887d8a37aec27bad527fc",
+      "symbol": "exec_null_swap_if"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "PLDDICT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Dict/Lddict.lean",
+      "sha256": "e491d4dfd4f4849e04b2c4d49d4f268e0b2dce357c752861e5a19d39f60841f0",
+      "symbol": "execInstrDictLddict"
+    },
+    "ton": {
+      "file": "crypto/vm/dictops.cpp",
+      "sha256": "0ff272bca0007dc886511286d35dbec15bdf84f19b4d1fa768040d02168439b3",
+      "symbol": "exec_load_dict"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "PLDI",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/LoadInt.lean",
+      "sha256": "6855c7ba95c31b96cb57187d16536b0a71ecad0c5205edb9ca1e99c34863ebdb",
+      "symbol": "execInstrCellLoadInt"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_load_int_fixed2"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "PLDU",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cell/LoadInt.lean",
+      "sha256": "6855c7ba95c31b96cb57187d16536b0a71ecad0c5205edb9ca1e99c34863ebdb",
+      "symbol": "execInstrCellLoadInt"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_load_int_fixed2"
+    },
+    "target": "tvm.GetterData.data-op"
+  },
+  {
+    "id": "POP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Pop.lean",
+      "sha256": "e3b179110396594c04664de8c0a9903f3d9747182ab7c56271c0758894a514f2",
+      "symbol": "execInstrStackPop"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_pop"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "PUSHCONT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/PushCont.lean",
+      "sha256": "735611d1bfba3bbe212fc4f11cfe28c954e743d49e5615c8bc1063a38f7fbdc9",
+      "symbol": "execInstrFlowPushCont"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_push_cont"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "PUSHCONT_SHORT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/PushCont.lean",
+      "sha256": "735611d1bfba3bbe212fc4f11cfe28c954e743d49e5615c8bc1063a38f7fbdc9",
+      "symbol": "execInstrFlowPushCont"
+    },
+    "ton": {
+      "file": "crypto/vm/cellops.cpp",
+      "sha256": "f5f72422c9e67f28e94faf82adaa293e99e2f207b27d8c14b9a1188284f3382c",
+      "symbol": "exec_push_cont_simple"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "PUSHCTR",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Cont/PushCtr.lean",
+      "sha256": "a94d9053c8bd0ee818875a3bf98afc3caa17fcfe698bea570fac1bd16dd04f44",
+      "symbol": "execInstrContPushCtr"
+    },
+    "ton": {
+      "file": "crypto/vm/contops.cpp",
+      "sha256": "9923244842f34e7747d30846ffe8efc8b456de3f6deae8e95535506bc2f1b31e",
+      "symbol": "exec_push_ctr"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "PUSHINT_4",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/PushInt.lean",
+      "sha256": "ba23097184bcb27e8ae772319011d4ea680ce774ee9a41e1e63917ca25715873",
+      "symbol": "execInstrStackPushInt"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_push_tinyint4"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "PUSHINT_LONG",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/PushInt.lean",
+      "sha256": "ba23097184bcb27e8ae772319011d4ea680ce774ee9a41e1e63917ca25715873",
+      "symbol": "execInstrStackPushInt"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_push_int"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "PUSHPOW2",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/PushPow2.lean",
+      "sha256": "cd3734333f329950f6b2fdbc69e34bd871d65a51aa5b9b7a417897422e6ad824",
+      "symbol": "execInstrStackPushPow2"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_push_pow2"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "ROT",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Rot.lean",
+      "sha256": "43a58b15298760b7b83d86c200011a2c3fc2542819c6d07b6904bfd1b37b8655",
+      "symbol": "execInstrStackRot"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_rot"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "SETCP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Flow/Setcp.lean",
+      "sha256": "925d6e9ffcbdde5c0567aa96dbbc41ae4801b828e476cb56cd61d95754765a06",
+      "symbol": "execInstrFlowSetcp"
+    },
+    "ton": {
+      "file": "crypto/vm/contops.cpp",
+      "sha256": "9923244842f34e7747d30846ffe8efc8b456de3f6deae8e95535506bc2f1b31e",
+      "symbol": "exec_set_cp"
+    },
+    "target": "tvm.GetterExec.exec"
+  },
+  {
+    "id": "SGN",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Arith/Sgn.lean",
+      "sha256": "319b439562769fd1f1b6797b4e7df96250cfc5d4fcdc6ae0a372d64585027982",
+      "symbol": "execInstrArithSgn"
+    },
+    "ton": {
+      "file": "crypto/vm/arithops.cpp",
+      "sha256": "d22e809e22e25bce055998a60557908f2780065a6f9c9969c6053d99c600c39c",
+      "symbol": "exec_sgn"
+    },
+    "target": "tvm.GetterStack.arithmetic"
+  },
+  {
+    "id": "SWAP",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Xchg0.lean",
+      "sha256": "cb082416416f5c247b1e50a85616518bd232457e753f460884f999f655c7c1b8",
+      "symbol": "execInstrStackXchg0"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_swap"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "XCHG2",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Xchg2.lean",
+      "sha256": "2c682eff2237e6f182f7af029a2e801a606af4848340824b39db7b531f97b798",
+      "symbol": "execInstrStackXchg2"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_xchg2"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "XCHG3",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Xchg3.lean",
+      "sha256": "ce080bed882f2dc3489809ea22651961f6179c65878faa285a005daa3687298a",
+      "symbol": "execInstrStackXchg3"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_xchg3"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "XCHG_0I",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Xchg0.lean",
+      "sha256": "cb082416416f5c247b1e50a85616518bd232457e753f460884f999f655c7c1b8",
+      "symbol": "execInstrStackXchg0"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_xchg0"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "XCHG_1I",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Xchg1.lean",
+      "sha256": "a15cce0732114c75869741d892a00573788dffc4ba34340b3c1e599004d8ea7e",
+      "symbol": "execInstrStackXchg1"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_xchg1"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "XCHG_IJ",
+    "lean": {
+      "file": "TvmLean/Semantics/Exec/Stack/Xchg.lean",
+      "sha256": "e77db26d8490e1ddb481bb980d4e7975fec980a43623cb8e7c66d899661e4f16",
+      "symbol": "execInstrStackXchg"
+    },
+    "ton": {
+      "file": "crypto/vm/stackops.cpp",
+      "sha256": "de0d5eb669f49a7f137bc4e83fbb42783c1aee00037e267206c2df1083a8a575",
+      "symbol": "exec_xchg"
+    },
+    "target": "tvm.GetterStack.shuffle"
+  },
+  {
+    "id": "implicit-ret",
+    "lean": {
+      "file": "TvmLean/Semantics/Step/Step.lean",
+      "sha256": "b0eb8656a07456493a50aebe15ab2de8be177c31cf3859b6b852e13d5604ed25",
+      "symbol": "VmState.step"
+    },
+    "ton": {
+      "file": "crypto/vm/vm.cpp",
+      "sha256": "1e582d881e2d1be3755c4668ce34c20df1b9a7fe29b3b1529615b4e5b03f704e",
+      "symbol": "VmState::step"
+    },
+    "target": "tvm.GetterState.resume"
+  },
+  {
+    "id": "halt",
+    "lean": {
+      "file": "TvmLean/Semantics/Step/Run.lean",
+      "sha256": "52835e739503b5103c94c0637b90b252dd9d86513f3af190a90358223c919169",
+      "symbol": "VmState.run"
+    },
+    "ton": {
+      "file": "crypto/vm/vm.cpp",
+      "sha256": "1e582d881e2d1be3755c4668ce34c20df1b9a7fe29b3b1529615b4e5b03f704e",
+      "symbol": "VmState::run_inner"
+    },
+    "target": "tvm.GetterStep.finish"
+  }
+]

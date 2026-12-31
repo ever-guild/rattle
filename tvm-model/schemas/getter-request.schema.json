@@ -1,0 +1,265 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "enum": ["func-supplier", "tolk-supplier"]
+            },
+            "account": {
+              "const": "supplier"
+            },
+            "method": {
+              "const": "get_asset_principal"
+            },
+            "methodId": {
+              "const": 79099
+            },
+            "args": {
+              "const": ["42"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "enum": ["func-borrower", "tolk-borrower"]
+            },
+            "account": {
+              "const": "borrower"
+            },
+            "method": {
+              "const": "get_asset_principal"
+            },
+            "methodId": {
+              "const": 79099
+            },
+            "args": {
+              "const": ["42"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "enum": ["func-missing", "tolk-missing"]
+            },
+            "account": {
+              "const": "supplier"
+            },
+            "method": {
+              "const": "get_asset_principal"
+            },
+            "methodId": {
+              "const": 79099
+            },
+            "args": {
+              "const": ["43"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "enum": ["func-supply-round", "tolk-supply-round"]
+            },
+            "account": {
+              "const": "supplier"
+            },
+            "method": {
+              "const": "getAccountAssetBalance"
+            },
+            "methodId": {
+              "const": 85756
+            },
+            "args": {
+              "const": ["42", "1250000000000", "1000000000000"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "enum": ["func-borrow-round", "tolk-borrow-round"]
+            },
+            "account": {
+              "const": "borrower"
+            },
+            "method": {
+              "const": "getAccountAssetBalance"
+            },
+            "methodId": {
+              "const": 85756
+            },
+            "args": {
+              "const": ["42", "1000000000000", "1500000000000"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "properties": {
+            "case": {
+              "enum": ["func-totals", "tolk-totals"]
+            },
+            "account": {
+              "const": "master"
+            },
+            "method": {
+              "const": "get_asset_total_principals"
+            },
+            "methodId": {
+              "const": 71695
+            },
+            "args": {
+              "const": ["42"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "pattern": "^func-"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "build": {
+            "const": "func"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "case": {
+            "type": "string",
+            "pattern": "^tolk-"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "build": {
+            "const": "tolk"
+          }
+        }
+      }
+    }
+  ],
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "case",
+    "profile",
+    "build",
+    "account",
+    "globalVersion",
+    "environment",
+    "gasLimit",
+    "fuel",
+    "codeBocHex",
+    "dataBocHex",
+    "address",
+    "balance",
+    "method",
+    "methodId",
+    "args"
+  ],
+  "properties": {
+    "schema": {
+      "const": "tvm.getter-request.v1"
+    },
+    "case": {
+      "enum": [
+        "func-supplier",
+        "func-borrower",
+        "func-missing",
+        "func-supply-round",
+        "func-borrow-round",
+        "func-totals",
+        "tolk-supplier",
+        "tolk-borrower",
+        "tolk-missing",
+        "tolk-supply-round",
+        "tolk-borrow-round",
+        "tolk-totals"
+      ]
+    },
+    "profile": {
+      "const": "cp0-getter-v1"
+    },
+    "build": {
+      "enum": ["func", "tolk"]
+    },
+    "account": {
+      "enum": ["supplier", "borrower", "master"]
+    },
+    "globalVersion": {
+      "const": 19
+    },
+    "environment": {
+      "const": "evaa-getters-v1"
+    },
+    "gasLimit": {
+      "const": "1000000"
+    },
+    "fuel": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 128
+    },
+    "codeBocHex": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 131102,
+      "pattern": "^(?:[0-9a-f]{2})+$"
+    },
+    "dataBocHex": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 131102,
+      "pattern": "^(?:[0-9a-f]{2})+$"
+    },
+    "address": {
+      "type": "string",
+      "pattern": "^0:[0-9a-f]{64}$"
+    },
+    "balance": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,77})$"
+    },
+    "method": {
+      "enum": ["get_asset_principal", "getAccountAssetBalance", "get_asset_total_principals"]
+    },
+    "methodId": {
+      "type": "integer",
+      "minimum": 65536,
+      "maximum": 131071,
+      "enum": [79099, 85756, 71695]
+    },
+    "args": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(0|-?[1-9][0-9]{0,77})$"
+      },
+      "minItems": 0,
+      "maxItems": 3
+    }
+  }
+}

@@ -1,0 +1,398 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 12,
+  "maxItems": 12,
+  "items": {
+    "$ref": "#/$defs/program"
+  },
+  "uniqueItems": true,
+  "$defs": {
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "integerString": {
+      "type": "string",
+      "maxLength": 78,
+      "pattern": "^(0|-?[1-9][0-9]{0,77})$"
+    },
+    "wire": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sha256", "rootHash", "byteLength", "depth", "cells"],
+      "properties": {
+        "sha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "rootHash": {
+          "$ref": "#/$defs/sha256"
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65551
+        },
+        "depth": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "cells": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 512
+        }
+      }
+    },
+    "acton": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["methodId", "exitCode", "gasConsumed", "stack"],
+      "properties": {
+        "methodId": {
+          "enum": [79099, 85756, 71695]
+        },
+        "exitCode": {
+          "const": 0
+        },
+        "gasConsumed": {
+          "type": "string",
+          "maxLength": 7,
+          "pattern": "^(?:0|[1-9][0-9]{0,5}|1000000)$"
+        },
+        "stack": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/integerString"
+          },
+          "minItems": 1,
+          "maxItems": 2
+        }
+      }
+    },
+    "program": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "case",
+        "profile",
+        "build",
+        "account",
+        "globalVersion",
+        "environment",
+        "gasLimit",
+        "fuel",
+        "address",
+        "balance",
+        "method",
+        "methodId",
+        "args",
+        "code",
+        "data",
+        "requestSha256",
+        "acton"
+      ],
+      "properties": {
+        "schema": {
+          "const": "tvm.getter-request.v1"
+        },
+        "case": {
+          "enum": [
+            "func-supplier",
+            "func-borrower",
+            "func-missing",
+            "func-supply-round",
+            "func-borrow-round",
+            "func-totals",
+            "tolk-supplier",
+            "tolk-borrower",
+            "tolk-missing",
+            "tolk-supply-round",
+            "tolk-borrow-round",
+            "tolk-totals"
+          ]
+        },
+        "profile": {
+          "const": "cp0-getter-v1"
+        },
+        "build": {
+          "enum": ["func", "tolk"]
+        },
+        "account": {
+          "enum": ["supplier", "borrower", "master"]
+        },
+        "globalVersion": {
+          "const": 19
+        },
+        "environment": {
+          "const": "evaa-getters-v1"
+        },
+        "gasLimit": {
+          "const": "1000000"
+        },
+        "fuel": {
+          "const": 128
+        },
+        "address": {
+          "type": "string",
+          "pattern": "^0:[a-f0-9]{64}$"
+        },
+        "balance": {
+          "type": "string",
+          "maxLength": 78,
+          "pattern": "^(0|[1-9][0-9]{0,77})$"
+        },
+        "method": {
+          "enum": ["get_asset_principal", "getAccountAssetBalance", "get_asset_total_principals"]
+        },
+        "methodId": {
+          "enum": [79099, 85756, 71695]
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/integerString"
+          },
+          "minItems": 1,
+          "maxItems": 3
+        },
+        "code": {
+          "$ref": "#/$defs/wire"
+        },
+        "data": {
+          "$ref": "#/$defs/wire"
+        },
+        "requestSha256": {
+          "$ref": "#/$defs/sha256"
+        },
+        "acton": {
+          "$ref": "#/$defs/acton"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "case": {
+                "type": "string",
+                "pattern": "^func-"
+              }
+            },
+            "required": ["case"]
+          },
+          "then": {
+            "properties": {
+              "build": {
+                "const": "func"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "case": {
+                "type": "string",
+                "pattern": "^tolk-"
+              }
+            },
+            "required": ["case"]
+          },
+          "then": {
+            "properties": {
+              "build": {
+                "const": "tolk"
+              }
+            }
+          }
+        },
+        {
+          "oneOf": [
+            {
+              "properties": {
+                "case": {
+                  "enum": ["func-supplier", "tolk-supplier"]
+                },
+                "account": {
+                  "const": "supplier"
+                },
+                "method": {
+                  "const": "get_asset_principal"
+                },
+                "methodId": {
+                  "const": 79099
+                },
+                "args": {
+                  "const": ["42"]
+                },
+                "acton": {
+                  "type": "object",
+                  "properties": {
+                    "methodId": {
+                      "const": 79099
+                    },
+                    "stack": {
+                      "const": ["254"]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "case": {
+                  "enum": ["func-borrower", "tolk-borrower"]
+                },
+                "account": {
+                  "const": "borrower"
+                },
+                "method": {
+                  "const": "get_asset_principal"
+                },
+                "methodId": {
+                  "const": 79099
+                },
+                "args": {
+                  "const": ["42"]
+                },
+                "acton": {
+                  "type": "object",
+                  "properties": {
+                    "methodId": {
+                      "const": 79099
+                    },
+                    "stack": {
+                      "const": ["-1"]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "case": {
+                  "enum": ["func-missing", "tolk-missing"]
+                },
+                "account": {
+                  "const": "supplier"
+                },
+                "method": {
+                  "const": "get_asset_principal"
+                },
+                "methodId": {
+                  "const": 79099
+                },
+                "args": {
+                  "const": ["43"]
+                },
+                "acton": {
+                  "type": "object",
+                  "properties": {
+                    "methodId": {
+                      "const": 79099
+                    },
+                    "stack": {
+                      "const": ["0"]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "case": {
+                  "enum": ["func-supply-round", "tolk-supply-round"]
+                },
+                "account": {
+                  "const": "supplier"
+                },
+                "method": {
+                  "const": "getAccountAssetBalance"
+                },
+                "methodId": {
+                  "const": 85756
+                },
+                "args": {
+                  "const": ["42", "1250000000000", "1000000000000"]
+                },
+                "acton": {
+                  "type": "object",
+                  "properties": {
+                    "methodId": {
+                      "const": 85756
+                    },
+                    "stack": {
+                      "const": ["317"]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "case": {
+                  "enum": ["func-borrow-round", "tolk-borrow-round"]
+                },
+                "account": {
+                  "const": "borrower"
+                },
+                "method": {
+                  "const": "getAccountAssetBalance"
+                },
+                "methodId": {
+                  "const": 85756
+                },
+                "args": {
+                  "const": ["42", "1000000000000", "1500000000000"]
+                },
+                "acton": {
+                  "type": "object",
+                  "properties": {
+                    "methodId": {
+                      "const": 85756
+                    },
+                    "stack": {
+                      "const": ["-2"]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "properties": {
+                "case": {
+                  "enum": ["func-totals", "tolk-totals"]
+                },
+                "account": {
+                  "const": "master"
+                },
+                "method": {
+                  "const": "get_asset_total_principals"
+                },
+                "methodId": {
+                  "const": 71695
+                },
+                "args": {
+                  "const": ["42"]
+                },
+                "acton": {
+                  "type": "object",
+                  "properties": {
+                    "methodId": {
+                      "const": 71695
+                    },
+                    "stack": {
+                      "const": ["254", "1"]
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

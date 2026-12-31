@@ -1,0 +1,1510 @@
+{
+  "version": 19,
+  "sites": 230,
+  "closureSha256": "8d4cbe24023dcb6f6ccdbeaa79dffde0ec091160b4a3a6a5903c1cdc20cad114",
+  "root": "TvmConsumer.GetterBatch.checked",
+  "references": [
+    "lean",
+    "fift",
+    "acton"
+  ],
+  "step": "TvmConsumer.Getters.correspondence",
+  "instructions": [
+    {
+      "id": "ABS",
+      "family": "arithmetic",
+      "origin": 0,
+      "target": "tvm.GetterStack.arithmetic",
+      "forms": [
+        {
+          "word": "b60b",
+          "events": [
+            "func-borrow-round#48",
+            "tolk-borrow-round#42"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BLKDROP",
+      "family": "stack",
+      "origin": 1,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "5f05",
+          "events": [
+            "func-totals#68"
+          ]
+        },
+        {
+          "word": "5f07",
+          "events": [
+            "func-supplier#20",
+            "func-borrower#20",
+            "func-missing#20",
+            "func-supply-round#20",
+            "func-borrow-round#20",
+            "tolk-supplier#19",
+            "tolk-borrower#19",
+            "tolk-missing#19",
+            "tolk-supply-round#19",
+            "tolk-borrow-round#19"
+          ]
+        },
+        {
+          "word": "5f08",
+          "events": [
+            "func-totals#24",
+            "tolk-totals#29"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "BLKDROP2",
+      "family": "stack",
+      "origin": 2,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "6c12",
+          "events": [
+            "func-borrow-round#44"
+          ]
+        },
+        {
+          "word": "6c22",
+          "events": [
+            "func-totals#69"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CALLDICT",
+      "family": "continuation",
+      "origin": 3,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "f001",
+          "events": [
+            "tolk-supplier#3",
+            "tolk-borrower#3",
+            "tolk-missing#3",
+            "tolk-supply-round#3",
+            "tolk-borrow-round#3",
+            "tolk-totals#3"
+          ]
+        },
+        {
+          "word": "f005",
+          "events": [
+            "tolk-supplier#21",
+            "tolk-borrower#21",
+            "tolk-missing#21",
+            "tolk-supply-round#21",
+            "tolk-borrow-round#21"
+          ]
+        },
+        {
+          "word": "f025",
+          "events": [
+            "func-totals#35"
+          ]
+        },
+        {
+          "word": "f026",
+          "events": [
+            "func-totals#26"
+          ]
+        },
+        {
+          "word": "f03c",
+          "events": [
+            "func-supplier#3",
+            "func-borrower#3",
+            "func-missing#3",
+            "func-supply-round#3",
+            "func-borrow-round#3"
+          ]
+        },
+        {
+          "word": "f0a2",
+          "events": [
+            "func-supplier#22",
+            "func-borrower#22",
+            "func-missing#22",
+            "func-supply-round#26",
+            "func-borrow-round#26"
+          ]
+        },
+        {
+          "word": "f0b2",
+          "events": [
+            "func-supply-round#21",
+            "func-borrow-round#21"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "CTOS",
+      "family": "cell",
+      "origin": 4,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d0",
+          "events": [
+            "func-supplier#8",
+            "func-borrower#8",
+            "func-missing#8",
+            "func-supply-round#8",
+            "func-borrow-round#8",
+            "func-totals#4",
+            "func-totals#9",
+            "tolk-supplier#8",
+            "tolk-borrower#8",
+            "tolk-missing#8",
+            "tolk-supply-round#8",
+            "tolk-borrow-round#8",
+            "tolk-totals#8",
+            "tolk-totals#13"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DICTIGETJMPZ",
+      "family": "dictionary",
+      "origin": 5,
+      "target": "tvm.GetterExec.probe",
+      "forms": [
+        {
+          "word": "f4bc",
+          "events": [
+            "func-supplier#2",
+            "func-supplier#6",
+            "func-supplier#25",
+            "func-borrower#2",
+            "func-borrower#6",
+            "func-borrower#25",
+            "func-missing#2",
+            "func-missing#6",
+            "func-missing#25",
+            "func-supply-round#2",
+            "func-supply-round#6",
+            "func-supply-round#24",
+            "func-supply-round#29",
+            "func-borrow-round#2",
+            "func-borrow-round#6",
+            "func-borrow-round#24",
+            "func-borrow-round#29",
+            "func-totals#2",
+            "func-totals#29",
+            "func-totals#38",
+            "tolk-supplier#2",
+            "tolk-supplier#6",
+            "tolk-supplier#24",
+            "tolk-borrower#2",
+            "tolk-borrower#6",
+            "tolk-borrower#24",
+            "tolk-missing#2",
+            "tolk-missing#6",
+            "tolk-missing#24",
+            "tolk-supply-round#2",
+            "tolk-supply-round#6",
+            "tolk-supply-round#24",
+            "tolk-borrow-round#2",
+            "tolk-borrow-round#6",
+            "tolk-borrow-round#24",
+            "tolk-totals#2",
+            "tolk-totals#6"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DICTPUSHCONST",
+      "family": "dictionary",
+      "origin": 6,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "f4a413",
+          "events": [
+            "func-supplier#1",
+            "func-supplier#5",
+            "func-supplier#24",
+            "func-borrower#1",
+            "func-borrower#5",
+            "func-borrower#24",
+            "func-missing#1",
+            "func-missing#5",
+            "func-missing#24",
+            "func-supply-round#1",
+            "func-supply-round#5",
+            "func-supply-round#23",
+            "func-supply-round#28",
+            "func-borrow-round#1",
+            "func-borrow-round#5",
+            "func-borrow-round#23",
+            "func-borrow-round#28",
+            "func-totals#1",
+            "func-totals#28",
+            "func-totals#37",
+            "tolk-supplier#1",
+            "tolk-supplier#5",
+            "tolk-supplier#23",
+            "tolk-borrower#1",
+            "tolk-borrower#5",
+            "tolk-borrower#23",
+            "tolk-missing#1",
+            "tolk-missing#5",
+            "tolk-missing#23",
+            "tolk-supply-round#1",
+            "tolk-supply-round#5",
+            "tolk-supply-round#23",
+            "tolk-borrow-round#1",
+            "tolk-borrow-round#5",
+            "tolk-borrow-round#23",
+            "tolk-totals#1",
+            "tolk-totals#5"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DICTUGET",
+      "family": "dictionary",
+      "origin": 7,
+      "target": "tvm.GetterExec.probe",
+      "forms": [
+        {
+          "word": "f40e",
+          "events": [
+            "func-supplier#28",
+            "func-borrower#28",
+            "func-missing#28",
+            "func-supply-round#32",
+            "func-borrow-round#32",
+            "func-totals#32",
+            "tolk-supplier#27",
+            "tolk-borrower#27",
+            "tolk-missing#27",
+            "tolk-supply-round#27",
+            "tolk-borrow-round#27",
+            "tolk-totals#31"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DROP",
+      "family": "stack",
+      "origin": 8,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "30",
+          "events": [
+            "func-supplier#17",
+            "func-borrower#17",
+            "func-missing#17",
+            "func-missing#32",
+            "func-supply-round#17",
+            "func-borrow-round#17",
+            "func-totals#34",
+            "tolk-missing#31",
+            "tolk-totals#33",
+            "tolk-totals#49"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "DUP",
+      "family": "stack",
+      "origin": 9,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "20",
+          "events": [
+            "func-supply-round#39",
+            "func-borrow-round#39",
+            "func-borrow-round#45",
+            "tolk-supply-round#33",
+            "tolk-borrow-round#33",
+            "tolk-borrow-round#39"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ENDS",
+      "family": "cell",
+      "origin": 10,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d1",
+          "events": [
+            "func-totals#16",
+            "func-totals#19",
+            "tolk-totals#20",
+            "tolk-totals#23"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "GTINT",
+      "family": "arithmetic",
+      "origin": 11,
+      "target": "tvm.GetterStack.arithmetic",
+      "forms": [
+        {
+          "word": "c2ff",
+          "events": [
+            "func-supply-round#40",
+            "func-borrow-round#40",
+            "tolk-supply-round#34",
+            "tolk-borrow-round#34"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IFELSE",
+      "family": "continuation",
+      "origin": 12,
+      "target": "tvm.GetterExec.choose",
+      "forms": [
+        {
+          "word": "e2",
+          "events": [
+            "func-supply-round#43",
+            "func-borrow-round#43",
+            "tolk-supply-round#37",
+            "tolk-borrow-round#37"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "IFJMP",
+      "family": "continuation",
+      "origin": 13,
+      "target": "tvm.GetterExec.jump",
+      "forms": [
+        {
+          "word": "e0",
+          "events": [
+            "func-supplier#31",
+            "func-borrower#31",
+            "func-missing#31",
+            "func-supply-round#35",
+            "func-borrow-round#35",
+            "tolk-supplier#30",
+            "tolk-borrower#30",
+            "tolk-missing#30",
+            "tolk-supply-round#30",
+            "tolk-borrow-round#30"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LDDICT",
+      "family": "dictionary",
+      "origin": 14,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "f404",
+          "events": [
+            "func-supplier#12",
+            "func-supplier#14",
+            "func-supplier#15",
+            "func-supplier#16",
+            "func-borrower#12",
+            "func-borrower#14",
+            "func-borrower#15",
+            "func-borrower#16",
+            "func-missing#12",
+            "func-missing#14",
+            "func-missing#15",
+            "func-missing#16",
+            "func-supply-round#12",
+            "func-supply-round#14",
+            "func-supply-round#15",
+            "func-supply-round#16",
+            "func-borrow-round#12",
+            "func-borrow-round#14",
+            "func-borrow-round#15",
+            "func-borrow-round#16",
+            "func-totals#10",
+            "func-totals#14",
+            "func-totals#18",
+            "tolk-supplier#12",
+            "tolk-supplier#14",
+            "tolk-supplier#15",
+            "tolk-borrower#12",
+            "tolk-borrower#14",
+            "tolk-borrower#15",
+            "tolk-missing#12",
+            "tolk-missing#14",
+            "tolk-missing#15",
+            "tolk-supply-round#12",
+            "tolk-supply-round#14",
+            "tolk-supply-round#15",
+            "tolk-borrow-round#12",
+            "tolk-borrow-round#14",
+            "tolk-borrow-round#15",
+            "tolk-totals#14",
+            "tolk-totals#18",
+            "tolk-totals#22"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LDGRAMS",
+      "family": "cell",
+      "origin": 15,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "fa00",
+          "events": [
+            "func-supplier#9",
+            "func-borrower#9",
+            "func-missing#9",
+            "func-supply-round#9",
+            "func-borrow-round#9",
+            "tolk-supplier#9",
+            "tolk-borrower#9",
+            "tolk-missing#9",
+            "tolk-supply-round#9",
+            "tolk-borrow-round#9"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LDI",
+      "family": "cell",
+      "origin": 16,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d207",
+          "events": [
+            "func-totals#11",
+            "tolk-totals#15"
+          ]
+        },
+        {
+          "word": "d23f",
+          "events": [
+            "func-supplier#13",
+            "func-borrower#13",
+            "func-missing#13",
+            "func-supply-round#13",
+            "func-borrow-round#13",
+            "func-totals#45",
+            "func-totals#48",
+            "tolk-supplier#13",
+            "tolk-borrower#13",
+            "tolk-missing#13",
+            "tolk-supply-round#13",
+            "tolk-borrow-round#13",
+            "tolk-totals#38",
+            "tolk-totals#39"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LDMSGADDR",
+      "family": "cell",
+      "origin": 17,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "fa40",
+          "events": [
+            "func-supplier#10",
+            "func-supplier#11",
+            "func-borrower#10",
+            "func-borrower#11",
+            "func-missing#10",
+            "func-missing#11",
+            "func-supply-round#10",
+            "func-supply-round#11",
+            "func-borrow-round#10",
+            "func-borrow-round#11",
+            "func-totals#12",
+            "func-totals#15",
+            "tolk-supplier#10",
+            "tolk-supplier#11",
+            "tolk-borrower#10",
+            "tolk-borrower#11",
+            "tolk-missing#10",
+            "tolk-missing#11",
+            "tolk-supply-round#10",
+            "tolk-supply-round#11",
+            "tolk-borrow-round#10",
+            "tolk-borrow-round#11",
+            "tolk-totals#16",
+            "tolk-totals#19"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LDREF",
+      "family": "cell",
+      "origin": 18,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d4",
+          "events": [
+            "func-totals#5",
+            "func-totals#6",
+            "func-totals#7",
+            "func-totals#13",
+            "tolk-totals#9",
+            "tolk-totals#10",
+            "tolk-totals#11",
+            "tolk-totals#17"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "LDU",
+      "family": "cell",
+      "origin": 19,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d31f",
+          "events": [
+            "func-totals#51",
+            "tolk-totals#40"
+          ]
+        },
+        {
+          "word": "d33f",
+          "events": [
+            "func-totals#39",
+            "func-totals#42",
+            "func-totals#54",
+            "func-totals#57",
+            "func-totals#60",
+            "func-totals#63",
+            "tolk-totals#34",
+            "tolk-totals#36",
+            "tolk-totals#42",
+            "tolk-totals#44",
+            "tolk-totals#46"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MUL",
+      "family": "arithmetic",
+      "origin": 20,
+      "target": "tvm.GetterStack.arithmetic",
+      "forms": [
+        {
+          "word": "a8",
+          "events": [
+            "func-borrow-round#52",
+            "tolk-borrow-round#46"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MULDIV",
+      "family": "arithmetic",
+      "origin": 21,
+      "target": "tvm.GetterStack.arithmetic",
+      "forms": [
+        {
+          "word": "a984",
+          "events": [
+            "func-supply-round#47",
+            "tolk-supply-round#40"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "MULDIVC",
+      "family": "arithmetic",
+      "origin": 22,
+      "target": "tvm.GetterStack.arithmetic",
+      "forms": [
+        {
+          "word": "a986",
+          "events": [
+            "func-borrow-round#51",
+            "tolk-borrow-round#45"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NIP",
+      "family": "stack",
+      "origin": 23,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "31",
+          "events": [
+            "func-supply-round#44",
+            "func-totals#65",
+            "tolk-borrow-round#38",
+            "tolk-totals#35",
+            "tolk-totals#37",
+            "tolk-totals#41",
+            "tolk-totals#43",
+            "tolk-totals#45",
+            "tolk-totals#47"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "NULLSWAPIFNOT",
+      "family": "tuple",
+      "origin": 24,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "6fa1",
+          "events": [
+            "func-supplier#29",
+            "func-borrower#29",
+            "func-missing#29",
+            "func-supply-round#33",
+            "func-borrow-round#33",
+            "func-totals#33",
+            "tolk-supplier#28",
+            "tolk-borrower#28",
+            "tolk-missing#28",
+            "tolk-supply-round#28",
+            "tolk-borrow-round#28",
+            "tolk-totals#32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PLDDICT",
+      "family": "dictionary",
+      "origin": 25,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "f405",
+          "events": [
+            "tolk-supplier#16",
+            "tolk-borrower#16",
+            "tolk-missing#16",
+            "tolk-supply-round#16",
+            "tolk-borrow-round#16"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PLDI",
+      "family": "cell",
+      "origin": 26,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d70a3f",
+          "events": [
+            "func-supplier#32",
+            "func-borrower#32",
+            "func-supply-round#36",
+            "func-borrow-round#36",
+            "tolk-supplier#31",
+            "tolk-borrower#31",
+            "tolk-supply-round#31",
+            "tolk-borrow-round#31"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PLDU",
+      "family": "cell",
+      "origin": 27,
+      "target": "tvm.GetterData.data-op",
+      "forms": [
+        {
+          "word": "d70b3f",
+          "events": [
+            "tolk-totals#48"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "POP",
+      "family": "stack",
+      "origin": 28,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "32",
+          "events": [
+            "tolk-supply-round#38"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PUSHCONT",
+      "family": "cell",
+      "origin": 29,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "8e113120b801b60b588218e8d4a51000a986a8",
+          "events": [
+            "tolk-supply-round#36",
+            "tolk-borrow-round#36"
+          ]
+        },
+        {
+          "word": "8e126c1220b801b60b588218e8d4a51000a986a8",
+          "events": [
+            "func-supply-round#42",
+            "func-borrow-round#42"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PUSHCONT_SHORT",
+      "family": "cell",
+      "origin": 30,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "93d70a3f",
+          "events": [
+            "func-supplier#30",
+            "func-borrower#30",
+            "func-missing#30",
+            "func-supply-round#34",
+            "func-borrow-round#34",
+            "tolk-supplier#29",
+            "tolk-borrower#29",
+            "tolk-missing#29",
+            "tolk-supply-round#29",
+            "tolk-borrow-round#29"
+          ]
+        },
+        {
+          "word": "9a328218e8d4a51000a984",
+          "events": [
+            "tolk-supply-round#35",
+            "tolk-borrow-round#35"
+          ]
+        },
+        {
+          "word": "9b31018218e8d4a51000a984",
+          "events": [
+            "func-supply-round#41",
+            "func-borrow-round#41"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PUSHCTR",
+      "family": "continuation",
+      "origin": 31,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "ed44",
+          "events": [
+            "func-supplier#7",
+            "func-borrower#7",
+            "func-missing#7",
+            "func-supply-round#7",
+            "func-borrow-round#7",
+            "func-totals#3",
+            "tolk-supplier#7",
+            "tolk-borrower#7",
+            "tolk-missing#7",
+            "tolk-supply-round#7",
+            "tolk-borrow-round#7",
+            "tolk-totals#7"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PUSHINT_4",
+      "family": "arithmetic",
+      "origin": 32,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "70",
+          "events": [
+            "func-missing#33",
+            "tolk-missing#32"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PUSHINT_LONG",
+      "family": "arithmetic",
+      "origin": 33,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "8218e8d4a51000",
+          "events": [
+            "func-supply-round#46",
+            "func-borrow-round#50",
+            "tolk-supply-round#39",
+            "tolk-borrow-round#44"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "PUSHPOW2",
+      "family": "arithmetic",
+      "origin": 34,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "8307",
+          "events": [
+            "func-supplier#27",
+            "func-borrower#27",
+            "func-missing#27",
+            "func-supply-round#31",
+            "func-borrow-round#31",
+            "func-totals#31",
+            "tolk-supplier#26",
+            "tolk-borrower#26",
+            "tolk-missing#26",
+            "tolk-supply-round#26",
+            "tolk-borrow-round#26",
+            "tolk-totals#30"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ROT",
+      "family": "stack",
+      "origin": 35,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "58",
+          "events": [
+            "func-borrow-round#49",
+            "tolk-borrow-round#43"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SETCP",
+      "family": "codepage",
+      "origin": 36,
+      "target": "tvm.GetterExec.exec",
+      "forms": [
+        {
+          "word": "ff00",
+          "events": [
+            "func-supplier#0",
+            "func-supplier#4",
+            "func-supplier#23",
+            "func-borrower#0",
+            "func-borrower#4",
+            "func-borrower#23",
+            "func-missing#0",
+            "func-missing#4",
+            "func-missing#23",
+            "func-supply-round#0",
+            "func-supply-round#4",
+            "func-supply-round#22",
+            "func-supply-round#27",
+            "func-borrow-round#0",
+            "func-borrow-round#4",
+            "func-borrow-round#22",
+            "func-borrow-round#27",
+            "func-totals#0",
+            "func-totals#27",
+            "func-totals#36",
+            "tolk-supplier#0",
+            "tolk-supplier#4",
+            "tolk-supplier#22",
+            "tolk-borrower#0",
+            "tolk-borrower#4",
+            "tolk-borrower#22",
+            "tolk-missing#0",
+            "tolk-missing#4",
+            "tolk-missing#22",
+            "tolk-supply-round#0",
+            "tolk-supply-round#4",
+            "tolk-supply-round#22",
+            "tolk-borrow-round#0",
+            "tolk-borrow-round#4",
+            "tolk-borrow-round#22",
+            "tolk-totals#0",
+            "tolk-totals#4"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SGN",
+      "family": "arithmetic",
+      "origin": 37,
+      "target": "tvm.GetterStack.arithmetic",
+      "forms": [
+        {
+          "word": "b8",
+          "events": [
+            "func-borrow-round#46",
+            "tolk-borrow-round#40"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "SWAP",
+      "family": "stack",
+      "origin": 38,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "01",
+          "events": [
+            "func-supplier#21",
+            "func-supplier#26",
+            "func-borrower#21",
+            "func-borrower#26",
+            "func-missing#21",
+            "func-missing#26",
+            "func-supply-round#30",
+            "func-supply-round#45",
+            "func-borrow-round#30",
+            "func-borrow-round#47",
+            "func-totals#8",
+            "func-totals#25",
+            "func-totals#30",
+            "func-totals#40",
+            "func-totals#41",
+            "func-totals#43",
+            "func-totals#44",
+            "func-totals#46",
+            "func-totals#47",
+            "func-totals#49",
+            "func-totals#50",
+            "func-totals#52",
+            "func-totals#53",
+            "func-totals#55",
+            "func-totals#56",
+            "func-totals#58",
+            "func-totals#59",
+            "func-totals#61",
+            "func-totals#62",
+            "func-totals#64",
+            "tolk-supplier#20",
+            "tolk-supplier#25",
+            "tolk-borrower#20",
+            "tolk-borrower#25",
+            "tolk-missing#20",
+            "tolk-missing#25",
+            "tolk-supply-round#25",
+            "tolk-borrow-round#25",
+            "tolk-borrow-round#41",
+            "tolk-totals#12"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XCHG2",
+      "family": "stack",
+      "origin": 39,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "5003",
+          "events": [
+            "func-supply-round#25",
+            "func-borrow-round#25",
+            "tolk-supply-round#20",
+            "tolk-borrow-round#20"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XCHG3",
+      "family": "stack",
+      "origin": 40,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "4104",
+          "events": [
+            "func-totals#22",
+            "tolk-totals#26"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XCHG_0I",
+      "family": "stack",
+      "origin": 41,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "06",
+          "events": [
+            "func-totals#17",
+            "tolk-totals#21"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XCHG_1I",
+      "family": "stack",
+      "origin": 42,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "12",
+          "events": [
+            "func-supply-round#38",
+            "func-borrow-round#38"
+          ]
+        },
+        {
+          "word": "18",
+          "events": [
+            "func-totals#23",
+            "tolk-totals#28"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "XCHG_IJ",
+      "family": "stack",
+      "origin": 43,
+      "target": "tvm.GetterStack.shuffle",
+      "forms": [
+        {
+          "word": "1045",
+          "events": [
+            "func-totals#21",
+            "tolk-totals#25"
+          ]
+        },
+        {
+          "word": "1047",
+          "events": [
+            "func-supplier#19",
+            "func-borrower#19",
+            "func-missing#19",
+            "func-supply-round#19",
+            "func-borrow-round#19",
+            "tolk-supplier#18",
+            "tolk-borrower#18",
+            "tolk-missing#18",
+            "tolk-supply-round#18",
+            "tolk-borrow-round#18"
+          ]
+        },
+        {
+          "word": "1056",
+          "events": [
+            "func-totals#20",
+            "tolk-totals#24"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "implicit-ret",
+      "family": "implicit",
+      "origin": 44,
+      "target": "tvm.GetterState.resume",
+      "forms": [
+        {
+          "word": "implicit-ret",
+          "events": [
+            "func-supplier#18",
+            "func-supplier#33",
+            "func-supplier#34",
+            "func-borrower#18",
+            "func-borrower#33",
+            "func-borrower#34",
+            "func-missing#18",
+            "func-missing#34",
+            "func-missing#35",
+            "func-supply-round#18",
+            "func-supply-round#37",
+            "func-supply-round#48",
+            "func-supply-round#49",
+            "func-supply-round#50",
+            "func-borrow-round#18",
+            "func-borrow-round#37",
+            "func-borrow-round#53",
+            "func-borrow-round#54",
+            "func-borrow-round#55",
+            "func-totals#66",
+            "func-totals#67",
+            "func-totals#70",
+            "tolk-supplier#17",
+            "tolk-supplier#32",
+            "tolk-supplier#33",
+            "tolk-borrower#17",
+            "tolk-borrower#32",
+            "tolk-borrower#33",
+            "tolk-missing#17",
+            "tolk-missing#33",
+            "tolk-missing#34",
+            "tolk-supply-round#17",
+            "tolk-supply-round#32",
+            "tolk-supply-round#41",
+            "tolk-supply-round#42",
+            "tolk-borrow-round#17",
+            "tolk-borrow-round#32",
+            "tolk-borrow-round#47",
+            "tolk-borrow-round#48",
+            "tolk-totals#27",
+            "tolk-totals#50"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "halt",
+      "family": "implicit",
+      "origin": 45,
+      "target": "tvm.GetterStep.finish",
+      "forms": [
+        {
+          "word": "halt",
+          "events": [
+            "func-supplier#35",
+            "func-borrower#35",
+            "func-missing#36",
+            "func-supply-round#51",
+            "func-borrow-round#56",
+            "func-totals#71",
+            "tolk-supplier#34",
+            "tolk-borrower#34",
+            "tolk-missing#35",
+            "tolk-supply-round#43",
+            "tolk-borrow-round#49",
+            "tolk-totals#51"
+          ]
+        }
+      ]
+    }
+  ],
+  "selectors": [
+    {
+      "contractKey": "func-user/79099",
+      "path": [
+        1,
+        3,
+        8,
+        10,
+        13,
+        17
+      ],
+      "events": [
+        "func-supplier#2",
+        "func-borrower#2",
+        "func-missing#2"
+      ]
+    },
+    {
+      "contractKey": "func-user/60",
+      "path": [
+        1,
+        2,
+        4,
+        6,
+        34,
+        36,
+        38,
+        40,
+        80,
+        88,
+        106
+      ],
+      "events": [
+        "func-supplier#6",
+        "func-borrower#6",
+        "func-missing#6",
+        "func-supply-round#6",
+        "func-borrow-round#6"
+      ]
+    },
+    {
+      "contractKey": "func-user/162",
+      "path": [
+        1,
+        2,
+        4,
+        6,
+        34,
+        36,
+        39,
+        43,
+        163,
+        165,
+        167,
+        169
+      ],
+      "events": [
+        "func-supplier#25",
+        "func-borrower#25",
+        "func-missing#25",
+        "func-supply-round#29",
+        "func-borrow-round#29"
+      ]
+    },
+    {
+      "contractKey": "func-user/85756",
+      "path": [
+        1,
+        3,
+        8,
+        11,
+        18,
+        21,
+        23
+      ],
+      "events": [
+        "func-supply-round#2",
+        "func-borrow-round#2"
+      ]
+    },
+    {
+      "contractKey": "func-user/178",
+      "path": [
+        1,
+        2,
+        4,
+        6,
+        34,
+        36,
+        39,
+        43,
+        164,
+        189,
+        191,
+        194,
+        199
+      ],
+      "events": [
+        "func-supply-round#24",
+        "func-borrow-round#24"
+      ]
+    },
+    {
+      "contractKey": "func-master/71695",
+      "path": [
+        1,
+        3,
+        4,
+        395,
+        397,
+        400,
+        403
+      ],
+      "events": [
+        "func-totals#2"
+      ]
+    },
+    {
+      "contractKey": "func-master/38",
+      "path": [
+        1,
+        2,
+        18,
+        20,
+        22,
+        24,
+        74,
+        102,
+        104,
+        107,
+        113,
+        116
+      ],
+      "events": [
+        "func-totals#29"
+      ]
+    },
+    {
+      "contractKey": "func-master/37",
+      "path": [
+        1,
+        2,
+        18,
+        20,
+        22,
+        24,
+        74,
+        102,
+        104,
+        107,
+        112,
+        115
+      ],
+      "events": [
+        "func-totals#38"
+      ]
+    },
+    {
+      "contractKey": "tolk-user/79099",
+      "path": [
+        1,
+        3,
+        4,
+        6,
+        9,
+        13
+      ],
+      "events": [
+        "tolk-supplier#2",
+        "tolk-borrower#2",
+        "tolk-missing#2"
+      ]
+    },
+    {
+      "contractKey": "tolk-user/1",
+      "path": [
+        1,
+        2,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        70,
+        72,
+        74,
+        77
+      ],
+      "events": [
+        "tolk-supplier#6",
+        "tolk-borrower#6",
+        "tolk-missing#6",
+        "tolk-supply-round#6",
+        "tolk-borrow-round#6"
+      ]
+    },
+    {
+      "contractKey": "tolk-user/5",
+      "path": [
+        1,
+        2,
+        30,
+        32,
+        34,
+        36,
+        38,
+        40,
+        70,
+        73,
+        82,
+        85
+      ],
+      "events": [
+        "tolk-supplier#24",
+        "tolk-borrower#24",
+        "tolk-missing#24",
+        "tolk-supply-round#24",
+        "tolk-borrow-round#24"
+      ]
+    },
+    {
+      "contractKey": "tolk-user/85756",
+      "path": [
+        1,
+        3,
+        4,
+        7,
+        14,
+        17,
+        19
+      ],
+      "events": [
+        "tolk-supply-round#2",
+        "tolk-borrow-round#2"
+      ]
+    },
+    {
+      "contractKey": "tolk-master/71695",
+      "path": [
+        1,
+        3,
+        33,
+        249,
+        251,
+        254,
+        257
+      ],
+      "events": [
+        "tolk-totals#2"
+      ]
+    },
+    {
+      "contractKey": "tolk-master/1",
+      "path": [
+        1,
+        2,
+        4,
+        6,
+        8,
+        10,
+        12,
+        47,
+        49,
+        52
+      ],
+      "events": [
+        "tolk-totals#6"
+      ]
+    }
+  ]
+}

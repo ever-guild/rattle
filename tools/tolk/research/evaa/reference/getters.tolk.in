@@ -1,0 +1,65 @@
+import "books"
+import "@acton/boc"
+import "@acton/build"
+import "@acton/emulation/network"
+import "@acton/emulation/testing"
+import "@acton/ffi"
+import "@acton/fs"
+import "@acton/types/transaction"
+
+// Write the cells actually mounted by Acton. Keep raw addresses and balances
+// alongside the state so the two independent runners can reconstruct c7.
+fun accountInput(addr: address, code: cell, data: cell): cell {
+    mount(addr, code, data);
+    val account = testing.getShardAccount(addr)!.account.load();
+    assert (account is TlbAccountInfo) throw 910;
+    val active = account.storage.state;
+    assert (active is TlbAccountStateActive) throw 911;
+    return beginCell()
+        .storeAddress(addr)
+        .storeCoins(account.storage.balance.grams)
+        .storeRef(active.stateInit.code!)
+        .storeRef(active.stateInit.data!)
+        .endCell();
+}
+
+fun recordGetter(initial: builder, name: string, meta: GetMethodMeta, result: int): builder {
+    var b = initial;
+    return b.storeUint((ffi.crc16(name) & 0xffff) | 0x10000, 17)
+        .storeInt(meta.exitCode, 32).storeUint(meta.gasUsed, 32).storeInt(result, 64);
+}
+
+fun queryAccount(b: builder, addr: address, name: string, args: array<unknown>): builder {
+    val r = net.runGetMethodExt<int>(addr, name, args);
+    return recordGetter(b, name, r.meta, r.unwrap());
+}
+
+fun captureGetters(user: cell, pool: cell, filename: string) {
+    testing.setNow(1750000000);
+    testing.setRandomSeed(42);
+    val master = testing.treasury("pool").address;
+    val a = testing.treasury("supplier").address;
+    val b = testing.treasury("borrower").address;
+    var accounts = beginCell()
+        .storeRef(accountInput(master, pool, market(a, 254, 1)))
+        .storeRef(accountInput(a, user, position(master, a, 254)))
+        .storeRef(accountInput(b, user, position(master, b, -1)));
+    var calls = beginCell();
+    calls = queryAccount(calls, a, "get_asset_principal", [42]);
+    calls = queryAccount(calls, b, "get_asset_principal", [42]);
+    calls = queryAccount(calls, a, "get_asset_principal", [43]);
+    calls = queryAccount(calls, a, "getAccountAssetBalance", [42, 1250000000000, 1000000000000]);
+    calls = queryAccount(calls, b, "getAccountAssetBalance", [42, 1000000000000, 1500000000000]);
+    val totals = net.runGetMethodExt<(int, int)>(master, "get_asset_total_principals", [42]);
+    val (supply, borrow) = totals.unwrap();
+    calls = recordGetter(calls, "get_asset_total_principals", totals.meta, supply).storeInt(borrow, 64);
+    assert (fs.writeBytes(filename, boc.encode(accounts.storeRef(calls.endCell()).endCell()))) throw 912;
+}
+
+get fun `test EVAA FunC getter capture`() {
+    captureGetters(build("UserOriginal", "fixtures/user.boc"), build("MasterOriginal", "fixtures/master.boc"), "build/func-inputs.boc");
+}
+
+get fun `test EVAA Tolk getter capture`() {
+    captureGetters(build("User"), build("Master"), "build/tolk-inputs.boc");
+}
