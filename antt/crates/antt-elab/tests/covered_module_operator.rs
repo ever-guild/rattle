@@ -996,3 +996,28 @@ record ◌≈◌ (x y : N) : Type 0 where
         )
     });
 }
+
+#[test]
+fn a_hidden_closed_operator_leaves_an_infix_and_a_postfix_in_scope() {
+    use antt_elab::matter::scope::Unbound;
+
+    let source = format!(
+        "{BARS}
+-◌! : N → N
+- x ! = go x
+  where
+    go : N → N
+    go y = z - y !
+"
+    );
+    for term in ["z - y !", "∣ z ∣ - y !"] {
+        let errors = findings(&source.replace("z - y !", term), "Test", &[]);
+        assert!(errors.is_empty(), "{term}: {errors:?}");
+    }
+    for term in ["- y !", "z - - y !"] {
+        let text = source.replace("z - y !", term);
+        refused_at(&text, &[], text.rfind("- y !").unwrap(), |why| {
+            matches!(why, Unbound::InAWhereBlock { .. })
+        });
+    }
+}

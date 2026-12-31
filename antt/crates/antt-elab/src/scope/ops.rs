@@ -114,7 +114,7 @@ impl OpsHere<'_, '_> {
             _ => false,
         };
         if !matches!(pattern.first(), Some(Hole)) {
-            return starts || !matches!(pattern.last(), Some(Hole));
+            return starts || fixity::closed_argument(self, part, Some(pattern));
         }
         if starts && self.starting_with(false, part).next().is_some() {
             return false;

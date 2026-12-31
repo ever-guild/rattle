@@ -61,6 +61,24 @@ pub trait Operators {
     fn answer_beneath(&self, depth: u32) -> u32;
 }
 
+/// A closed operator can be an argument only if no prefix, infix or
+/// postfix competes for its first sign. A scope probe also considers
+/// the spelling hidden at the call site.
+pub(crate) fn closed_argument<'a>(
+    ops: &'a impl Operators,
+    part: &str,
+    hidden: Option<&'a [PatElem]>,
+) -> bool {
+    let mut starts = ops
+        .starting_with(false, part)
+        .map(|op| ops.pattern(op))
+        .chain(hidden)
+        .peekable();
+    starts.peek().is_some()
+        && starts.all(|pat| matches!(pat.last(), Some(PatElem::Part(_))))
+        && ops.starting_with(true, part).next().is_none()
+}
+
 /// What an operator denotes where it is used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpInfo {
@@ -1241,15 +1259,8 @@ impl<O: Operators> Resolver<'_, O> {
                         _ => unreachable!("matched above"),
                     };
                 }
-                SeqItem::Part { .. } => {
-                    // a closed operator is an atom and so an argument; a prefix one or a led part
-                    // ends the spine (the caller reports a prefix one standing here)
-                    let nud = self.candidates(next, false);
-                    let closed_only = !nud.is_empty()
-                        && nud
-                            .iter()
-                            .all(|c| !matches!(c.pat.last(), Some(PatElem::Hole)));
-                    if closed_only && self.candidates(next, true).is_empty() {
+                SeqItem::Part { text, .. } => {
+                    if closed_argument(self.t, text, None) {
                         let (arg, _) = self.nud(MIN)?;
                         let span = self.ast.span(head).join(self.ast.span(arg));
                         head = self.ast.push(span, Tm::App(head, Arg::Explicit(arg)));
