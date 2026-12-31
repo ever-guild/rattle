@@ -54,21 +54,6 @@ fn plain_mark(mark: &str) -> Digest {
     h.finish()
 }
 
-pub(super) fn plain_plugins(opts: &CheckOptions) -> impl FnMut(&str, &str) -> bool + use<> {
-    let dir = opts.cache.as_ref().map(|cache| cache.dir.clone());
-    let of = if opts.allow_holes {
-        Of::WithHoles
-    } else {
-        Of::Plain
-    };
-    let mut previous = None;
-    move |name, mark| {
-        let Some(dir) = &dir else { return false };
-        let record = previous.get_or_insert_with(|| Record::read_of(dir, of));
-        record.number(name).and_then(|k| record.mark(k)) == Some(plain_mark(mark))
-    }
-}
-
 /// A content hash as a line keeps it.
 pub(super) fn content_as_kept(content: &str) -> Digest {
     kept_as(true, content)

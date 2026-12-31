@@ -1599,6 +1599,7 @@ impl Tree {
 
         let mut files = BTreeMap::new();
         let mut seen = BTreeSet::new();
+        let reader = resolve.mounts(root);
         let mut pending = VecDeque::from([(root.to_string(), vec![root.to_string()])]);
         while let Some((name, path)) = pending.pop_front() {
             // The prelude and native modules have no source files to open.
@@ -1627,7 +1628,12 @@ impl Tree {
             let mounts = resolve.mounts(&name);
             for child in children.iter().filter(|c| c.public) {
                 let written = format!("{name}.{}", child.name);
-                let child = mounts.child(&written).map_or(written, |it| it.1.clone());
+                // An interface can leave a public child for its reader to mount.
+                let child = mounts
+                    .child(&written)
+                    .map(|it| it.1.clone())
+                    .or_else(|| reader.whole_below(&written).map(|it| it.0))
+                    .unwrap_or(written);
                 // This child can belong to a library mounted by the facade.
                 // Its own imports use that library's mounts and dependencies.
                 let child = resolve
