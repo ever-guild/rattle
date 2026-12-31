@@ -303,12 +303,78 @@ The general proofs depend on AnTT and its native natural number extension
 
 These arithmetic lemmas support the [local rules](#local-instruction-rules) for the arithmetic profile
 
+## Compiled EVAA getters
+
+[The 12 calls](README.md#prove-an-evaa-getter) start at bit zero of the original compiled code with the method ID on top of the argument stack
+
+The [consumer](consumer/src/Getters.antt) selects a User or Master program for the chosen build and one of three storage cells for the account
+
+Its `Request` requires the account address, balance, method, argument order, fuel from 1 to 128 and a gas limit of 1000000
+
+Each code or data table must be valid and [serialize](antt/src/GetterHeap.antt) to its original wire literal, including the header, descriptors, top-up bits and ordered references
+
+The [reader](../tools/tvm/lib/getter/boc.ts) admits a single root at index zero, minimal one- or two-byte widths, up to 512 ordinary level-zero cells and depth at most 64
+
+All cells must be reachable and references must point forward
+
+[Gas accounting](antt/src/GetterDictionary.antt) charges 100 for the first load and 25 for another load of the same cell, comparing exact bits and ordered descendants across the code and storage tables to depth 64
+
+Index tables, CRCs, libraries and exotic cells are outside this profile
+
+| Claim | What the kernels check |
+|---|---|
+| T5-STEP | [Soundness, completeness and uniqueness](antt/src/GetterStep.antt) of the machine transition, including a blocked result, and correspondence of each successful move with a consumer rule |
+| T5-RUN | [Connected execution](antt/src/GetterRun.antt) from the selected input, replay through the permitted moves, fuel, last state and exact observation or prefix |
+| T5-CASES | A joint root for both builds and all six calls per build, including the two integer rounding results, absent key and ordered principal totals |
+
+[GetterEffects](consumer/src/GetterEffects.antt) checks return frames, arithmetic operand order, rounding and instruction charges independently of the executable definitions
+
+The consumer requires the fetched word, dictionary probe, resulting state and total debit for a successful instruction
+
+A blocked move cannot justify a saved transition
+
+[Core readback](../tools/tvm/lib/getter/readback.ts) checks all seven images, each selected call, every state and event, the keys and visited dictionary cells, saved continuations, gas and the projected result against the request and trace
+
+The [obligations](../tools/tvm/lib/getter/obligations.ts) pin general theorem types and supporting declarations separately from those literals
+
+The [controls](../tools/tvm/lib/getter/controls.ts) include 17 false getter claims and three changes to the producer rules for price, division and operand order
+
+They also check altered requests and runner records, a checked fuel prefix and a changed result with a rebuilt bundle index and proof statement
+
+[Coverage](COVERAGE.md#compiled-getter-coverage) applies to these code and storage images and the documented [environment](profiles/evaa-getters-v1.json)
+
+The fixed `c7` is part of the call context and stays unread on these paths
+
+Both VM references report the unchanged data and empty actions
+
+Lean also exposes the commit decision and Acton supplies the public result and gas for each build
+
+The claim assumes the matching AnTT kernels, native natural numbers, reviewed libraries, wire reader and trace projection, and the pinned Acton setup
+
+Each adapter reports the decoded code, data and address hashes, balance and input stack alongside the capture mode, request identity and Fift build
+
+Replaying these fields catches a relabelled archive or inputs from a different call
+
+The trusted external pin and reviewed issuer establish the origin of the records
+
+The external comparisons depend on the locked compilers, original captures and reference adapters
+
+TON representation hashes identify cells for interchange
+
+The checks establish no general compiler equivalence, arbitrary storage behavior, message scheduling or action phase
+
 ## Acceptance boundary
 
 At T0 the reference report has `proof=not-run`, `coreRecheck=not-run`, `traceVerification=not-run`, no theorem roots and `acceptance=pending`
 
-Only a cold [qualification](README.md#qualify-the-arithmetic-profile) at a clean merged revision issues a receipt. It covers 12 of 919 CP0 IDs. The 280 concrete comparisons make no claim of general equivalence to the two external runners or a Tolk compilation
+A cold [arithmetic qualification](README.md#qualify-the-arithmetic-profile) at a clean merged revision issues a receipt covering 12 of 919 CP0 IDs
+
+The 280 concrete comparisons make no claim of general equivalence to the two external runners or a Tolk compilation
 
 The caller supplies a trusted receipt digest and a reviewed checkout with its own `origin/main` history and matching AnTT binaries. The verifier regenerates the closure, exact roots, concrete observations and control evidence offline. Raw reference records retain the provenance assumptions above. Timing and maximum resident memory describe the issuing run
+
+The [getter receipt](README.md#qualify-the-getter-profile) requires a verified sibling arithmetic receipt with the same Fift build and reviewed dependencies
+
+A local preflight leaves both acceptance decisions pending
 
 [Work on K](../spec/k.spec.md#1-decision-and-dependency-gate) starts after T3 and T5 have merged and both the arithmetic and getter profiles have been accepted

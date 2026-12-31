@@ -50,6 +50,10 @@ export function checkSources(dir: string) {
     )
 }
 
+export function effectiveFiftSha256(requested?: string) {
+    return requested ?? lock.fift.referenceBuildSha256
+}
+
 export function referenceTools(dir: string, localBuildSha256?: string) {
     checkSources(dir)
     requireEvidence(process.platform + '-' + process.arch === lock.platform, 'Reference platform')
@@ -61,7 +65,7 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
         paths.lean === lock.lean.leanSha256 && paths.lake === lock.lean.lakeSha256,
         'Lean toolchain digest'
     )
-    requireEvidence(paths.fift === (localBuildSha256 ?? lock.fift.referenceBuildSha256), 'Fift binary digest')
+    requireEvidence(paths.fift === effectiveFiftSha256(localBuildSha256), 'Fift binary digest')
     return {
         paths,
         checkout: join(dir, 'tvm-lean'),
@@ -74,25 +78,32 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
 }
 
 export const referenceTimeoutMs = 60000
+export const referenceOutputBytes = 1 << 20
+export function runReference(
+    tools: ReturnType<typeof referenceTools>,
+    command: string,
+    args: string[],
+    timeout = referenceTimeoutMs
+): ProcessRecord {
+    const p = spawnSync(command, args, {
+        cwd: tools.checkout,
+        encoding: 'utf8',
+        timeout,
+        maxBuffer: referenceOutputBytes,
+        env: { PATH: tools.bin + ':/usr/bin:/bin', LANG: 'C.UTF-8', HOME: process.env.HOME }
+    })
+    return {
+        status: p.status,
+        signal: p.signal,
+        stdout: p.stdout ?? '',
+        stderr: p.stderr ?? '',
+        ...(p.error ? { error: p.error.message } : {})
+    }
+}
+
 export function runReferences(tools: ReturnType<typeof referenceTools>, input: Request): Capture {
     const stack = input.stack.map((v) => ('int' in v ? v.int : 'N'))
-    const execute = (command: string, args: string[]): ProcessRecord => {
-        const p = spawnSync(command, args, {
-            cwd: tools.checkout,
-            encoding: 'utf8',
-            timeout: referenceTimeoutMs,
-            maxBuffer: 2 ** 20,
-            env: { PATH: tools.bin + ':/usr/bin:/bin', LANG: 'C.UTF-8', HOME: process.env.HOME }
-        })
-        return {
-            status: p.status,
-            signal: p.signal,
-            stdout: p.stdout ?? '',
-            stderr: p.stderr ?? '',
-            ...(p.error ? { error: p.error.message } : {})
-        }
-    }
-    const lean = execute(tools.lake, [
+    const lean = runReference(tools, tools.lake, [
         'env',
         'lean',
         '--run',
@@ -102,7 +113,7 @@ export function runReferences(tools: ReturnType<typeof referenceTools>, input: R
         String(input.fuel),
         ...stack
     ])
-    const fift = execute(tools.fift, [
+    const fift = runReference(tools, tools.fift, [
         '-I' + tools.lib,
         '-s',
         'oracle/fif/ton_oracle_runvm.fif',

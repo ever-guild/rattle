@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { canonical, digest, hash, model, read, requireEvidence } from './data.ts'
+import { canonical, digest, model, read, requireEvidence } from './data.ts'
 import { sites } from './counter.ts'
+import { fingerprint, groupCoverage } from './groups.ts'
+export { fingerprint } from './groups.ts'
 import { mixedFile, replayMixed } from './mixed.ts'
 import { instructionRoots, runRoots } from './obligations.ts'
 import { decoderRoots, instance, operation } from './p02.ts'
@@ -310,10 +312,6 @@ export function buildCoverage(dir: string): Coverage[] {
     return result
 }
 
-export function fingerprint(rows: Coverage[]) {
-    return hash(rows.map((r) => [r.id, r.family, r.prefix, r.checkLen, r.skipLen].join('\t') + '\n').join(''))
-}
-
 export function summary(rows: Coverage[]) {
     const members = rows.filter((row) => Object.hasOwn(profile.instructions, row.id))
     const counts = (set: Coverage[]) => ({
@@ -374,6 +372,15 @@ export function checkInventory(sources?: string) {
         'CP0 instruction count'
     )
     requireEvidence(fingerprint(rows) === lock.inventorySha256, 'CP0 fingerprint')
+    const groups = groupCoverage(
+        rows,
+        rows.filter((row) => Object.hasOwn(profile.instructions, row.id)).map((row) => row.id)
+    ).map(({ id, count, covered, missing }) => ({
+        id,
+        count,
+        covered: covered.length,
+        missing: missing.length
+    }))
     const covered = instructionEvidence()
     requireEvidence(
         canonical(Object.keys(origins).sort()) ===
@@ -391,6 +398,7 @@ export function checkInventory(sources?: string) {
         schema: 'tvm.inventory.v1',
         fingerprint: lock.inventorySha256,
         families: counts,
+        groups,
         ...summary(rows),
         sources: sources ? 'rebuilt' : 'offline',
         proof: 'not-run',

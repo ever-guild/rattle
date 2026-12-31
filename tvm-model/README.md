@@ -1,6 +1,10 @@
-# Prove and compare TVM arithmetic programs
+# Prove and compare TVM programs
 
 The [arithmetic profile](profiles/cp0-arith-v1.json) covers 12 of 919 CP0 instructions. Start with a [single proof](#prove-and-verify-one-run) or [qualify the complete profile](#qualify-the-arithmetic-profile) against both reference implementations
+
+The [EVAA getter profile](profiles/cp0-getter-v1.json) covers 12 calls on four compiled programs
+
+[Prove one call](#prove-an-evaa-getter) or [rebuild and qualify both implementations](#qualify-the-getter-profile)
 
 Use Node.js 24 and run the commands below from the repository root
 
@@ -213,6 +217,50 @@ Replaying or rechecking this bundle preserves the incomplete comparison. Any arc
 `verify` reconstructs the terms from the saved data and runs the local consumer and both kernels afresh. It never imports code from the bundle. Offline `replay` checks membership, all evidence fields and comparison results without the checkers, Lean or Fift. It always reports `proof=not-run`, `coreRecheck=not-run` and no proof roots
 
 A checked prefix at a fuel cutoff can have `traceVerification=checked` but the terminal claim remains `inconclusive` with process status 5. A VM exception with complete evidence is a valid outcome. See the [status codes](../spec/tvm.spec.md#8-reference-execution-and-developer-interface)
+
+## Prove an EVAA getter
+
+Choose a case from the [manifest](fixtures/cp0-getter-v1/programs.json) and use the [matching checker pair](#prove-and-verify-one-run) for `prove` and `verify`
+
+```bash
+tvm=(node tools/tvm/cli.ts)
+env -u TVM_SOURCES "${tvm[@]}" inventory --check --profile cp0-getter-v1 --json
+result=$(env -u TVM_SOURCES "${tvm[@]}" prove --profile cp0-getter-v1 --case tolk-borrow-round --json)
+bundle=$(jq -er .bundle <<<"$result")
+pin=$(jq -er .indexSha256 <<<"$result")
+jq '{steps, observation, proof, comparison}' <<<"$result"
+env -u TVM_SOURCES "${tvm[@]}" replay --bundle "$bundle" --index-sha256 "$pin" --json
+env -u TVM_SOURCES "${tvm[@]}" verify --bundle "$bundle" --index-sha256 "$pin" --json
+```
+
+The dispatcher selects `getAccountAssetBalance` with method ID 85756 above the three integer arguments
+
+The Tolk call returns −2 and consumes 3665 gas, while the corresponding FunC call consumes 4651 gas
+
+Each row names two cases, one with the `func-` prefix and one with `tolk-`
+
+| Suffix | Account and call | Result | FunC gas | Tolk gas |
+|---|---|---|---:|---:|
+| `supplier` | Supplier principal for 42 | 254 | 3406 | 3263 |
+| `borrower` | Borrower principal for 42 | −1 | 3406 | 3263 |
+| `missing` | Supplier principal for 43 | 0 | 3408 | 3265 |
+| `supply-round` | Supplier balance at the 1.25 supply rate | 317 | 4545 | 3549 |
+| `borrow-round` | Borrower balance at the 1.5 borrow rate | −2 | 4651 | 3665 |
+| `totals` | Master principals for 42 | 254, 1 | 4126 | 3081 |
+
+`run` uses the same selector without invoking the checkers
+
+`prove` compares the exact requests with the [saved captures](fixtures/cp0-getter-v1/captures.json) when `TVM_SOURCES` is unset
+
+For a fuel experiment, copy `request.json` from the bundle, lower `fuel` and use `--request FILE` in place of `--profile` and `--case`
+
+Only fuel between 1 and 128 may vary
+
+A cutoff returns status 5 with a [prefix](schemas/getter-stop.schema.json) and no terminal result
+
+[Replay](../tools/tvm/lib/profile-bundle.ts) reconstructs the saved run offline and grants no proof
+
+[Verification](CLAIM.md#compiled-evaa-getters) checks the byte-indexed claim again with both kernels
 
 ## Check the regression corpus
 
@@ -457,6 +505,48 @@ Keep the SHA-256 of `receipt.json` outside that directory. The [main workflow](.
 `verify-receipt` needs the reviewed local sources, matching checkers, installed Node.js dependencies and Git history. It verifies the external pin, revision and complete input closure, compares the saved reference data offline and reruns the proofs and all refusals. It reads the Fift identity from the pinned receipt. An optional `--fift-sha256 HEX` further constrains that identity
 
 A later unrelated descendant may verify the same receipt. Changes to the covered sources, assumptions, checker, fixtures or library mounts require requalification. The receipt is limited to `cp0-arith-v1`. The getter and message profiles and the [K gate](../spec/tvm.spec.md#10-formal-model-acceptance) remain separate
+
+## Qualify the getter profile
+
+Use the [arithmetic setup](#qualify-the-arithmetic-profile) with the same `TVM_SOURCES`, `fift` digest and checker pair
+
+Install the [pinned Acton binary](../.github/scripts/tolk-tools.sh), npm, curl, tar and xmllint for the [EVAA reference build](../tools/tolk/research/evaa/reference/check.sh)
+
+```bash
+tvm=(node tools/tvm/cli.ts)
+"${tvm[@]}" compare --profile cp0-getter-v1 --case func-totals \
+    --references lean,fift --fift-sha256 "$fift" --json
+"${tvm[@]}" accept --profile cp0-getter-v1 --check-only --fift-sha256 "$fift" --json
+```
+
+To reuse a downloaded source archive, set `EVAA_ARCHIVE` to the local tarball
+
+The build checks its [pinned digest](sources.lock.json) before extraction and still runs both compilers and Acton
+
+The first command runs both local references for one call
+
+The second qualifies all 280 arithmetic programs first, rebuilds EVAA from the pinned upstream FunC archive and the local Tolk port, checks both Acton suites and compares all six exported BoCs byte for byte
+
+It runs 12 fresh reference pairs, checks all 542 transitions in one batch, repeats the [27 controls](../tools/tvm/lib/getter/controls.ts) and leaves acceptance pending
+
+On a clean revision reachable from `origin/main`, issue the [arithmetic receipt](#qualify-the-arithmetic-profile) first and keep its `receipt_sha` outside the receipt directory
+
+```bash
+result=$("${tvm[@]}" accept --profile cp0-getter-v1 --baseline-sha256 "$receipt_sha" \
+    --fift-sha256 "$fift" --json)
+getter_receipt=$(jq -er .receipt <<<"$result")
+getter_pin=$(jq -er .receiptSha256 <<<"$result")
+env -u TVM_SOURCES "${tvm[@]}" verify-receipt --receipt "$getter_receipt" \
+    --receipt-sha256 "$getter_pin" --json
+```
+
+Keep the two receipt directories together under `.rattle-tvm/acceptance` and save the two pins separately
+
+The [getter verifier](../tools/tvm/lib/getter/acceptance.ts) checks the sibling arithmetic receipt, the same Fift build and reviewed inputs, then reconstructs the getter evidence offline
+
+The [gate for K](../spec/tvm.spec.md#10-formal-model-acceptance) requires both valid receipts
+
+Message scheduling also requires T6
 
 ## Compare and replay
 

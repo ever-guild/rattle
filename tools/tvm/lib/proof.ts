@@ -13,20 +13,11 @@ import { derivation, inspect, modules, ruleAdapter, ruleSchema } from './rules.t
 import { run } from './run.ts'
 import { checkEvidence, lock } from './sources.ts'
 
-export type Checkers = { checker: string; core: string }
-type Verdict = 'checked' | 'rejected' | 'inconclusive' | 'not-run'
-type Judgment = {
-    checkerSha256: string | null
-    coreCheckerSha256: string | null
-    proof: Verdict
-    coreRecheck: Verdict
-}
-export const assumptions = [
-    'AnTT kernels and native nat',
-    'reviewed std and native mounts',
-    'literal binding and trace projection',
-    'oracle60-v1 with no host calls'
-]
+import { assumptions, judge, recordedJudgment, type Checkers, type Judgment } from './judgment.ts'
+import { replayGetter } from './getter/bundle.ts'
+import { isGetter } from './getter/validate.ts'
+export { assumptions, type Checkers } from './judgment.ts'
+
 const schema = (name: string) => read<object>(join(model, 'schemas', name + '.schema.json'))
 const ajv = new Ajv2020()
 const proofSchema = ajv.compile<Judgment>(schema('proof'))
@@ -44,6 +35,7 @@ const adapter = [
     'tools/tvm/lib/conclusion.ts',
     'tools/tvm/lib/files.ts',
     'tools/tvm/lib/proof.ts',
+    'tools/tvm/lib/judgment.ts',
     'tools/tvm/lib/reference-set.ts',
     'tools/tvm/lib/mixed.ts',
     'tools/tvm/lib/generator.ts',
@@ -91,37 +83,6 @@ function prepare(candidate: ReturnType<typeof run>) {
         )
     }
     return { statement, check }
-}
-
-function judge(
-    prepared: ReturnType<typeof prepare>,
-    tools: Checkers
-): { judgment: Judgment; message?: string } {
-    let checkerSha256 = null,
-        coreCheckerSha256 = null
-    try {
-        checkerSha256 = digest(tools.checker)
-        coreCheckerSha256 = digest(tools.core)
-        const hashes = prepared.check(tools)
-        requireEvidence(
-            checkerSha256 === hashes.checkerSha256 && coreCheckerSha256 === hashes.coreCheckerSha256,
-            'Checker identity changed'
-        )
-        return { judgment: { ...hashes, proof: 'checked', coreRecheck: 'checked' } }
-    } catch (error) {
-        const refused = error instanceof CheckFailure && error.status === 3
-        const core = error instanceof CheckFailure && error.phase === 'core'
-        const verdict = refused ? 'rejected' : 'inconclusive'
-        return {
-            judgment: {
-                checkerSha256,
-                coreCheckerSha256,
-                proof: core ? 'inconclusive' : verdict,
-                coreRecheck: core ? verdict : 'not-run'
-            },
-            message: String(error)
-        }
-    }
 }
 
 function evidence(
@@ -242,20 +203,6 @@ export function prove(parent: string, raw: Buffer, tools: Checkers, sources?: st
     }
 }
 
-function recordedJudgment(saved: unknown) {
-    requireEvidence(proofSchema(saved), 'Invalid saved proof')
-    const { checkerSha256, coreCheckerSha256, proof, coreRecheck } = saved
-    requireEvidence(
-        (proof === 'checked' && coreRecheck === 'checked' && checkerSha256 && coreCheckerSha256) ||
-            (proof === 'rejected' && coreRecheck === 'not-run' && checkerSha256 && coreCheckerSha256) ||
-            (proof === 'inconclusive' &&
-                (coreRecheck === 'not-run' ||
-                    (coreRecheck !== 'checked' && checkerSha256 && coreCheckerSha256))),
-        'Impossible proof verdict'
-    )
-    return { checkerSha256, coreCheckerSha256, proof, coreRecheck }
-}
-
 // The bundle transports data only. Reconstruct the terms, compare every
 // document and use the local consumer exclusively for a new judgment.
 export function replayProof(
@@ -288,7 +235,9 @@ export function replayProof(
         outcome.kind === 'halt' ? refs !== undefined || !pinned(input) : refs === undefined,
         'Wrong reference membership'
     )
-    const judgment = recordedJudgment(saved['proof.json'])
+    const proposedProof = saved['proof.json']
+    requireEvidence(proofSchema(proposedProof), 'Invalid saved proof')
+    const judgment = recordedJudgment(proposedProof)
     if (tools) {
         requireEvidence(
             !judgment.checkerSha256 || digest(tools.checker) === judgment.checkerSha256,
@@ -331,7 +280,10 @@ export function replayProof(
 }
 
 export function verify(bundle: string, pin: string, tools: Checkers, fift?: string) {
-    const { index, expected, records } = openBundle(bundle, pin)
+    const opened = openBundle(bundle, pin)
+    const { index, expected, records } = opened
+    if (isGetter(records[expected.indexOf('request.json')]))
+        return replayGetter(bundle, pin, opened, fift, tools)
     if (index.schema !== 'tvm.index.v1')
         throw new CheckFailure('consumer', 3, 'Missing byte-indexed proof bundle')
     return replayProof(bundle, pin, expected, records, fift, tools)

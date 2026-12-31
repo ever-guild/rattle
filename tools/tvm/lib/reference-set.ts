@@ -17,7 +17,7 @@ export type References = {
 
 const schema = (name: string) => read<object>(join(model, 'schemas', name + '.schema.json'))
 const ajv = new Ajv2020().addSchema(schema('capture'), 'capture.schema.json')
-const valid = ajv.compile<References>(schema('references'))
+export const validReferences = ajv.compile<References>(schema('references'))
 
 // A recorded runner invocation belongs to one exact request, including
 // the case name, fuel and gas limit. Never reuse an equivalent payload.
@@ -52,7 +52,7 @@ export function captureAll(
 }
 
 export function readReferences(value: unknown, inputs: Request[], fift?: string): References {
-    requireEvidence(valid(value) && value.runs.length === inputs.length, 'Incomplete reference set')
+    requireEvidence(validReferences(value) && value.runs.length === inputs.length, 'Incomplete reference set')
     requireEvidence(
         value.adapterSha256 === digest(join(model, 'reference/lean/Runner.lean')) &&
             value.binaries.lean === lock.lean.leanSha256 &&
