@@ -630,6 +630,8 @@ The first command compares three opening snapshots with the SDK before sending a
 The second reads up to 256 payment blocks, checks their IDs against the full window and compares all eight calls and their account changes
 Read `openingReplay` for the block count and the two index hashes
 
+For the threshold schedule, add `--thresholds` to both `avm-probe.sh` and `shellnet_probe.py`. The 69-block replay restored all 20 account changes. Five incoming transfers remained unresolved at the expected recipients and blocks. The ordinary schedule has four. To compare fees, run `probe_fees.py` again with `--evidence "$run/checked/short"` and the digest from `openingReplay.history`
+
 The trial saves the send, delivery and callback block IDs in `plan.json` before predicting balances
 If a same-DApp call spans blocks, inspect `window.json` for routing evidence
 The local price model stops even when all three timestamps match

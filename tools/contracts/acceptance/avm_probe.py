@@ -193,6 +193,25 @@ def payments(plan, wasm):
             "genesis": plan["genesis"], "calls": expected}
 
 
+def check_restored(plan, predicted, report):
+    # The threshold trial has one more refusal than the ordinary schedule.
+    # Bind every unresolved transfer to its predicted receiver and delivery block.
+    expected = []
+    for call, payment in zip(plan["calls"], predicted["calls"], strict=True):
+        require(call["messageId"] == payment["messageId"], "Payment order differs")
+        if payment["callback"]["remoteStatus"] != 0:
+            expected.append((call["blockIds"][1], payment["destination"]))
+    require(len(expected) == (5 if plan["schema"] == AVM12_LIMITS else 4),
+            "Wrong refusal count for this schedule")
+    totals = report["economics"]["reconciliation"]
+    observed = [(gap["block"], gap["account"]) for gap in report["gaps"]
+                if gap["code"] == "UNRESOLVED_INCOMING_VALUE" and gap["currencyId"] == 2]
+    require(totals["missingAccountImages"] == totals["differences"] == totals["possibleOverlaps"] == 0
+            and totals["matched"] == 20 - len(expected) and totals["unresolvedTransfers"] == len(expected)
+            and len(report["gaps"]) == len(expected) and sorted(observed) == sorted(expected),
+            "Restored balances must leave only the predicted incoming refusals unresolved")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--plan", type=Path, default=Path(__file__).with_name("shellnet-probe.json"))

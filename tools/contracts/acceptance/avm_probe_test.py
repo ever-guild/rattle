@@ -1,7 +1,7 @@
 import unittest
 from types import SimpleNamespace
 
-from avm_probe import AVM12, delivery_charge, predict, schedule
+from avm_probe import AVM12, AVM12_LIMITS, check_restored, delivery_charge, predict, schedule
 from partition_candidates import candidates
 
 
@@ -33,6 +33,29 @@ class ScheduleTests(unittest.TestCase):
                                 for peer in ("local", "remote") for mode in range(1, 5)])
         self.assertEqual([delivery_charge(peer, mode) for peer, mode, _ in rows],
                          [0] * 4 + [24_434_000, 23_640_000] * 2)
+
+    def test_restored_gaps_follow_the_refused_delivery(self):
+        for schema, statuses in [(AVM12, [0, 1601, 0, 1601] * 2),
+                                 (AVM12_LIMITS, [0, 1601, 0, 1601, 56, 56, 0, 1601])]:
+            with self.subTest(schema=schema):
+                plan = dict(schema=schema, calls=[])
+                predicted = dict(calls=[])
+                gaps = []
+                for i, status in enumerate(statuses):
+                    peer = "local" if i < 4 else "remote"
+                    plan["calls"].append(dict(messageId=i, blockIds=[i, i + 10, i + 20]))
+                    predicted["calls"].append(dict(messageId=i, destination=peer,
+                                                   callback=dict(remoteStatus=status)))
+                    if status:
+                        gaps.append(dict(block=i + 10, account=peer, currencyId=2,
+                                         code="UNRESOLVED_INCOMING_VALUE"))
+                totals = dict(missingAccountImages=0, differences=0, possibleOverlaps=0,
+                              matched=20 - len(gaps), unresolvedTransfers=len(gaps))
+                report = dict(gaps=gaps, economics=dict(reconciliation=totals))
+                check_restored(plan, predicted, report)
+                gaps[0]["block"] = 10
+                with self.assertRaisesRegex(ValueError, "predicted incoming refusals"):
+                    check_restored(plan, predicted, report)
 
     def test_unknown_schema_is_rejected(self):
         with self.assertRaises(ValueError):

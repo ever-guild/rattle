@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 from avm_payments import capture, digest, exercise, history_args, run
-from avm_probe import AVM12, AVM12_LIMITS, payments, require
+from avm_probe import AVM12, AVM12_LIMITS, check_restored, payments, require
 
 BM = "https://shellnet.ackinacki.org"
 
@@ -108,7 +108,7 @@ def compare_reads(trial, plan, predicted):
             prior[role] = row
 
 
-def check_bases(trial, out, plan, inputs, minters):
+def check_bases(trial, out, plan, inputs, minters, predicted):
     """Repeat the eight payments without the deployment blocks."""
     from inspect_balances import main as verify_balances
 
@@ -138,16 +138,15 @@ def check_bases(trial, out, plan, inputs, minters):
     calls = report["graph"]["calls"]
     require(sorted(c["messageId"] for c in calls) == sorted(c["messageId"] for c in plan["calls"])
             and all(c["callback"]["bothDelivered"] for c in calls), "Missing payment or callback")
-    totals = report["economics"]["reconciliation"]
-    require(totals["missingAccountImages"] == totals["differences"] == 0
-            and totals["matched"] == 16 and totals["unresolvedTransfers"] == 4
-            and [gap["code"] for gap in report["gaps"]] == ["UNRESOLVED_INCOMING_VALUE"] * 4,
-            "Expected 16 matches and four unresolved incoming transfers")
+    check_restored(plan, predicted, report)
     with contextlib.redirect_stdout(sys.stderr):
         verify_balances(bundle)
 
     short = run([*history_args([(path, sha)], minters), *bases, "--expect-payments", out / "payments.json",
                  "--out", out / "short"], out / "short.json")
+    short_audit = run(["audit", "avm-history", "--evidence", out / "short",
+                       "--index-sha256", short["indexSha256"]], out / "short.audit.json")
+    require(short_audit == dict(short, operation="audit"), "Short payment replay differs")
     full = read(out / "match/bundle/report.json")
     for result in (full, short):
         findings = result["findings"]
@@ -190,7 +189,7 @@ def main():
     summary = exercise(out, request, inputs, minters)
     compare_reads(args.trial, plan, predicted)
     if args.check_bases:
-        summary["openingReplay"] = check_bases(args.trial, out, plan, inputs, minters)
+        summary["openingReplay"] = check_bases(args.trial, out, plan, inputs, minters, predicted)
     print(json.dumps(summary))
 
 
