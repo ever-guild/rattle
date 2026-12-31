@@ -145,8 +145,6 @@ test('Keep PR bylines out of the notes and check the range before creating the t
     const publish = workflow.split('\n  publish:\n').at(-1)
     assert.doesNotMatch(workflow, /--generate-notes/)
     assert.match(publish, /fetch-depth: 0/)
-    const inputs = readFileSync(resolve(repo, 'ci.bzl'), 'utf8').split('"notes": [')[1].split(']')[0]
-    assert.ok(inputs.includes('".github/scripts/release-credits.mjs"'))
     assert.ok(publish.includes('previous=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)'))
     assert.match(publish, /node \.github\/scripts\/release-credits\.mjs "\$previous"[^\n]*> release-notes\.md/)
     assert.match(publish, /--notes-file release-notes\.md/)

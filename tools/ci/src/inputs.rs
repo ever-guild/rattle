@@ -73,7 +73,8 @@ pub fn labels(p: &str) -> Option<&'static [&'static str]> {
         | "docs/llms.txt"
         | "docs/social/preview.svg" => &[],
         _ if !p.contains('/') && p.ends_with(".md") => &[],
-        _ if under("tools/tvm/") || under("tvm-model/") => &["machine"],
+        "tools/recheck/README.md" => &[],
+        _ if under("tools/recheck/") || under("tools/tvm/") || under("tvm-model/") => &["machine"],
         "tools/contracts/Cargo.toml"
         | "tools/contracts/Cargo.lock"
         | "tools/contracts/adapters/acki/metered/src/price.rs" => &["contract_driver"],

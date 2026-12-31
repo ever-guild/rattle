@@ -251,12 +251,15 @@ let
     ".github/scripts/wasm-suite.sh"
     ".github/workflows/wasm.yml"
   ];
-  wasmIntegrationScripts = paths [
+  # Both the installer and WASM integration run release.test.mjs.
+  releaseTests = [
+    ".github/scripts/release-credits.mjs"
     ".github/scripts/release.test.mjs"
     ".github/scripts/open-antt.awk"
     ".github/workflows/release.yml"
     "antt/docs/soundness-record.md"
   ];
+  wasmIntegrationScripts = paths releaseTests;
   wasmAllTests = paths [ "tools/wasm/tests" ];
   nonIntegrationSuiteFiles = {
     wasm-linked = paths [
@@ -341,12 +344,26 @@ let
   rattleStageReadme = paths [ "rattle/README.md" ];
   anttAction = paths [ ".github/actions/antt" ];
   anttWorkflow = paths [ ".github/actions/antt" ".github/workflows/antt.yml" ];
-  tvmScripts = paths [
-    ".github/scripts/runner.sh"
-    "tools/tolk/package.json"
-    "tools/tolk/package-lock.json"
+  # The TVM job also runs the release proof tests. Their WASM fixture
+  # imports buildTerm, which loads the driver and its browser host.
+  tvmScripts = lib.fileset.unions [
+    (withoutReadmes "tools/recheck")
+    (paths [
+      ".github/scripts/runner.sh"
+      ".github/workflows/release.yml"
+      "tools/tolk/package.json"
+      "tools/tolk/package-lock.json"
+      "tools/tolk/src/rule-target.ts"
+      "tools/wasm/driver.mjs"
+      "tools/wasm/host.mjs"
+      "tools/wasm/index.html"
+      "tools/wasm/inspect.mjs"
+      "tools/wasm/proofs/artifact.mjs"
+      "tools/wasm/proofs/deposit.mjs"
+      "tools/wasm/wasi.mjs"
+    ])
   ];
-  releaseInputs = paths [
+  releaseInputs = paths (releaseTests ++ [
     ".github/scripts/runner.sh"
     "docs/install"
     "tools/tolk/tests/compat/installer.sh"
@@ -355,12 +372,8 @@ let
     "tools/wasm/tests/archive.mjs"
     "tools/wasm/tests/results.mjs"
     "spec/wasm/pilot.tsv"
-    "antt/docs/soundness-record.md"
-    ".github/scripts/release.test.mjs"
-    ".github/scripts/open-antt.awk"
     ".github/scripts/wasm-package.sh"
-    ".github/workflows/release.yml"
-  ];
+  ]);
   callerInputs = lib.fileset.unions [
     (paths [
       ".github/scripts/runner.sh"

@@ -123,6 +123,7 @@ class DerivationGraphMutations(unittest.TestCase):
             "pr146-before", "pr146-after", "pr152-before", "pr152-after", "readme", "routing",
             "avm-routing", "schedule", "mode", "rename", "workflow", "wire", "toggle", "spec",
             "accounting", "accounting-docs", "inspection", "selector", "transfer", "guide", "viewer",
+            "credits", "recheck", "recheck-docs",
         ):
             roots[name] = cls.work / name
             clone_tree(cls.base, roots[name])
@@ -182,6 +183,13 @@ class DerivationGraphMutations(unittest.TestCase):
         replace_bytes(selector, selector.read_bytes() + b"\n// updated fallback labels\n")
         transfer = roots["transfer"] / "nix/ci/tests/test_signed_transfer.py"
         replace_bytes(transfer, transfer.read_bytes() + b"\n# transfer test fixture\n")
+        for variant, name in (
+            ("credits", ".github/scripts/release-credits.mjs"),
+            ("recheck", "tools/recheck/claims.json"),
+            ("recheck-docs", "tools/recheck/README.md"),
+        ):
+            path = roots[variant] / name
+            replace_bytes(path, path.read_bytes() + b"\n")
 
         mode_file = roots["mode"] / "tools/contracts/acceptance/avm-routing.sh"
         detach(mode_file)
@@ -238,6 +246,9 @@ in {{
   inspection = graph roots.inspection;
   selector = graph roots.selector;
   transfer = graph roots.transfer;
+  credits = graph roots.credits;
+  recheck = graph roots.recheck;
+  recheckDocs = graph roots.recheck-docs;
   inherit missingFixtureFails;
 }}
 '''
@@ -342,6 +353,16 @@ in {{
     def test_selector_labels_do_not_invalidate_native_tools(self) -> None:
         self.assertEqual(changed(self.graphs["base"], self.graphs["selector"], "checks"), {"repo-ci"})
         self.assertEqual(changed(self.graphs["base"], self.graphs["selector"], "native"), set())
+
+    def test_release_changes_select_the_jobs_that_run_their_tests(self) -> None:
+        for variant, checks, native in (
+            ("credits", set(), {"installer", "wasm-integration"}),
+            ("recheck", set(), {"tvm"}),
+            ("recheckDocs", {"documentation"}, set()),
+        ):
+            with self.subTest(variant=variant):
+                self.assertEqual(changed(self.graphs["base"], self.graphs[variant], "checks"), checks)
+                self.assertEqual(changed(self.graphs["base"], self.graphs[variant], "native"), native)
 
     def test_signed_transfer_test_selects_its_host_job(self) -> None:
         self.assertEqual(changed(self.graphs["base"], self.graphs["transfer"], "checks"), set())
