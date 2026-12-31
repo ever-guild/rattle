@@ -296,6 +296,7 @@ fn a_plugin_axiom_pin_is_checked_again_after_a_warm_cache_load() {
         let cache = super::Room::new("plugin-warm-pin");
         let stale = approval_pin_for(LOW_B, stack);
         for (index, approved) in [&pin, &pin, &stale, &pin].into_iter().enumerate() {
+            let (progress, heard) = crate::tests::progress::listener();
             let mut resolver = proof_modules(crate::hash::Map::from_iter([
                 ("Low.Base".into(), LOW_A.to_string()),
                 ("User".into(), USER.to_string()),
@@ -304,6 +305,7 @@ fn a_plugin_axiom_pin_is_checked_again_after_a_warm_cache_load() {
                 &["User".to_string()],
                 &mut resolver,
                 crate::session::CheckOptions {
+                    progress: Some(progress),
                     cache: Some(crate::session::Cache {
                         dir: cache.0.clone(),
                         threads: 0,
@@ -312,6 +314,10 @@ fn a_plugin_axiom_pin_is_checked_again_after_a_warm_cache_load() {
                 },
             )
             .expect("the host check opens");
+            crate::tests::progress::held_to(
+                &heard.lock().unwrap().told,
+                [&checked.modules, &checked.opened_for_nothing],
+            );
             let user = checked.module("User").expect("the requested module");
             assert!(user.stopped.is_none(), "{:?}", user.stopped);
             assert_eq!(

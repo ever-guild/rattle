@@ -1820,17 +1820,31 @@ fn pinned_axiom_loads_opaque_dependencies_on_warm_runs() {
         let top = format!("pub {name} : Low.T\n{name} = Low.a\n");
         let cached = over(room.0.join("c"), false);
         let pin = format!("Low.a={digest}");
+        let (progress, heard) = super::progress::listener();
         let checked = run_over(
             &[("Low", low), ("Top", &top)],
             &["Low", "Top"],
             move |opts| {
                 cached(CheckOptions {
                     axioms: AcceptedAxioms::Only(vec![pin]),
+                    progress: Some(progress),
                     ..opts
                 })
             },
         );
         assert_eq!(checked.axiom_mode, AxiomMode::Strict);
+        let heard = heard.lock().unwrap();
+        super::progress::held_to(&heard.told, [&checked.modules, &checked.opened_for_nothing]);
+        if name == "y" {
+            // Low came from the cache. Finish checking the edited importer
+            // before publishing the verdict that depends on the final pin check.
+            let checked_importer = heard
+                .lines
+                .iter()
+                .take_while(|line| !line.starts_with("done Low:"))
+                .any(|line| line == "begun Top");
+            assert!(checked_importer, "{:?}", heard.lines);
+        }
         for module in ["Low", "Top"] {
             assert_eq!(
                 checked.module(module).unwrap().verdict(),

@@ -637,11 +637,11 @@ impl CheckOptions {
         }
     }
 
-    /// Keep the order of Done events from the first facade onward. Its verdict
-    /// depends on child files whose turns may still be ahead of it.
+    /// Keep Done events in order once a root needs a final verdict on
+    /// the assumptions it exports or the statements its caller pinned.
     pub(super) fn defer_done(
         &mut self,
-        facades: std::collections::BTreeSet<String>,
+        roots: crate::hash::TextSet<String>,
     ) -> Option<impl FnOnce(&[ModuleReport], &[ModuleReport]) + use<>> {
         let Progress(hear) = self.progress.take()?;
         let pending = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -653,7 +653,7 @@ impl CheckOptions {
             } = &event
             {
                 let mut queue = queue.lock().expect("only pushes under lock");
-                if !queue.is_empty() || facades.contains(*module) {
+                if !queue.is_empty() || roots.contains(*module) {
                     queue.push((module.to_string(), *to_come));
                     return;
                 }

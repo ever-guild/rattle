@@ -1938,11 +1938,6 @@ fn check_modules_once(
         as_written = false;
         &expanded[..]
     };
-    let deferred = if reached.is_empty() {
-        None
-    } else {
-        opts.defer_done(reached.keys().cloned().collect())
-    };
     let leave_unopened = !road.opens_all(&opts);
     // (no more than an address-space limit leaves room for)
     lower.helpers = antt_text::Pool::new(road.helpers(&opts)).helpers();
@@ -2022,8 +2017,8 @@ fn check_modules_once(
             (graph.below).could_not_read(&format_args!("a part of module {module}"));
         }
     }
-    graph.session_wanted =
-        wanted || opts.axioms.has_pins() || (!reached.is_empty() && opts.session_wanted);
+    let pinned = opts.axioms.has_pins();
+    graph.session_wanted = wanted || pinned || (!reached.is_empty() && opts.session_wanted);
     // (where tables are asked by texts alone, and by no one after the check)
     graph.looks_up_late = reached.is_empty()
         && first_attempt.is_none()
@@ -2051,6 +2046,15 @@ fn check_modules_once(
         .chain(not_loaded.chain(stand))
         .filter(|name| !extra.contains(name))
         .collect();
+    // Check pins on every requested root once the kernel has its dependencies.
+    // Wait for that verdict even when the root exports no other module.
+    let deferred = if opts.progress.is_none() || (!pinned && reached.is_empty()) {
+        None
+    } else if pinned {
+        opts.defer_done(graph.asked_for.clone())
+    } else {
+        opts.defer_done(reached.keys().cloned().collect())
+    };
     let more = match road {
         Road::Named(_, told) => told.more.as_ref(),
         _ => None,
@@ -2259,7 +2263,6 @@ fn check_modules_once(
     }
     // A cached root can report its assumptions before its dependencies
     // enter the kernel. Check pins against the completed session.
-    let pinned = opts.axioms.has_pins();
     if check_exports || pinned {
         let natives = opts.natives.names();
         let plugins = resolve.plugins();
