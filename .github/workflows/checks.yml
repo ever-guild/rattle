@@ -431,12 +431,16 @@ jobs:
           bash ../../.github/scripts/avm-sdk.sh 0.8.0 "$SDK_SOURCE"
           probe="$RUNNER_TEMP/sdk-probe-12"
           acceptance/avm-probe.sh "$probe" --avm-1-2
-          python3 -B acceptance/probe_meter_test.py "$probe"
           acceptance/avm-probe.sh "$RUNNER_TEMP/sdk-boundaries-12" --avm-1-2 --boundaries
           published="$RUNNER_TEMP/published-12"
           acceptance/avm-probe.sh "$published" --avm-1-2 --published
           python3 -B acceptance/avm_probe.py --plan acceptance/shellnet-avm12.json --wasm "$published/contract.wasm" > "$published/payments.json"
           echo "d9563252c1942433f42fc19cbe3023a8e457d1b0e41c69e18c14c5d35d65999c  $published/payments.json" | sha256sum --check
+          limits="$RUNNER_TEMP/published-thresholds"
+          acceptance/avm-probe.sh "$limits" --avm-1-2 --published --thresholds
+          python3 -B acceptance/probe_meter_test.py "$probe" "$limits"
+          python3 -B acceptance/avm_probe.py --plan acceptance/shellnet-thresholds.json --wasm "$limits/contract.wasm" > "$limits/payments.json"
+          echo "aab71786eb932691f4de69167f0401d9dd77d133d7ebb439b3e799bc05fc2f4e  $limits/payments.json" | sha256sum --check
       - name: Check AVM limits
         if: contains(fromJSON(env.PLAN), 'limits')
         run: |

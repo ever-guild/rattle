@@ -1,20 +1,26 @@
 #!/usr/bin/env bash
 # Local-only SHELL reserve and callback probe.
 set -euo pipefail
-out_path=${1:?Usage: avm-probe.sh OUT [--boundaries] [--avm-1-2 [--published]]}
+out_path=${1:?Usage: avm-probe.sh OUT [--boundaries] [--avm-1-2 [--published [--thresholds]]]}
 shift
 boundaries=no
+thresholds=no
 version=1.1
 guest=current
 funding=2000000
 for option in "$@"; do
   case $option in
+    --thresholds) thresholds=yes ;;
     --published) guest=published ;;
     --boundaries) boundaries=yes ;;
     --avm-1-2) version=1.2; funding=2000000000000000 ;;
     *) echo "Unknown option $option" >&2; exit 2 ;;
   esac
 done
+if [[ $thresholds == yes && $guest != published ]]; then
+  echo 'Use --thresholds with --published' >&2
+  exit 2
+fi
 if [[ $guest == published && ( $version != 1.2 || $boundaries == yes ) ]]; then
   echo 'Use --published with --avm-1-2 and no --boundaries' >&2
   exit 2
@@ -36,6 +42,10 @@ for destination in same cross; do
       if [[ $destination == cross && $mode == 1 ]]; then reserve=1; fi
     fi
     reserve=$((reserve * fee_unit))
+    if [[ $thresholds == yes ]]; then
+      limits=(24433999 1752999 24434000 23639999)
+      reserve=${limits[mode-1]}
+    fi
     payment=$(python3 - "$mode" "$peer" "$reserve" <<'PY'
 import json
 import sys

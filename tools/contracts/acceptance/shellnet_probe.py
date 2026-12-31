@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from blake3 import blake3
-from avm_probe import AVM12, UNIT, Account, check_published, digest, require, schedule
+from avm_probe import AVM12, AVM12_LIMITS, UNIT, Account, check_published, digest, require, schedule
 from probe_stand import check
 
 NODE = "https://shellnet-1.testbk.ackinacki.org"
@@ -24,7 +24,8 @@ SDK = "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff"
 SDK_080 = "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00"
 
 
-def verify(sdk, guest, boundaries=False, limits=False, *, avm12=False):
+def verify(sdk, guest, boundaries=False, limits=False, *, avm12=False, thresholds=False):
+    require(not thresholds or avm12, "Thresholds require AVM 1.2")
     sums = (sdk / "SHA256SUMS").read_bytes()
     require(not avm12 or not (limits or boundaries), "Expected ordinary AVM 1.2 payments")
     require(hashlib.sha256(sums).hexdigest() == (SDK_080 if avm12 else SDK),
@@ -39,16 +40,16 @@ def verify(sdk, guest, boundaries=False, limits=False, *, avm12=False):
         check_limits(guest)
         return {"schema": "wc/avm-limits/1", "network": "shellnet", "genesis": "shellnet-avm-" + "22" * 32,
                 "codeHash": CODE, "selectedCodeId": SELECTION}
-    result = check(guest, boundaries=boundaries, avm12=avm12)
+    result = check(guest, boundaries=boundaries, avm12=avm12, thresholds=thresholds)
     require(result["verified"] == 8, "Run all eight probe cases locally first")
     if avm12:
-        check_published(guest, result)
+        check_published(guest, result, thresholds=thresholds)
     published = json.loads(Path(__file__).with_name("shellnet-probe.json").read_bytes())
     code = blake3((guest / "contract.wasm").read_bytes()).hexdigest()
     require(code == published["codeHash"], "Expected the published probe Wasm")
     plan = {k: published[k] for k in ("schema", "network", "genesis", "selectedCodeId", "codeHash")}
     if avm12:
-        plan["schema"] = AVM12
+        plan["schema"] = AVM12_LIMITS if thresholds else AVM12
     return plan
 
 
@@ -117,7 +118,7 @@ def submit(sdk, guest, out, private, plan, capture_driver=None):
     wallet = sdk / "examples/wallet"
     cli = sdk / "bin/avm-local-stand"
     limits = plan.get("schema") == "wc/avm-limits/1"
-    avm12 = plan["schema"] == AVM12
+    avm12 = plan["schema"] in (AVM12, AVM12_LIMITS)
     endpoint = ["--network", "shellnet"] if avm12 else ["--endpoint", NODE]
     external = UNIT if avm12 else 1000
     setup_fee = UNIT if avm12 else 100_000
@@ -234,6 +235,7 @@ def main():
     modes.add_argument("--avm-1-2", action="store_true", help="Use the published guest on AVM 1.2")
     modes.add_argument("--limits", action="store_true", help="Send two mints, two deploys and six limit tests")
     modes.add_argument("--boundaries", action="store_true", help="Use reserves around zero and the FUEL cap")
+    parser.add_argument("--thresholds", action="store_true", help="Test the AVM 1.2 memory and final fees")
     parser.add_argument("--sdk-run", type=Path, required=True, help="Local output of avm-probe.sh or avm-limits.sh")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--capture-bases", type=Path, metavar="DRIVER",
@@ -247,7 +249,8 @@ def main():
             parser.error("Expected an executable rattle-contract driver")
     os.umask(0o077)
     sdk = Path(os.environ["SDK_SOURCE"]).resolve(strict=True)
-    plan = verify(sdk, args.sdk_run, args.boundaries, args.limits, avm12=args.avm_1_2)
+    plan = verify(sdk, args.sdk_run, args.boundaries, args.limits, avm12=args.avm_1_2,
+                  thresholds=args.thresholds)
     if args.boundaries:
         plan["schema"] = "wc/avm-probe/2"
     args.out.mkdir(parents=True)

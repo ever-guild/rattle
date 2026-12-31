@@ -603,6 +603,15 @@ python3 -B acceptance/probe_fees.py --sdk-run "$run/published" --plan "$plan" \
 
 All eight calls matched 20 account changes and 53 SHELL records. Across DApps, delivery burned 24,434,000 base units on success and 23,640,000 on refusal. Each same-DApp call stayed in one block. The meter comes from the stand. The network config hash differed from the SDK default in all 256 blocks. The active partitions remain unknown
 
+For the [threshold trial](acceptance/shellnet-thresholds.json), use a fresh directory, add `--thresholds` to `avm-probe.sh`, set `plan=acceptance/shellnet-thresholds.json` and use `--before 1798730267`. Each call sends five base units. The last column includes the returned transfer
+
+| Cross-DApp reserve | Stand execution | Shellnet status | Burn | Return |
+|---:|---|---:|---:|---:|
+| 24,433,999 | Guest succeeded, state rolled back | 56 | 24,433,999 | 5 |
+| 1,752,999 | Initial page unaffordable, guest skipped | 56 | 0 | 1,753,004 |
+| 24,434,000 | State committed | 0 | 24,434,000 | 0 |
+| 23,639,999 | Guest refused, status preserved | 1601 | 23,639,999 | 5 |
+
 **New trial** The first command submits three test mints, three deploys and eight payments to public Shellnet. It uses disposable keys and deletes them on exit. Keep the trial directory. Retry only the read with a fresh output directory if the provider lags
 
 ```sh

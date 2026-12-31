@@ -121,6 +121,7 @@ pub fn labels(p: &str) -> Option<&'static [&'static str]> {
                 | "probe_meter_test.py"
                 | "probe_fees.py"
                 | "shellnet-avm12.json"
+                | "shellnet-thresholds.json"
                 | "shellnet-probe.json"
                 | "shellnet-boundaries.json" => &["shellnet"],
                 "avm_probe.py" | "probe_stand.py" => &["probe_helpers"],

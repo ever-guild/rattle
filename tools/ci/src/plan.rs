@@ -517,6 +517,7 @@ pub fn verify() -> Result<()> {
         ("probe_meter_test.py", "evidence shellnet"),
         ("probe_fees.py", "evidence shellnet"),
         ("shellnet-avm12.json", "evidence shellnet"),
+        ("shellnet-thresholds.json", "evidence shellnet"),
         ("avm-limits.sh", "evidence limits"),
         ("avm-start.bash", "evidence deliveries shellnet limits"),
         (

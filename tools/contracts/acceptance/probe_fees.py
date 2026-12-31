@@ -7,7 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from avm_probe import AVM12, UNIT, check_published, payments, require, schedule
+from avm_probe import AVM12, AVM12_LIMITS, UNIT, check_published, payments, require, schedule
 from partition_candidates import audit
 from probe_stand import check
 
@@ -23,7 +23,7 @@ def assertions(root, pin):
 
 
 def compare(plan, cases, findings, blocks):
-    require(plan["schema"] == AVM12, "Expected an AVM 1.2 trial")
+    require(plan["schema"] in (AVM12, AVM12_LIMITS), "Expected an AVM 1.2 trial")
     checked = findings["payments"]["checked"]
     incoming = defaultdict(list)
     for block in blocks:
@@ -31,8 +31,9 @@ def compare(plan, cases, findings, blocks):
             incoming[msg["messageId"]].append((block, msg))
     paid = {k: v["lastPaid"] for k, v in plan["actors"].items()}
     output = []
+    records = 0
     for case, call, row, (peer, mode, reserve) in zip(
-            cases, plan["calls"], checked, schedule(AVM12), strict=True):
+            cases, plan["calls"], checked, schedule(plan["schema"]), strict=True):
         link = findings["links"]["calls"][row["call"]]
         require(row["result"] == "matched" and row["messageId"] == call["messageId"] == link["messageId"],
                 "Expected the audited payment in trial order")
@@ -57,7 +58,7 @@ def compare(plan, cases, findings, blocks):
             elif key == ids[1]:
                 burn = int(case["deliveryCharge"])
                 credit = reserve - burn
-                if mode in (2, 4):
+                if case["paymentStatus"] != 0 and credit:
                     expected[group].append((9, 0, credit, 0))
                     credit = 0
                 if credit or burn:
@@ -70,9 +71,10 @@ def compare(plan, cases, findings, blocks):
             rows = [(r["reason"], int(r["debitAmount"]), int(r["creditAmount"]), int(r["burnAmount"]))
                     for r in block["economicsRecords"]
                     if r["currencyId"] == 2 and r["dappId"] + ":" + r["accountId"] == address]
+            records += len(rows)
             require(sorted(rows) == sorted(expected[group]), f"{case['case']}: SHELL records differ")
         output.append(dict(messageId=ids[1], deliveryBurn=case["deliveryCharge"]))
-    return dict(checked=output, settlement="unknown", activePartitions="unknown")
+    return dict(checked=output, records=records, settlement="unknown", activePartitions="unknown")
 
 
 def main():
@@ -81,9 +83,10 @@ def main():
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--index-sha256", required=True)
     args = parser.parse_args()
-    result = check(args.sdk_run, avm12=True)
-    check_published(args.sdk_run, result)
     plan = json.loads(args.plan.read_bytes())
+    thresholds = plan["schema"] == AVM12_LIMITS
+    result = check(args.sdk_run, avm12=True, thresholds=thresholds)
+    check_published(args.sdk_run, result, thresholds=thresholds)
     request = payments(plan, (args.sdk_run / "contract.wasm").read_bytes())
     digest = sha256((json.dumps(request, indent=2) + "\n").encode()).hexdigest()
     report = audit(args.evidence, args.index_sha256)
