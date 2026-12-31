@@ -623,11 +623,13 @@ python3 -B acceptance/probe_fees.py --sdk-run "$run/published" --plan "$run/chec
   --index-sha256 "$(jq -er '.cases[] | select(.case=="match").indexSha256' "$run/checked.json")"
 ```
 
+If Shellnet times out, retry `probe_window.py` or `limits_window.py` with `--page-size 32` and a fresh output directory. Keep the original trial. Each read takes up to 16 pages of 256 blocks by default. Pages overlap by one second. Increase the page size if the read stops advancing or needs more than 16 pages.
+
 To replay payments without the deployment blocks, add `--capture-bases "$WC_DRIVER"` to the first command and `--check-bases` to the second
 Set `WC_DRIVER` to the absolute path of `rattle-contract`
 
 The first command compares three opening snapshots with the SDK before sending any payment
-The second reads up to 256 payment blocks, checks their IDs against the full window and compares all eight calls and their account changes
+The second reads up to 256 payment blocks, checks their IDs and timestamps against the full window and compares all eight calls and their account changes
 Read `openingReplay` for the block count and the two index hashes
 
 For the threshold schedule, add `--thresholds` to both `avm-probe.sh` and `shellnet_probe.py`. The 69-block replay restored all 20 account changes. Five incoming transfers remained unresolved at the expected recipients and blocks. The ordinary schedule has four. To compare fees, run `probe_fees.py` again with `--evidence "$run/checked/short"` and the digest from `openingReplay.history`

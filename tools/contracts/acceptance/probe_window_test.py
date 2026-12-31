@@ -3,11 +3,40 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from probe_window import derive
+from probe_window import collect_blocks, derive
 
 
 class WindowTests(unittest.TestCase):
+    def test_payment_pages_overlap_and_match_every_block(self):
+        expected = dict(a=1, b=2, c=2, d=3, e=3, f=4)
+        requests = []
+
+        def page(path, plan, endpoint, before, count):
+            requests.append((before, count))
+            rows = [(k, t) for k, t in expected.items() if t < before][-count:]
+            edges = [dict(node=dict(block_id=k, gen_utime=t)) for k, t in rows]
+            (path / "rpc").mkdir(parents=True, exist_ok=True)
+            data = dict(blockchain=dict(blocks=dict(edges=edges)))
+            (path / "rpc/000.response.json").write_text(json.dumps(dict(data=data)))
+            return path, "index"
+
+        with tempfile.TemporaryDirectory() as tmp, patch("probe_window.capture", page):
+            out = Path(tmp)
+            pages = collect_blocks(out, {}, 1, 5, 5, expected=expected)
+            self.assertEqual(len(pages), 2)
+            self.assertEqual(requests, [(5, 5), (3, 3)])
+            for changed in (dict(expected, b=3), dict(expected, missing=1),
+                            dict(a=1, z=2, c=2, d=3, e=3, f=4)):
+                with self.assertRaisesRegex(ValueError, "Payment window differs"):
+                    collect_blocks(out, {}, 1, 5, 5, expected=changed)
+            with self.assertRaisesRegex(ValueError, "no progress"):
+                collect_blocks(out, {}, 1, 5, 1)
+            for size in (0, 257):
+                with self.assertRaisesRegex(ValueError, "blocks per page"):
+                    collect_blocks(out, {}, 1, 5, size)
+
     def test_published_limits_keep_the_six_request_ids_and_times(self):
         plan = json.loads(Path(__file__).with_name("shellnet-limits.json").read_bytes())
         plan["actors"] = {role: dict(address=addr) for role, addr in plan["addresses"].items()}

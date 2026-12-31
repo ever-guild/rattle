@@ -68,19 +68,32 @@ def derive(plan, history, snapshots, *, published=False):
     return doc
 
 
-def collect(trial, out, plan):
+def collect(trial, out, plan, page_size=256):
     # Overlap the last second of each page. Several blocks can share it.
     start = read(trial / "mint-sender.json")["nonce"] // 1000 - 5
     before = max(r["storage_last_paid"] for r in read(trial / "pay-remote-4-reads.json")) + 1
-    return collect_blocks(out, plan, start, before)
+    return collect_blocks(out, plan, start, before, page_size)
 
 
-def collect_blocks(out, plan, start, before):
+def collect_blocks(out, plan, start, before, page_size=256, *, expected=None):
+    require(1 <= page_size <= 256, "Expected 1 to 256 blocks per page")
     inputs = []
+    seen = {}
     for i in range(16):
-        path = out / f"capture-{i}"
-        inputs.append(capture(path, plan, BM, before, 256))
-        oldest = min(block_times([path]).values())
+        count = page_size
+        name = f"capture-{i}"
+        if expected is not None:
+            # Include the overlapping second in the remaining count.
+            count = min(count, sum(stamp < before for stamp in expected.values()))
+            name = "payments-only" if not i else f"payments-only-{i}"
+        path = out / name
+        inputs.append(capture(path, plan, BM, before, count))
+        page = block_times([path])
+        oldest = min(page.values())
+        if expected is not None:
+            seen.update(page)
+            require(page.items() <= expected.items() and (oldest > start or seen == expected),
+                    "Payment window differs from the original capture")
         if oldest <= start:
             return inputs
         require(oldest + 1 < before, "Block pagination made no progress")
@@ -108,17 +121,17 @@ def compare_reads(trial, plan, predicted):
             prior[role] = row
 
 
-def check_bases(trial, out, plan, inputs, minters, predicted):
+def check_bases(trial, out, plan, inputs, minters, predicted, page_size=256):
     """Repeat the eight payments without the deployment blocks."""
     from inspect_balances import main as verify_balances
 
     start = plan["calls"][0]["times"][0]
     end = plan["calls"][-1]["times"][-1] + 1
-    selected = {block for block, t in block_times([path for path, _ in inputs]).items()
+    selected = {block: t for block, t in block_times([path for path, _ in inputs]).items()
                 if start <= t < end}
     require(0 < len(selected) <= 256, "Expected a payment window of at most 256 blocks")
-    path, sha = capture(out / "payments-only", plan, BM, end, len(selected))
-    require(set(block_times([path])) == selected, "Payment window differs from the original capture")
+    pages = collect_blocks(out, plan, start, end, page_size, expected=selected)
+    path, sha = pages[0]
     bases = []
     for role in ("sender", "local", "remote"):
         folder = trial / f"base-{role}"
@@ -128,6 +141,8 @@ def check_bases(trial, out, plan, inputs, minters, predicted):
 
     args = ["inspect", "avm", "--account", plan["actors"]["sender"]["address"],
             "--snapshot", path, "--index-sha256", sha, "--system-minters", minters, "--reconcile"]
+    for peer, pin in pages[1:]:
+        args.extend(["--peer", peer, pin])
     bundle = out / "restored"
     report = run([*args, *bases, "--out", bundle], out / "restored.json", 5)
     replay = run(["audit", "avm-history", "--evidence", bundle, "--index-sha256", report["indexSha256"]],
@@ -142,7 +157,7 @@ def check_bases(trial, out, plan, inputs, minters, predicted):
     with contextlib.redirect_stdout(sys.stderr):
         verify_balances(bundle)
 
-    short = run([*history_args([(path, sha)], minters), *bases, "--expect-payments", out / "payments.json",
+    short = run([*history_args(pages, minters), *bases, "--expect-payments", out / "payments.json",
                  "--out", out / "short"], out / "short.json")
     short_audit = run(["audit", "avm-history", "--evidence", out / "short",
                        "--index-sha256", short["indexSha256"]], out / "short.audit.json")
@@ -170,6 +185,7 @@ def main():
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--check-bases", action="store_true",
                         help="Replay a short payment window using --capture-bases snapshots")
+    parser.add_argument("--page-size", type=int, default=256, help="Blocks per request (1 to 256)")
     args = parser.parse_args()
     os.umask(0o077)
     minters = Path(os.environ["SDK_SOURCE"]) / "host/verification-tests/fixtures/shellnet/system-minters.txt"
@@ -178,7 +194,7 @@ def main():
             and len(trial["calls"]) == 8, "Expected a complete Shellnet trial")
     out = args.out
     out.mkdir(parents=True)
-    inputs = collect(args.trial, out, trial)
+    inputs = collect(args.trial, out, trial, args.page_size)
     history = out / "window"
     run([*history_args(inputs, minters), "--out", history], out / "window.json")
     plan = derive(trial, history, [path for path, _ in inputs])
@@ -189,7 +205,7 @@ def main():
     summary = exercise(out, request, inputs, minters)
     compare_reads(args.trial, plan, predicted)
     if args.check_bases:
-        summary["openingReplay"] = check_bases(args.trial, out, plan, inputs, minters, predicted)
+        summary["openingReplay"] = check_bases(args.trial, out, plan, inputs, minters, predicted, args.page_size)
     print(json.dumps(summary))
 
 
