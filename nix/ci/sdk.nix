@@ -40,4 +40,10 @@ in {
     sha256 = "3f82897bcf56c8c97090d4897e97eb14724dd800f81890ac3a907173a4409d37";
     manifestSha256 = "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff";
   };
+  sdk080 = fetchSdk {
+    version = "0.8.0";
+    tag = "6fb34e75d473-sdk-a7b4d2fa7a6f";
+    sha256 = "f1d6fa3816affadc4c01b3163ff7f7606b5765981ef850fd5fb52d5d336315bf";
+    manifestSha256 = "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00";
+  };
 }
