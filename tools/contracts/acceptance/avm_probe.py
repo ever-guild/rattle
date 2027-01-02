@@ -69,7 +69,12 @@ def predict(call, sender, peer, reserve=8):
     require(all(type(t) is int for t in (send, delivery, reply)) and send <= delivery <= reply,
             "Expected send, delivery and callback times in order")
     cross = sender.dapp != peer.dapp
-    require(cross or send == reply, "Expected one block for this same-DApp case")
+    if not cross:
+        require(send == reply, "Expected one block for this same-DApp case")
+        if "blockIds" in call:
+            ids = call["blockIds"]
+            require(isinstance(ids, list) and len(ids) == 3 and len({digest(i) for i in ids}) == 1,
+                    "Same-DApp payment spans blocks, check the saved route before pricing it")
     mode = call["mode"]
     status = 1601 if mode in (2, 4) else 0
     # Hypothesis for this guest and these two routes. The reader measures no FUEL.

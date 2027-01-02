@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from blake3 import blake3
-from avm_probe import require, schedule
+from avm_probe import Account, digest, require, schedule
 from probe_stand import check
 
 NODE = "https://shellnet-1.testbk.ackinacki.org"
@@ -53,7 +53,57 @@ def peer_payload(address, owner, selection):
     return "0x" + address.replace(":", "") + (header + SALT).hex()
 
 
-def submit(sdk, guest, out, private, plan):
+def check_image(actor, row, plan):
+    # Both readers use the same provider. Rebuild the image used by replay.
+    opening = Account(actor, digest(plan["selectedCodeId"]))
+    require(0 < opening.balance < 2**128, "Expected a funded opening account")
+    expected, _ = opening.image()
+    require(row["account_hash"] == expected and row["balances"] == {"2": actor["balance"]},
+            f"Opening image differs for {opening.address}")
+
+
+def check_opening(snapshot, actor, row, plan):
+    check_image(actor, row, plan)
+    address = actor["address"]
+    account = snapshot["account"]
+    require(account["state"] == row["state"] == "active"
+            and account["storageDue"] is None and row["storage_due_payment"] is None
+            and account["storageBytes"] == str(row["storage_bytes"]) == "107"
+            and account["lastPaid"] == str(row["storage_last_paid"]),
+            f"Unusable opening storage for {address}")
+    data = bytes.fromhex(row["data"])
+    require(snapshot["receiver"] == address
+            and account["accountId"] == row["account_id"] == address.split(":")[1]
+            and account["codeHash"] == row["code_hash"] == plan["codeHash"]
+            and account["dataBytes"] == str(len(data)) == "48"
+            and account["dataHash"] == blake3(data).hexdigest()
+            and account["accountHash"] == row["account_hash"]
+            and account["lastTransLt"] == str(row["last_trans_lt"])
+            and account["balances"] == [{"ecc": "2", "amount": actor["balance"]}],
+            f"Opening snapshot differs for {address}")
+    initial = [e for e in snapshot["events"]["records"] if e["name"] == "avm.account.init"]
+    require(len(initial) == 1 and initial[0]["initialSelection"]["selectedCode"] == plan["selectedCodeId"],
+            f"Expected one initialization with the published probe for {address}")
+
+
+def capture_openings(driver, out, plan, observed):
+    for role, row in observed.items():
+        actor = plan["actors"][role]
+        if driver is None:
+            check_image(actor, row, plan)
+            continue
+        address = actor["address"]
+        path = out / f"base-{role}"
+        result = subprocess.run([driver, "capture", "--target", "acki-avm-v2",
+                                 "--network", "shellnet", "--genesis", plan["genesis"],
+                                 "--endpoint", BM, "--events", "--account", address, "--out", path],
+                                capture_output=True, timeout=180)
+        path.with_suffix(".json").write_bytes(result.stdout)
+        require(result.returncode == 0, f"Could not capture {role} before payment")
+        check_opening(json.loads(result.stdout)["snapshot"], actor, row, plan)
+
+
+def submit(sdk, guest, out, private, plan, capture_driver=None):
     profile = sdk / "profiles/wasmtime-release-profile.v1"
     wallet = sdk / "examples/wallet"
     cli = sdk / "bin/avm-local-stand"
@@ -145,6 +195,7 @@ def submit(sdk, guest, out, private, plan):
                                 "balance": row["balances"]["2"], "lastPaid": row["storage_last_paid"]}
         observed[role] = row
     (out / "initial.json").write_text(json.dumps(observed, indent=2) + "\n")
+    capture_openings(capture_driver, out, plan, observed)
     for peer, mode, reserve in schedule(plan["schema"]):
         name = f"pay-{peer}-{mode}"
         data = bytes([mode]) + bytes.fromhex(addresses[peer].replace(":", ""))
@@ -169,7 +220,15 @@ def main():
     modes.add_argument("--boundaries", action="store_true", help="Use reserves around zero and the FUEL cap")
     parser.add_argument("--sdk-run", type=Path, required=True, help="Local output of avm-probe.sh or avm-limits.sh")
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--capture-bases", type=Path, metavar="DRIVER",
+                        help="Save and compare all three account captures before paying")
     args = parser.parse_args()
+    if args.capture_bases:
+        if args.limits:
+            parser.error("--capture-bases requires the eight-payment trial")
+        args.capture_bases = args.capture_bases.resolve(strict=True)
+        if not args.capture_bases.is_file() or not os.access(args.capture_bases, os.X_OK):
+            parser.error("Expected an executable rattle-contract driver")
     os.umask(0o077)
     sdk = Path(os.environ["SDK_SOURCE"]).resolve(strict=True)
     plan = verify(sdk, args.sdk_run, args.boundaries, args.limits)
@@ -177,7 +236,7 @@ def main():
         plan["schema"] = "wc/avm-probe/2"
     args.out.mkdir(parents=True)
     with tempfile.TemporaryDirectory(prefix="wc-probe-") as private:
-        submit(sdk, args.sdk_run, args.out, Path(private), plan)
+        submit(sdk, args.sdk_run, args.out, Path(private), plan, args.capture_bases)
     print(f"Read the block window for {args.out / 'trial.json'}")
 
 

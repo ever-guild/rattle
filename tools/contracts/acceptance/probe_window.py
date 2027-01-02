@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect public probe blocks and check a submitted trial. This phase only reads Shellnet."""
 import argparse
+import contextlib
 import copy
 import json
 import os
@@ -8,7 +9,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-from avm_payments import capture, exercise, history_args, run
+from avm_payments import capture, digest, exercise, history_args, run
 from avm_probe import payments, require
 
 BM = "https://shellnet.ackinacki.org"
@@ -31,8 +32,8 @@ def block_times(snapshots):
     return times
 
 
-def derive(plan, history, snapshots):
-    """Use only the request ID and block times from the validated history and raw RPC."""
+def derive(plan, history, snapshots, *, published=False):
+    """Bind each request, delivery and callback to its observed block and time."""
     doc = copy.deepcopy(plan)
     blocks = read(history / "history.json")["blockAssertions"]
     times = block_times(snapshots)
@@ -58,7 +59,12 @@ def derive(plan, history, snapshots):
         request = emitted(origin, sender, target)
         receive = delivery(request, target, "internal")
         callback = delivery(emitted(receive, target, sender, request), sender, "internal")
-        call.update(messageId=request, times=[times[b["blockId"]] for b in (origin, receive, callback)])
+        ids = [block["blockId"] for block in (origin, receive, callback)]
+        call.update(messageId=request, times=[times[key] for key in ids])
+        if doc["schema"] != "wc/avm-limits/1":
+            call["blockIds"] = ids
+    if published:
+        require(plan == doc, "Published request IDs or delivery times differ")
     return doc
 
 
@@ -102,11 +108,69 @@ def compare_reads(trial, plan, predicted):
             prior[role] = row
 
 
+def check_bases(trial, out, plan, inputs, minters):
+    """Repeat the eight payments without the deployment blocks."""
+    from inspect_balances import main as verify_balances
+
+    start = plan["calls"][0]["times"][0]
+    end = plan["calls"][-1]["times"][-1] + 1
+    selected = {block for block, t in block_times([path for path, _ in inputs]).items()
+                if start <= t < end}
+    require(0 < len(selected) <= 256, "Expected a payment window of at most 256 blocks")
+    path, sha = capture(out / "payments-only", plan, BM, end, len(selected))
+    require(set(block_times([path])) == selected, "Payment window differs from the original capture")
+    bases = []
+    for role in ("sender", "local", "remote"):
+        folder = trial / f"base-{role}"
+        index = read(folder.with_suffix(".json"))["indexSha256"]
+        require(index == digest(folder / "index.json"), f"Changed {role} base index")
+        bases.extend(["--base", folder, index])
+
+    args = ["inspect", "avm", "--account", plan["actors"]["sender"]["address"],
+            "--snapshot", path, "--index-sha256", sha, "--system-minters", minters, "--reconcile"]
+    bundle = out / "restored"
+    report = run([*args, *bases, "--out", bundle], out / "restored.json", 5)
+    replay = run(["audit", "avm-history", "--evidence", bundle, "--index-sha256", report["indexSha256"]],
+                 out / "restored.audit.json", 5)
+    require(replay == dict(report, operation="audit") and report["settlement"] == "unknown",
+            "Restored report changed on replay")
+    require(report["coverage"]["baseIndexes"] == bases[2::3], "Wrong opening captures")
+    calls = report["graph"]["calls"]
+    require(sorted(c["messageId"] for c in calls) == sorted(c["messageId"] for c in plan["calls"])
+            and all(c["callback"]["bothDelivered"] for c in calls), "Missing payment or callback")
+    totals = report["economics"]["reconciliation"]
+    require(totals["missingAccountImages"] == totals["differences"] == 0
+            and totals["matched"] == 16 and totals["unresolvedTransfers"] == 4
+            and [gap["code"] for gap in report["gaps"]] == ["UNRESOLVED_INCOMING_VALUE"] * 4,
+            "Expected 16 matches and four unresolved incoming transfers")
+    with contextlib.redirect_stdout(sys.stderr):
+        verify_balances(bundle)
+
+    short = run([*history_args([(path, sha)], minters), *bases, "--expect-payments", out / "payments.json",
+                 "--out", out / "short"], out / "short.json")
+    full = read(out / "match/bundle/report.json")
+    for result in (full, short):
+        findings = result["findings"]
+        require(findings["payments"]["matchedPrefix"] == 8 and result["settlement"] == "unknown",
+                "Expected eight payment matches with settlement still open")
+        for item in findings["payments"]["checked"]:
+            linked = findings["links"]["calls"][item["call"]]
+            require(linked["messageId"] == item["messageId"], "Wrong call index")
+    # Call and balance indexes are local to each window.
+    def changes(result):
+        return [(item["messageId"], item["changes"]) for item in result["findings"]["payments"]["checked"]]
+
+    require(changes(short) == changes(full), "Payment changes differ after restoring balances")
+    return {"blocks": len(selected), "inspection": report["indexSha256"], "history": short["indexSha256"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--trial", required=True, type=Path)
     parser.add_argument("--wasm", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--check-bases", action="store_true",
+                        help="Replay a short payment window using --capture-bases snapshots")
     args = parser.parse_args()
     os.umask(0o077)
     minters = Path(os.environ["SDK_SOURCE"]) / "host/verification-tests/fixtures/shellnet/system-minters.txt"
@@ -125,6 +189,8 @@ def main():
     request.write_text(json.dumps(predicted, indent=2) + "\n")
     summary = exercise(out, request, inputs, minters)
     compare_reads(args.trial, plan, predicted)
+    if args.check_bases:
+        summary["openingReplay"] = check_bases(args.trial, out, plan, inputs, minters)
     print(json.dumps(summary))
 
 

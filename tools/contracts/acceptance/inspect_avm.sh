@@ -71,5 +71,5 @@ test "$status" = 5
 jq -e '.economics.reconciliation.missingAccountImages == 2
   and ([.gaps[] | select(.code == "ACCOUNT_IMAGE_UNAVAILABLE")] | length) == 2
   and any(.gaps[]; .code == "WINDOW_START_UNCOVERED")' "$run/incomplete.json"
-python3 -B "$(dirname "$0")/inspect_balances.py" "$run/incomplete"
+python3 -B "$(dirname "$0")/inspect_balances.py" "$run/incomplete" "$driver"
 audit incomplete 5

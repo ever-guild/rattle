@@ -44,6 +44,9 @@ pub(crate) struct Args {
     /// Older overlapping windows in descending order
     #[arg(long,requires="snapshot",num_args=2,action=clap::ArgAction::Append,value_names=["PATH","INDEX_SHA256"])]
     peer: Vec<String>,
+    /// Restore balances from an earlier account capture with its initialization event
+    #[arg(long, requires_all=["snapshot","reconcile"], num_args=2, action=clap::ArgAction::Append, value_names=["PATH","INDEX_SHA256"])]
+    base: Vec<String>,
     #[arg(long)]
     system_minters: Option<PathBuf>,
     /// Save a fresh offline audit bundle
@@ -60,7 +63,7 @@ pub(super) struct Selection {
     to: u32,
     find_splits: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    reconcile: bool,
+    pub(super) reconcile: bool,
 }
 impl Selection {
     pub(super) fn validate(&self) -> Result<()> {
@@ -247,7 +250,7 @@ pub(crate) fn run(args: Args) -> Result<Value> {
             routes: true,
             system_minters: args.system_minters,
             out: args.out.unwrap_or_else(|| dir.path().join("bundle")),
-            base: vec![],
+            base: args.base,
             event_source: vec![],
             require_event_link: vec![],
             require_callback: vec![],

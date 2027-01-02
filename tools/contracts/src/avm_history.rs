@@ -176,7 +176,7 @@ impl Request {
         if let Some(sel) = &self.inspection {
             sel.validate()?;
             if self.schema != ROUTES
-                || !self.bases.is_empty()
+                || (!self.bases.is_empty() && !sel.reconcile)
                 || self.project_lock_sha256.is_some()
                 || !self.event_sources.is_empty()
                 || !self.require_callback.is_empty()
@@ -487,7 +487,11 @@ fn check(files: &Files, req: &Request, parser: &worker::Parser) -> Result<(Value
     let history = parser.check(&staged)?;
     validate::validate(&staged, &history)?;
     if let Some(sel) = &req.inspection {
-        return inspect::report(sel, &captures, history, &req.parser);
+        let (mut report, bytes) = inspect::report(sel, &captures, history, &req.parser)?;
+        if !req.bases.is_empty() {
+            report["coverage"]["baseIndexes"] = json!(req.bases);
+        }
+        return Ok((report, bytes));
     }
     build_report(req, &captures[0].facts, binding, history, payments.as_ref())
 }

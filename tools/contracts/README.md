@@ -373,6 +373,20 @@ rattle-contract inspect avm --snapshot "$run/inspection/captures/000" \
   --system-minters "$minters" --from 1798445344 --account "$sender" --reconcile
 ```
 
+If a block contains only the changes to an account, pass an [earlier account capture](#recover-balances-from-an-earlier-read) with the saved window
+
+```sh
+rattle-contract inspect avm --snapshot "$run/blocks" \
+  --index-sha256 "$(jq -er .indexSha256 "$run/capture.json")" \
+  --account "$sender" --system-minters "$minters" --reconcile \
+  --base "$earlier/snapshot" "$(jq -er .indexSha256 "$earlier/capture.json")"
+```
+
+Use the same network, genesis and project lock for every input
+The SDK checks the account address and old image hash before applying changes
+Repeat `--base` for other accounts, up to 16 inputs including block windows
+The report lists the base index hashes in `coverage.baseIndexes`
+
 For each selected account and block, the report includes SHELL and every currency in either balance image, economics records or transfers, including calls outside the graph
 
 `residual = before + credit + incoming − after − debit − outgoing`
@@ -562,6 +576,19 @@ python3 -B acceptance/shellnet_probe.py --submit-shellnet --sdk-run "$run/probe"
 python3 -B acceptance/probe_window.py --trial "$run/trial" --wasm "$run/probe/contract.wasm" \
   --out "$run/checked"
 ```
+
+To replay payments without the deployment blocks, add `--capture-bases "$WC_DRIVER"` to the first command and `--check-bases` to the second
+Set `WC_DRIVER` to the absolute path of `rattle-contract`
+
+The first command compares three opening snapshots with the SDK before sending any payment
+The second reads up to 256 payment blocks, checks their IDs against the full window and compares all eight calls and their account changes
+Read `openingReplay` for the block count and the two index hashes
+
+The trial saves the send, delivery and callback block IDs in `plan.json` before predicting balances
+If a same-DApp call spans blocks, inspect `window.json` for routing evidence
+The local price model stops even when all three timestamps match
+
+Four refused transfers still leave the receiver credit unresolved
 
 ### Compare the SDK, router and Shellnet
 

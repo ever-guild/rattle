@@ -493,6 +493,7 @@ pub fn verify() -> Result<()> {
     }
     for (files, want) in [
         ("inspect_avm.sh", "evidence inspection"),
+        ("inspect_balances_test.py", "evidence inspection"),
         (
             "tools/contracts/src/avm_history/ledger.rs",
             "evidence rust package",
@@ -509,6 +510,9 @@ pub fn verify() -> Result<()> {
         ("avm-open.sh", "evidence deliveries shellnet"),
         ("schedules.py", "evidence schedules"),
         ("avm_probe_test.py", "evidence probes"),
+        ("probe_window.py", "evidence probes"),
+        ("probe_window_test.py", "evidence probes"),
+        ("shellnet-limits.json", "evidence probes"),
         ("avm-probe.sh", "evidence shellnet"),
         ("avm-limits.sh", "evidence limits"),
         ("avm-start.bash", "evidence deliveries shellnet limits"),

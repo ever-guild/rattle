@@ -196,7 +196,7 @@
     "inspection": {
       "allOf": [{"if": {"properties": {"selection": {"required": ["reconcile"]}}},
       "then": {"properties": {"economics": {"required": ["reconciliation"]}}},
-      "else": {"properties": {"economics": {"not": {"required": ["reconciliation"]}}}}}],
+      "else": {"properties": {"economics": {"not": {"required": ["reconciliation"]}}, "coverage": {"not": {"required": ["baseIndexes"]}}}}}],
       "type": "object", "additionalProperties": false,
       "required": ["schema", "operation", "target", "selection", "network", "genesis", "endpoint", "parser",
         "historySha256", "genesisTrust", "anchor", "finality", "settlement", "historicalEligible", "runtimeAdmission",
@@ -214,6 +214,7 @@
           "type": "object", "additionalProperties": false,
           "required": ["captures", "blocks", "oldestCaptured", "completeHistory"],
           "properties": {"captures": {"$ref": "#/$defs/count", "minimum": 1, "maximum": 16},
+            "baseIndexes": {"$ref": "#/$defs/hashes", "minItems": 1, "maxItems": 15},
             "blocks": {"$ref": "#/$defs/count"}, "oldestCaptured": {"$ref": "#/$defs/u32"}, "completeHistory": {"const": false}}
         },
         "graph": {
@@ -282,7 +283,10 @@
       "dependentRequired": {"requireEventLink": ["eventSources"]},
       "dependentSchemas": {
         "eventSources": {"properties": {"schema": {"const": "wc/avm-routes-request/1"}}},
-        "inspection": {"properties": {"schema": {"const": "wc/avm-routes-request/1"}, "bases": {"maxItems": 0},
+        "inspection": {
+          "if": {"properties": {"bases": {"minItems": 1}}},
+          "then": {"properties": {"inspection": {"required": ["reconcile"]}}},
+          "properties": {"schema": {"const": "wc/avm-routes-request/1"},
           "requireCallback": {"maxItems": 0}, "expectCallback": {"maxItems": 0}, "requireSettlement": {"const": false},
           "projectLockSha256": {"type": "null"}, "eventSources": false, "paymentsSha256": false}}
       }
