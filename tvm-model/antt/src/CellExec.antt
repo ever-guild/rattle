@@ -1,0 +1,66 @@
+from Prim.Native.Nat use ℕ
+from native.Bool use eqb
+from std.List use ◌∷◌
+from std.Bool use cond, true, false
+from std.Option use some, none
+from tvm.CellHeap use at, empty
+from tvm.CellState use
+    State, Stack, Action, fault, done, put, number, cell, builder, absent, slice, cont,
+    commit, code, quit, load
+from tvm.CellDecode use
+    Op, Fetch, tiny, signed, dup, swap, drop-one, null, ref-cell, ref-slice, ref-code,
+    convert, load-ref, load-uint, ends, new, store-uint, store-ref, store-slice, finish, size,
+    execute, call, ret, alt, push-reg, pop-reg, save-reg, commit-data, throw, attempt,
+    make-tuple, index, unpack, set, get, minimum, maximum, jump, return
+from tvm.Program use small, int8
+use tvm.CellData as D
+use tvm.CellControl as C
+use tvm.CellDictionary as M
+
+abbrev pub shuffle : Op → State → Stack → Action
+shuffle dup s (x ∷ xs) = put s (x ∷ x ∷ xs)
+shuffle swap s (x ∷ y ∷ xs) = put s (y ∷ x ∷ xs)
+shuffle drop-one s (_ ∷ xs) = put s xs
+shuffle _ s _ = fault 2 s
+
+-- s already points past the fetched instruction. Only cell creation, cell
+-- loads, tuple allocation/copying and stack joining can debit more gas here.
+abbrev pub exec : ℕ → State → Fetch → Op → Action
+exec _ s _ (tiny n) = put s (number (small n) ∷ s.stack)
+exec _ s _ (signed n) = put s (number (int8 n) ∷ s.stack)
+exec _ s _ dup = shuffle dup s s.stack
+exec _ s _ swap = shuffle swap s s.stack
+exec _ s _ drop-one = shuffle drop-one s s.stack
+exec _ s _ null = put s (absent ∷ s.stack)
+exec _ s _ (ref-cell i) = put s (cell i ∷ s.stack)
+exec l s _ (ref-slice i) = load l s i (λ t. put t (slice (at i 0 0) ∷ t.stack))
+exec l s _ (ref-code i) = load l s i (λ t. put t (cont (at i 0 0) ∷ t.stack))
+exec l s _ convert = D.to-slice l s s.stack
+exec _ s _ load-ref = D.read-ref s
+exec _ s _ (load-uint n) = D.read-uint n s
+exec _ s _ ends = D.check-end s
+exec _ s _ new = put s (builder empty ∷ s.stack)
+exec _ s _ (store-uint n) = D.write s s.stack (D.write-field n s)
+exec _ s _ store-ref = D.write s s.stack (D.write-ref s)
+exec _ s _ store-slice = D.write s s.stack (D.write-slice s)
+exec l s _ finish = D.end-cell l s s.stack
+exec _ s _ size = D.sizes s
+exec _ s f execute = C.call s f.next none none s.stack
+exec _ s f (call n m) = C.call s f.next (some n) (some m) s.stack
+exec l s _ ret = C.ret l s
+exec _ s _ alt = done (record s { cc = quit 1 })
+exec _ s _ (push-reg n) = put s (cell (cond (eqb n 4) s.c4 s.c5) ∷ s.stack)
+exec _ s _ (pop-reg n) = C.pop-reg n s s.stack
+exec _ s _ (save-reg n) = C.save-reg n s
+exec _ s _ commit-data = done (commit s)
+exec _ s _ (throw n) = fault n s
+exec _ s f attempt = C.attempt s f.next s.stack
+exec l s _ (make-tuple n) = D.pack-tuple l n s
+exec _ s _ (index n) = D.project n s
+exec l s _ (unpack n) = D.expand l n s
+exec l s _ set = M.apply M.change l s
+exec l s _ get = M.apply M.find l s
+exec l s _ minimum = M.apply (M.extreme false) l s
+exec l s _ maximum = M.apply (M.extreme true) l s
+exec l s _ (jump i) = load l s i (λ t. done (record t { cc = code (at i 0 0) }))
+exec l s _ return = C.ret l s

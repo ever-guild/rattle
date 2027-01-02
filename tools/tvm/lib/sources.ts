@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { readFileSync } from 'node:fs'
 import { digest, identity, model, read, requireEvidence } from './data.ts'
 import type { Request } from './profile.ts'
+import type { Request as CellsRequest } from './cells/types.ts'
 import type { Capture, ProcessRecord } from './references.ts'
 
 type Repo = { repository: string; revision: string; files: Record<string, string> }
@@ -50,6 +51,10 @@ export function checkSources(dir: string) {
     )
 }
 
+export function effectiveFiftSha256(requested?: string) {
+    return requested ?? lock.fift.referenceBuildSha256
+}
+
 export function referenceTools(dir: string, localBuildSha256?: string) {
     checkSources(dir)
     requireEvidence(process.platform + '-' + process.arch === lock.platform, 'Reference platform')
@@ -61,7 +66,7 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
         paths.lean === lock.lean.leanSha256 && paths.lake === lock.lean.lakeSha256,
         'Lean toolchain digest'
     )
-    requireEvidence(paths.fift === (localBuildSha256 ?? lock.fift.referenceBuildSha256), 'Fift binary digest')
+    requireEvidence(paths.fift === effectiveFiftSha256(localBuildSha256), 'Fift binary digest')
     return {
         paths,
         checkout: join(dir, 'tvm-lean'),
@@ -74,14 +79,18 @@ export function referenceTools(dir: string, localBuildSha256?: string) {
 }
 
 export const referenceTimeoutMs = 60000
-export function runReferences(tools: ReturnType<typeof referenceTools>, input: Request): Capture {
+export const referenceOutputBytes = 1 << 20
+export function runReferences(
+    tools: ReturnType<typeof referenceTools>,
+    input: Request | CellsRequest
+): Capture {
     const stack = input.stack.map((v) => ('int' in v ? v.int : 'N'))
     const execute = (command: string, args: string[]): ProcessRecord => {
         const p = spawnSync(command, args, {
             cwd: tools.checkout,
             encoding: 'utf8',
             timeout: referenceTimeoutMs,
-            maxBuffer: 2 ** 20,
+            maxBuffer: referenceOutputBytes,
             env: { PATH: tools.bin + ':/usr/bin:/bin', LANG: 'C.UTF-8', HOME: process.env.HOME }
         })
         return {
@@ -96,7 +105,7 @@ export function runReferences(tools: ReturnType<typeof referenceTools>, input: R
         'env',
         'lean',
         '--run',
-        tools.adapter,
+        input.profile === 'cp0-cells-v1' ? join(model, 'reference/lean/Cells.lean') : tools.adapter,
         Buffer.from(input.codeBocHex, 'hex').toString('base64'),
         input.gasLimit,
         String(input.fuel),

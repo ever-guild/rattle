@@ -1,0 +1,320 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "decimal": { "type": "string", "pattern": "^(0|-?[1-9][0-9]{0,77})$" },
+    "index": { "type": "integer", "minimum": 0, "maximum": 2047 },
+    "cell": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["bits", "refs"],
+      "properties": {
+        "bits": { "type": "string", "pattern": "^[01]{0,1023}$" },
+        "refs": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/index" } }
+      }
+    },
+    "value": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["int"],
+          "properties": { "int": { "$ref": "#/$defs/decimal" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["null"],
+          "properties": { "null": { "const": true } }
+        }
+      ]
+    },
+    "cursor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cell", "bit", "ref"],
+      "properties": {
+        "cell": { "$ref": "#/$defs/index" },
+        "bit": { "type": "integer", "minimum": 0, "maximum": 1023 },
+        "ref": { "type": "integer", "minimum": 0, "maximum": 4 }
+      }
+    },
+    "item": {
+      "oneOf": [
+        { "$ref": "#/$defs/value" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": { "cell": { "$ref": "#/$defs/index" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slice"],
+          "properties": { "slice": { "$ref": "#/$defs/cursor" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["builder"],
+          "properties": { "builder": { "$ref": "#/$defs/cell" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tuple"],
+          "properties": { "tuple": { "type": "integer", "minimum": 0, "maximum": 511 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cont"],
+          "properties": { "cont": { "$ref": "#/$defs/cursor" } }
+        }
+      ]
+    },
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["c4", "c5"],
+      "properties": { "c4": { "$ref": "#/$defs/index" }, "c5": { "$ref": "#/$defs/index" } }
+    },
+    "control": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["code"],
+          "properties": { "code": { "$ref": "#/$defs/cursor" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["quit"],
+          "properties": { "quit": { "enum": [0, 1] } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["excQuit"],
+          "properties": { "excQuit": { "const": true } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["halted"],
+          "properties": { "halted": { "type": "integer", "minimum": -256, "maximum": 255 } }
+        }
+      ]
+    },
+    "frame": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "saved", "nargs", "c0", "c2", "c4", "c5"],
+      "properties": {
+        "code": { "$ref": "#/$defs/cursor" },
+        "saved": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/item" } },
+        "nargs": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "c0": { "type": ["integer", "null"], "minimum": 0, "maximum": 1023 },
+        "c2": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0, "maximum": 1023 },
+            { "type": "null" },
+            { "const": "keep" }
+          ]
+        },
+        "c4": { "type": ["integer", "null"], "minimum": 0, "maximum": 2047 },
+        "c5": { "type": ["integer", "null"], "minimum": 0, "maximum": 2047 }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cc",
+        "stack",
+        "c0",
+        "c2",
+        "c4",
+        "c5",
+        "loaded",
+        "commits",
+        "committedState",
+        "paid",
+        "cellCount",
+        "frameCount",
+        "tupleCount"
+      ],
+      "properties": {
+        "cc": { "$ref": "#/$defs/control" },
+        "stack": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/item" } },
+        "c0": { "type": ["integer", "null"], "minimum": 0, "maximum": 1023 },
+        "c2": { "type": ["integer", "null"], "minimum": 0, "maximum": 1023 },
+        "c4": { "$ref": "#/$defs/index" },
+        "c5": { "$ref": "#/$defs/index" },
+        "loaded": { "type": "array", "maxItems": 1024, "items": { "$ref": "#/$defs/index" } },
+        "commits": { "type": "integer", "minimum": 0, "maximum": 512 },
+        "committedState": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/snapshot" }] },
+        "paid": { "$ref": "#/$defs/decimal" },
+        "cellCount": { "type": "integer", "minimum": 1, "maximum": 2048 },
+        "frameCount": { "type": "integer", "minimum": 0, "maximum": 1024 },
+        "tupleCount": { "type": "integer", "minimum": 0, "maximum": 512 }
+      }
+    },
+    "decoded": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "bits", "args", "refs", "charge"],
+      "properties": {
+        "id": {
+          "enum": [
+            "PUSHINT_4",
+            "PUSHINT_8",
+            "DUP",
+            "SWAP",
+            "DROP",
+            "PUSHNULL",
+            "PUSHREF",
+            "PUSHREFSLICE",
+            "PUSHREFCONT",
+            "CTOS",
+            "LDREF",
+            "LDU",
+            "ENDS",
+            "NEWC",
+            "STU",
+            "STREF",
+            "STSLICE",
+            "ENDC",
+            "SBITREFS",
+            "EXECUTE",
+            "CALLXARGS_1",
+            "RET",
+            "RETALT",
+            "PUSHCTR",
+            "POPCTR",
+            "SAVECTR",
+            "COMMIT",
+            "THROW_SHORT",
+            "TRY",
+            "TUPLE",
+            "INDEX",
+            "UNTUPLE",
+            "DICTUSETREF",
+            "DICTUGETREF",
+            "DICTUMINREF",
+            "DICTUMAXREF",
+            "implicit-jmpref",
+            "implicit-ret"
+          ]
+        },
+        "bits": { "type": "string", "pattern": "^[01]{0,1023}$" },
+        "args": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "type": "integer", "minimum": -128, "maximum": 256 }
+        },
+        "refs": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/index" } },
+        "charge": { "type": "integer", "minimum": 5, "maximum": 1033 }
+      }
+    },
+    "leanValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["int"],
+          "properties": { "int": { "$ref": "#/$defs/decimal" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["null"],
+          "properties": { "null": { "const": true } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nan"],
+          "properties": { "nan": { "const": true } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cell"],
+          "properties": { "cell": { "type": "integer", "minimum": 0, "maximum": 8191 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["slice"],
+          "properties": { "slice": { "type": "integer", "minimum": 0, "maximum": 8191 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["builder"],
+          "properties": { "builder": { "type": "integer", "minimum": 0, "maximum": 8191 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["tuple"],
+          "properties": {
+            "tuple": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/leanValue" } }
+          }
+        }
+      ]
+    },
+    "observation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema",
+        "kind",
+        "vmRaw",
+        "exitCode",
+        "gasConsumed",
+        "gasRemaining",
+        "stack",
+        "cells",
+        "tuples",
+        "liveC4",
+        "liveC5",
+        "committed",
+        "committedState",
+        "commits"
+      ],
+      "properties": {
+        "schema": { "const": "tvm.cells-observation.v1" },
+        "kind": { "const": "halt" },
+        "vmRaw": { "type": "integer", "minimum": -256, "maximum": 255 },
+        "exitCode": { "type": "integer", "minimum": -256, "maximum": 255 },
+        "gasConsumed": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+        "gasRemaining": { "$ref": "#/$defs/decimal" },
+        "stack": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/item" } },
+        "cells": { "type": "array", "minItems": 1, "maxItems": 2048, "items": { "$ref": "#/$defs/cell" } },
+        "tuples": {
+          "type": "array",
+          "maxItems": 512,
+          "items": { "type": "array", "maxItems": 8192, "items": { "$ref": "#/$defs/item" } }
+        },
+        "liveC4": { "$ref": "#/$defs/index" },
+        "liveC5": { "$ref": "#/$defs/index" },
+        "committed": { "type": "boolean" },
+        "committedState": { "oneOf": [{ "type": "null" }, { "$ref": "#/$defs/snapshot" }] },
+        "commits": { "type": "integer", "minimum": 0, "maximum": 512 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "committed": { "const": true } }, "required": ["committed"] },
+          "then": { "properties": { "committedState": { "$ref": "#/$defs/snapshot" } } }
+        },
+        {
+          "if": { "properties": { "committed": { "const": false } }, "required": ["committed"] },
+          "then": { "properties": { "committedState": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

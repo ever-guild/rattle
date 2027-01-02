@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "case",
+    "profile",
+    "globalVersion",
+    "environment",
+    "codeBocHex",
+    "stack",
+    "gasLimit",
+    "fuel"
+  ],
+  "properties": {
+    "schema": { "const": "tvm.cells-request.v1" },
+    "case": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,63}$" },
+    "profile": { "const": "cp0-cells-v1" },
+    "globalVersion": { "const": 19 },
+    "environment": { "const": "oracle60-v1" },
+    "codeBocHex": { "type": "string", "pattern": "^(?:[0-9a-f]{2}){1,9000}$" },
+    "stack": { "type": "array", "maxItems": 32, "items": { "$ref": "cells-types.schema.json#/$defs/value" } },
+    "gasLimit": { "type": "string", "pattern": "^(0|[1-9][0-9]{0,18})$" },
+    "fuel": { "type": "integer", "minimum": 1, "maximum": 512 }
+  }
+}

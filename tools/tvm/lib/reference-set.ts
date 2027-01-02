@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { canonical, digest, identity, model, read, requireEvidence } from './data.ts'
 import { checkCase, Divergence, mixedFile, programs } from './mixed.ts'
 import type { Request } from './profile.ts'
+import type { Request as CellsRequest } from './cells/types.ts'
 import type { Capture } from './references.ts'
 import { lock, referenceTools, runReferences } from './sources.ts'
 import { captureFile, type Corpus, vectors } from './vectors.ts'
@@ -17,7 +18,7 @@ export type References = {
 
 const schema = (name: string) => read<object>(join(model, 'schemas', name + '.schema.json'))
 const ajv = new Ajv2020().addSchema(schema('capture'), 'capture.schema.json')
-const valid = ajv.compile<References>(schema('references'))
+export const validReferences = ajv.compile<References>(schema('references'))
 
 // A recorded runner invocation belongs to one exact request, including
 // the case name, fuel and gas limit. Never reuse an equivalent payload.
@@ -29,15 +30,21 @@ export function pinned(input: Request): References | undefined {
     return { schema: 'tvm.references.v1', origin: 'pinned', binaries, adapterSha256, runs: [captures[name]] }
 }
 
-export function captureAll(
-    inputs: Request[],
+export function captureAll<T extends Request | CellsRequest>(
+    inputs: T[],
     sources: string,
     fift?: string,
-    validate?: (input: Request, record: Capture) => void
+    validate?: (input: T, record: Capture) => void
 ): References {
     const dir = resolve(sources)
     const tools = referenceTools(dir, fift)
-    const adapterSha256 = digest(tools.adapter)
+    requireEvidence(
+        inputs.length > 0 && inputs.every((x) => x.profile === inputs[0].profile),
+        'Mixed or empty reference set'
+    )
+    const adapter =
+        inputs[0].profile === 'cp0-cells-v1' ? join(model, 'reference/lean/Cells.lean') : tools.adapter
+    const adapterSha256 = digest(adapter)
     const runs = inputs.map((input) => {
         const record = runReferences(tools, input)
         validate?.(input, record)
@@ -45,14 +52,14 @@ export function captureAll(
     })
     const after = referenceTools(dir, fift)
     requireEvidence(
-        canonical(after.paths) === canonical(tools.paths) && digest(tools.adapter) === adapterSha256,
+        canonical(after.paths) === canonical(tools.paths) && digest(adapter) === adapterSha256,
         'Reference tools changed during capture'
     )
     return { schema: 'tvm.references.v1', origin: 'fresh', binaries: tools.paths, adapterSha256, runs }
 }
 
 export function readReferences(value: unknown, inputs: Request[], fift?: string): References {
-    requireEvidence(valid(value) && value.runs.length === inputs.length, 'Incomplete reference set')
+    requireEvidence(validReferences(value) && value.runs.length === inputs.length, 'Incomplete reference set')
     requireEvidence(
         value.adapterSha256 === digest(join(model, 'reference/lean/Runner.lean')) &&
             value.binaries.lean === lock.lean.leanSha256 &&

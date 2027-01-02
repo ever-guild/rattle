@@ -6,6 +6,10 @@ The instruction table uses the [donor catalogue](https://github.com/ton-blockcha
 
 The [origin map](origins.json) identifies the external Lean handlers for each selected instruction variant
 
+The [cell origin map](fixtures/cp0-cells-v1/origins.json) identifies the Lean and TON implementations and the corresponding AnTT definitions for 36 CP0 variants and the two implicit transitions
+
+The [cell adapter](../tools/tvm/lib/cells/boc.ts) uses [@ton/core 0.63.1](https://www.npmjs.com/package/@ton/core/v/0.63.1) with [@ton/crypto 3.3.0](https://www.npmjs.com/package/@ton/crypto/v/3.3.0) under the MIT license to check ordinary cell descriptors, depths and representation hashes
+
 The reference job uses separate checkouts of the donor and [TON](https://github.com/ton-blockchain/ton/tree/0488cdb7cd63d23a7b06df1d0ff009195c5f335d)
 
 The checkout and build products of TON, Fift and Lean stay outside the distribution

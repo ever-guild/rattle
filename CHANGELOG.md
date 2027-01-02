@@ -13,6 +13,7 @@
 - Rebuild a [linked AnTT step](antt/docs/tooling.md#antt-interface-for-a-build-in-steps) when its inputs change. AnTT refuses an archive and record from different builds
 - AnTT [reports the missing set](https://github.com/ever-guild/rattle/issues/99) when a host calls a tactic through a broken import
 - Checked [four prepaid jobs](tools/contracts/README.md#check-metered-jobs) in every completion order on two AVM stands. AnTT checks the price against the Wasm function for every `u32` input
+- [Prove a TVM call restores its data registers](tvm-model/README.md#prove-an-ordinary-cell-run) and [verify ordinary cell runs offline](tvm-model/README.md#qualify-ordinary-cells) across 90 programs with slices, builders, tuples, dictionaries and exception handlers
 - [Prove a complete TVM arithmetic run](tvm-model/README.md#prove-and-verify-one-run) from its code cell through gas, halt and commit. [Verify the arithmetic receipt](tvm-model/README.md#qualify-the-arithmetic-profile) offline for 12 of 919 CP0 instructions
 - Proved [which step the TVM interpreter takes](tvm-model/CLAIM.md#reachable-steps) for every reachable state in the 12-instruction arithmetic profile, including faults and gas exhaustion. [Check and replay the steps](tvm-model/README.md#check-reachable-steps) for a saved program
 - Use the [agent prompts](docs/llms.txt) to compare builds of the [same Telegram game](docs/sample.spec.md) or [find a lending pool discrepancy](tools/tolk/README.md#reconcile-a-lending-pool) that leaves the net balance unchanged

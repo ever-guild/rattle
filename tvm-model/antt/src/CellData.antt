@@ -1,0 +1,122 @@
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌-◌, ◌^◌, ◌<◌
+from native.Bool use eqb, leb, ltb
+from native.Nat use add-sub_cancel_left
+from native.Int use ℤ, of_nat, up, down
+from native.List use length, get_elem?, take, drop
+from std.List use [], ◌∷◌, ◌++◌, reverse
+from std.Bool use cond, ◌&&◌
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+from tvm.CellHeap use Row, Cursor, at, read, row, concatenate
+from tvm.CellBits use read-prefix, read-tail, pack-prefix, pack-tail
+from tvm.CellState use
+    State, Stack, Item, number, cell, slice, builder, tuple, Action, put, fault, outside, charge, create, load
+
+abbrev pub prefix : ℕ → Row → ℕ
+prefix n b = read-prefix (b.width - n) b.bits
+
+abbrev pub tail : ℕ → Row → Row
+tail n b = row (b.width - n) (read-tail (b.width - n) b.bits) b.refs
+
+-- Appending data preserves both the unsigned first field (including its
+-- leading zeroes) and the remaining bits and references in order.
+pub store-load : (n x : ℕ) (b : Row) → b.bits < 2 ^ b.width →
+    let s = concatenate (row n x []) b in
+    (prefix n s ≡ x) × (tail n s ≡ b)
+store-load n x b h =
+    rw (add-sub_cancel_left n b.width) (pack-prefix b.width x b.bits h, rw (pack-tail b.width x b.bits h) refl)
+
+pub ref-order : (a b : Row) → (concatenate a b).refs ≡ a.refs ++ b.refs
+ref-order _ _ = refl
+
+abbrev pub from-slice : State → Stack → (Cursor → Row → Stack → Action) → Action
+from-slice s [] _ = fault 2 s
+from-slice s (slice v ∷ xs) k = elim (read s.heap v) [
+    none ↦ outside | some b ↦ k v b xs
+    ]
+from-slice s _ _ = fault 7 s
+
+abbrev pub read-uint : ℕ → State → Action
+read-uint n s = from-slice s s.stack (λ v b xs.
+    cond (leb n b.width)
+        (put s (slice (at v.cell (v.bit + n) v.ref) ∷ number (of_nat (prefix n b)) ∷ xs))
+        (fault 9 s))
+
+abbrev pub read-ref : State → Action
+read-ref s = from-slice s s.stack (λ v b xs. elim b.refs [
+    [] ↦ fault 9 s
+  | i ∷ _ ↦ put s (slice (at v.cell v.bit (suc v.ref)) ∷ cell i ∷ xs)
+  ])
+
+abbrev pub check-end : State → Action
+check-end s = from-slice s s.stack (λ _ b xs.
+    cond (eqb b.width 0 && eqb (length b.refs) 0) (put s xs) (fault 9 s))
+
+abbrev pub sizes : State → Action
+sizes s = from-slice s s.stack (λ _ b xs.
+    put s (number (of_nat (length b.refs)) ∷ number (of_nat b.width) ∷ xs))
+
+abbrev pub to-slice : ℕ → State → Stack → Action
+to-slice _ s [] = fault 2 s
+to-slice limit s (cell i ∷ xs) = load limit s i (λ t. put t (slice (at i 0 0) ∷ xs))
+to-slice _ s _ = fault 7 s
+
+abbrev pub end-cell : ℕ → State → Stack → Action
+end-cell _ s [] = fault 2 s
+end-cell limit s (builder b ∷ xs) = create limit s b (λ t i. put t (cell i ∷ xs))
+end-cell _ s _ = fault 7 s
+
+abbrev pub append : State → Row → Row → Stack → Action
+append s b r xs =
+    let result = concatenate b r in
+    cond (leb result.width 1023 && leb (length result.refs) 4)
+        (put s (builder result ∷ xs)) (fault 8 s)
+
+abbrev pub write-uint : ℕ → State → Row → Stack → ℤ → Action
+write-uint n s b xs x =
+    cond (eqb (down x) 0 && ltb (up x) (2 ^ n)) (append s b (row n (up x) []) xs) (fault 5 s)
+
+abbrev pub write : State → Stack → (Row → Item → Stack → Action) → Action
+write s [] _ = fault 2 s
+write s [ _ ] _ = fault 2 s
+write _ (builder b ∷ v ∷ xs) k = k b v xs
+write s _ _ = fault 7 s
+
+abbrev pub write-field : ℕ → State → Row → Item → Stack → Action
+write-field n s b (number x) xs =
+    cond (leb (b.width + n) 1023) (write-uint n s b xs x) (fault 8 s)
+write-field _ s _ _ _ = fault 7 s
+
+abbrev pub write-ref : State → Row → Item → Stack → Action
+write-ref s b (cell i) xs = append s b (row 0 0 [ i ]) xs
+write-ref s _ _ _ = fault 7 s
+
+abbrev pub write-slice : State → Row → Item → Stack → Action
+write-slice s b (slice v) xs = elim (read s.heap v) [
+    none ↦ outside | some r ↦ append s b r xs
+    ]
+write-slice s _ _ _ = fault 7 s
+
+abbrev pub pack-tuple : ℕ → ℕ → State → Action
+pack-tuple limit n s =
+    cond (leb n (length s.stack))
+        (charge limit s n (λ t. put
+            (record t { tuples = t.tuples ++ [ reverse (take n t.stack) ] })
+            (tuple (length t.tuples) ∷ drop n t.stack)))
+        (fault 2 s)
+
+abbrev pub tuple-args : State → Stack → (Stack → Stack → Action) → Action
+tuple-args s [] _ = fault 2 s
+tuple-args s (tuple i ∷ xs) k = elim (get_elem? s.tuples i) [
+    some vs ↦ k vs xs | none ↦ outside
+    ]
+tuple-args s _ _ = fault 7 s
+
+abbrev pub project : ℕ → State → Action
+project n s = tuple-args s s.stack (λ vs xs. elim (get_elem? vs n) [
+    none ↦ fault 5 s | some v ↦ put s (v ∷ xs)
+    ])
+
+abbrev pub expand : ℕ → ℕ → State → Action
+expand limit n s = tuple-args s s.stack (λ vs xs.
+    cond (eqb n (length vs)) (charge limit s n (λ t. put t (reverse vs ++ xs))) (fault 7 s))

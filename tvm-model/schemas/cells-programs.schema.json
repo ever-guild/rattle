@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "array",
+  "minItems": 90,
+  "maxItems": 90,
+  "uniqueItems": true,
+  "items": {
+    "$ref": "cells-request.schema.json"
+  }
+}

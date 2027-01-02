@@ -1,0 +1,1362 @@
+{
+  "schema": "tvm.references.v1",
+  "origin": "pinned",
+  "binaries": {
+    "lean": "8fadc3ed92cc9decb94c96ee9c0876e91e03a3a5e69138f32114f02789e2766c",
+    "lake": "5f3828d1d1977654cf5602c40ac4ee52b64f7dcf34d64c5877d7b7d2d3616344",
+    "fift": "319e15f341b567a0a461702d9904ad0b5f9a8e38ce3463aa62ca766f007a7609"
+  },
+  "adapterSha256": "be7df501e6361ed5f4d4dd10666a4ec856059505cd9862e66d3bb0ef0693415f",
+  "runs": [
+    {
+      "inputSha256": "b4c866427af1d14b1a27f60517aa972a0e3dd567e67fd9d3359859c252fa6496",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"5\",\"gasRemaining\":\"999995\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-1},\"steps\":2}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t5\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:20:57.657883129][vm.cpp:604]\tsteps: 1 gas: used=5, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "90f95acbe20b04d3057c0c7681feac54cf511fcdb5d153654ff3832da660f376",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t746\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:20:59.480164265][vm.cpp:604]\tsteps: 7 gas: used=746, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "51db5dec2237239156e2b89f38cc7464e6e9c39f4baf62f665603a09d752cef6",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t746\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:01.383937067][vm.cpp:604]\tsteps: 7 gas: used=746, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "578876a3d9df3adc76587ee294785f95ef60c1e9a24a633ecc12896eed62f592",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t167\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:03.464612548][vm.cpp:604]\tsteps: 4 gas: used=167, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "1e24a68a5f5a05bf4ce099731a3abd345e965854eb66aa26c7b33646313828e6",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"7\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t746\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:7\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:05.529229859][vm.cpp:604]\tsteps: 7 gas: used=746, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "b63175cb5d2c3c28b8181712743973a59bc9ecd7d717ef9af869dd6ce3ee885c",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"21\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t167\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:21\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:07.546663717][vm.cpp:604]\tsteps: 4 gas: used=167, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "8fd6b5f97d08aac0def35d959d8a66db2666b65504caa52f87ba6dc94b819559",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"8\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t746\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:8\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:09.698131423][vm.cpp:604]\tsteps: 7 gas: used=746, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "c2d2891e09c8ae35425cd32e039be5e1338a0f23bd08dd401ae56e44adc9cec2",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"165\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t167\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:165\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:11.798086190][vm.cpp:604]\tsteps: 4 gas: used=167, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "9a93320c3378a312dc6aa4451040ac2501657140ff3fb5975afb87628b6f1445",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"9\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t746\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:9\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:13.817128234][vm.cpp:604]\tsteps: 7 gas: used=746, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "9fb5f379673084edbede9cb012606119b4794a8f4b1e481f586dff8065a2201d",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"266\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t167\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:266\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:16.205296782][vm.cpp:604]\tsteps: 4 gas: used=167, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "557035cb953a818230ba13ce7916950819cface68344d906edbd67eb9b460a7c",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"746\",\"gasRemaining\":\"999254\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1023\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t746\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:1023\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:18.341672004][vm.cpp:604]\tsteps: 7 gas: used=746, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "a6ec73003186284c1ef7350fe53c8182780c06c391a81623148f66db6f66edd2",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"115792089237316195423570985008687907853269984665640564039457584007913129639935\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t167\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:115792089237316195423570985008687907853269984665640564039457584007913129639935\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:20.260685696][vm.cpp:604]\tsteps: 4 gas: used=167, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "1b926d6b56c064d0d2a94d3a3ccd90432e97c0f97a1a7574d2e499f653407bd9",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"167\",\"gasRemaining\":\"999833\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"},{\"cell\":0},{\"slice\":1}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101020100070001012a0100012b\"],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t167\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tslice:0174bd7bb8e8fb7a983945bc6080b3c26ce46ba799e16b31d1ecde4d96728eb8\nSTACK\t1\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nSTACK\t2\tint:4\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:22.549226297][vm.cpp:604]\tsteps: 4 gas: used=167, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "e78150016e9a7da33ef35ca35bbfccd2abb38d78c92d9b354397be508a5b6c6c",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"41\",\"gasRemaining\":\"999959\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1}],\"stackCells\":[\"b5ee9c720101010100820000ffaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab\",\"b5ee9c720101010100820000ff0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001\"],\"vmRaw\":-1},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t41\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tcell:ba038d924da0b42c447662e6b8a53f15889ebdf9d3b2f01dbf942c29bc489871\nSTACK\t1\tcell:a65708f99bc01262955d33996fd1ad52604c33f5b9234455b28d1be02844bb95\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:25.685990908][vm.cpp:604]\tsteps: 3 gas: used=41, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "132173999055b22171800ae35dff740cea77f2391abf295fecc0390b9d368584",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"159\",\"gasRemaining\":\"999841\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t159\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:28.534878671][vm.cpp:604]\tsteps: 4 gas: used=159, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "a463d690089591b69e1b03ef10dc9ba2f40a3f0d559a6b3e51db6e78bcdf2844",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"177\",\"gasRemaining\":\"999823\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t177\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\nSTACK\t1\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:31.218980251][vm.cpp:604]\tsteps: 5 gas: used=177, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "8d4d3ffb892d0427ee93dbb8cbd8e55d04adfd3378a9e43b3d82106bdd587a73",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"195\",\"gasRemaining\":\"999805\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1},{\"cell\":2}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101010100030000012b\",\"b5ee9c720101010100040000038540\"],\"vmRaw\":-1},\"steps\":7}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t195\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tcell:82a488f4ee6efb3b8b3bb1f5d2de7d7b505b3f041731aae14930ef56ba2adfcb\nSTACK\t1\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\nSTACK\t2\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:33.615273111][vm.cpp:604]\tsteps: 6 gas: used=195, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "c10a9038f6a8fb9d2cf2c6638fe64ccc5ea223c1518d07bc7b3c2b3a1c5af4eb",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"213\",\"gasRemaining\":\"999787\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1},{\"cell\":2},{\"cell\":3}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c720101010100030000012b\",\"b5ee9c720101010100040000038540\",\"b5ee9c72010101010002000000\"],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t213\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t4\nSTACK\t0\tcell:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nSTACK\t1\tcell:82a488f4ee6efb3b8b3bb1f5d2de7d7b505b3f041731aae14930ef56ba2adfcb\nSTACK\t2\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\nSTACK\t3\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:36.021130481][vm.cpp:604]\tsteps: 7 gas: used=213, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "18044f72b12104052f7a31dac60d012e2a736671cb8806227d49e278c0d7718d",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"166\",\"gasRemaining\":\"999834\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"slice\":0},{\"slice\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t166\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tslice:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nSTACK\t1\tslice:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:38.606419315][vm.cpp:604]\tsteps: 3 gas: used=166, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "f150d012a25bbf48068fecdb817fd2b546ba604d900d4b1a6dbe67da255218fa",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"246\",\"gasRemaining\":\"999754\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"9\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t246\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:9\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:40.694755674][vm.cpp:604]\tsteps: 7 gas: used=246, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "5e96ef55b92ed9697dd201d911f72e5b1cd7b15247de44fabeaf8c43486df7e8",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"613\",\"gasRemaining\":\"999387\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c7201010301000a000200010200012b0001c0\"],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t613\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:ee6513730cb98bd3d3c3d2873355111512f778acc55856f9bcc382e23fc96ec0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:42.876264770][vm.cpp:604]\tsteps: 7 gas: used=613, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "67f3dc9acc41929741edac2dac91c67d10c6c6e8398b295cf4bdcf5306c8da25",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"801\",\"gasRemaining\":\"999199\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"5\"},{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":12}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t801\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nSTACK\t1\tint:5\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:45.056568834][vm.cpp:604]\tsteps: 11 gas: used=801, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "db099425e5b410fffe963882110e773bbfe1cf46dc8c539804ae654bdc3ac640",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"builder\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t67\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tbuilder:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:47.295655482][vm.cpp:604]\tsteps: 4 gas: used=67, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "aa980bc623385f890986fa6aafb043e2e646cb4d4ab0e9208b497042dfb5d7b9",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"567\",\"gasRemaining\":\"999433\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010022000040ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t567\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:ee88b8c9d151c3d1245782317d9856dbe9e50b36765434e2a8a8d36a8ad5e3d1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:49.754655291][vm.cpp:604]\tsteps: 4 gas: used=567, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "1c8c457588948c6fb81b7b036aa5443c2eb0f68bd979c98676ed083429ab6e9b",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":8,\"gasConsumed\":\"248\",\"gasRemaining\":\"999752\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-9},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t8\nGAS\t248\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:51.839398846][vm.cpp:604]\tsteps: 6 gas: used=248, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "d37ac066030c2fe6ffad8b1fbc1e8c13f8f55239a1ce61194b9880e47bcc8075",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":8,\"gasConsumed\":\"240\",\"gasRemaining\":\"999760\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-9},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t8\nGAS\t240\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:54.058561391][vm.cpp:604]\tsteps: 6 gas: used=240, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "102deccd2f91f5f19721ea5b77e38a64596c742799143dbdf9f4e2dc27c9c502",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"194\",\"gasRemaining\":\"999806\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t9\nGAS\t194\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:55.976940122][vm.cpp:604]\tsteps: 3 gas: used=194, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "fa3bee344d72ad34caec20ecd7be5a811c905be56bb4b78f4e9ff1f9e3217700",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t9\nGAS\t186\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:21:57.998657168][vm.cpp:604]\tsteps: 3 gas: used=186, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "f6d839bfb11697bebfba3a6a8fdc710bc1fddd29740033df82b478ab4bc3acd2",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t9\nGAS\t186\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:00.143761064][vm.cpp:604]\tsteps: 3 gas: used=186, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "3ae90673c19f0de13b335e39b121ec8bea63f7d81b6746bc8b72a8b7b0499116",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":9,\"gasConsumed\":\"186\",\"gasRemaining\":\"999814\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-10},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t9\nGAS\t186\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:02.283907966][vm.cpp:604]\tsteps: 3 gas: used=186, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "bce927998ca78447524e7905abb2d0d68cc377566bb40ea60aef1ef1243426de",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"112\",\"gasRemaining\":\"999888\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-6},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t5\nGAS\t112\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:04.574662618][vm.cpp:604]\tsteps: 4 gas: used=112, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "0750771da0f2f24546ebbf7d57a3f4a2889832e6dd2bf18407c1b9a6586b9ede",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"86\",\"gasRemaining\":\"999914\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-3},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t2\nGAS\t86\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:06.791372688][vm.cpp:604]\tsteps: 3 gas: used=86, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "59b67b3d93f26065aec487041173fc3db745200da925e1207d42e3b094b49b2e",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"86\",\"gasRemaining\":\"999914\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t7\nGAS\t86\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:08.958297931][vm.cpp:604]\tsteps: 3 gas: used=86, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "7ee83df0da42e929ddbc5ea199b6b5d2453e92ecbf61c86c167bb9a4b9fd66cc",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"18\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"18\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":1}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t18\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:18\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:11.015840158][vm.cpp:604]\tsteps: 2 gas: used=18, max=17, limit=17, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "4726c30d34b991677684878bdf826dc1856f446e6ce0ad04a4449cfecb9c5a9b",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"118\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"118\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":1}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t118\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:118\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:13.072617046][vm.cpp:604]\tsteps: 2 gas: used=118, max=117, limit=117, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "12b11f5e058f4c428a0e1659603af4c6b0d4076eed2db1fcf1fdb55e9044aaa2",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"136\",\"gasRemaining\":\"-18\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"136\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":2}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t136\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:136\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:15.285210964][vm.cpp:604]\tsteps: 3 gas: used=136, max=118, limit=118, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "17cc82999576beaa4739459a227a61fc280eb694eb8aa9e9a56cadedd7b5b641",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"161\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"161\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":2}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t161\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:161\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:17.181621921][vm.cpp:604]\tsteps: 3 gas: used=161, max=160, limit=160, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "6e0a895ecc188864266be9d4469b6bba82211d779df7eb31ab9486ec7e146349",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"166\",\"gasRemaining\":\"-5\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"166\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t166\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:166\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:19.360498505][vm.cpp:604]\tsteps: 4 gas: used=166, max=161, limit=161, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "968cc856e7327ff278bad876b976d5647ccb286aad346b58a332f4d475b4a49a",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"166\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"166\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t166\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:166\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:21.399849829][vm.cpp:604]\tsteps: 4 gas: used=166, max=165, limit=165, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "436bd0bbe577fd0acc47dbbd5870f42461d2bd0ee515bcaa44e5ad09ccb0d8e6",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"166\",\"gasRemaining\":\"0\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"slice\":0},{\"slice\":0}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t166\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tslice:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\nSTACK\t1\tslice:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:23.319064665][vm.cpp:604]\tsteps: 3 gas: used=166, max=166, limit=166, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "f736b307fa8f511df4c06fa8f5c3523606999f9472c950faf1ee1275484eab52",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"536\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"536\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":2}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t536\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:536\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:25.261817820][vm.cpp:604]\tsteps: 3 gas: used=536, max=535, limit=535, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "859e3b6e1916b7dce2a43737b6a758907922314a9029c7d0081c607b1796be4d",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"541\",\"gasRemaining\":\"-5\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"541\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t541\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:541\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:27.371358509][vm.cpp:604]\tsteps: 4 gas: used=541, max=536, limit=536, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "c0caeef259d4ab73a8ec31bdb2809271a43cd6a02b57c6afcca6d9c1367f1bdc",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"541\",\"gasRemaining\":\"0\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010002000000\"],\"vmRaw\":-1},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t541\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:29.507178470][vm.cpp:604]\tsteps: 3 gas: used=541, max=541, limit=541, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "d112cd3921a1755fc7bc9ad5c55490a3afea097c8461d6ce675886599939de0f",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"76\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"76\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":1}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t76\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:76\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:31.402525690][vm.cpp:604]\tsteps: 2 gas: used=76, max=75, limit=75, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "9bebe5691814829263802cbd424dbc1117ce586753d1310da85568b286b61cd7",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"279\",\"gasRemaining\":\"999721\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"},{\"int\":\"3\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":7}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t279\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tint:3\nSTACK\t1\tint:2\nSTACK\t2\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:33.594641905][vm.cpp:604]\tsteps: 6 gas: used=279, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "cab46b45dc58051b77378c099047c5203f8e915ec5ee02bae1ba76916bd0d10e",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"277\",\"gasRemaining\":\"999723\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t277\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:36.166788393][vm.cpp:604]\tsteps: 5 gas: used=277, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "0d640f1d439378ab26609632dbaeb5cd396f212763f20947a3763c1b5fd1f071",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"344\",\"gasRemaining\":\"999656\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":10}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t344\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:2\nSTACK\t1\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:38.610607498][vm.cpp:604]\tsteps: 9 gas: used=344, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "5e554bb7d9ae996366cfa729c3b8bdf7738a4f6e95bedb5236a811d45dc439a0",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"208\",\"gasRemaining\":\"999792\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"},{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t208\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:2\nSTACK\t1\tint:4\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:40.897901630][vm.cpp:604]\tsteps: 7 gas: used=208, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "9954ebc16e4ab8ca573b0bf40af40de9f8edb51dd32ea4761b863f2139d5b9d3",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"208\",\"gasRemaining\":\"999792\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"4\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t208\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:4\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:42.999935357][vm.cpp:604]\tsteps: 7 gas: used=208, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "93284fbf041036afa988c123eab000d305150290a2a6f7f3d24e87019065d151",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"194\",\"gasRemaining\":\"999806\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-3},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t2\nGAS\t194\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:45.288099596][vm.cpp:604]\tsteps: 3 gas: used=194, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "9d265408eb2a72899a9e8474416775c02417b874d7d3a88eeaac17348a5df609",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":2,\"gasConsumed\":\"199\",\"gasRemaining\":\"999801\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-3},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t2\nGAS\t199\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:47.482351476][vm.cpp:604]\tsteps: 4 gas: used=199, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "973961fc079232044dd9294a07f11794a01fc263044c356630e809eaa9e9bd37",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"162\",\"gasRemaining\":\"999838\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-2},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t1\nGAS\t162\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:49.460602741][vm.cpp:604]\tsteps: 3 gas: used=162, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "3a6fea3d53f12075135205d5a4c7443c44736b9df5d8279814bdabc7043871c9",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010003000001c0\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"382\",\"gasRemaining\":\"999618\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010003000001c0\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":1}],\"stackCells\":[\"b5ee9c72010101010003000001c0\",\"b5ee9c72010101010002000000\"],\"vmRaw\":-1},\"steps\":15}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t382\nC4\t7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tcell:96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nSTACK\t1\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:51.441428281][vm.cpp:604]\tsteps: 14 gas: used=382, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "f2a1c3d94b3ac835ac64ee93aff82d98e281a556a594fb99102bd605617b1310",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010003000001c0\",\"c5\":\"b5ee9c720101010100030000012b\"},\"exitCode\":7,\"gasConsumed\":\"234\",\"gasRemaining\":\"999766\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c720101010100040000038540\",\"liveC5\":\"b5ee9c720101010100030000012b\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":9}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t7\nGAS\t234\nC4\t7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nC5\t1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:53.478046037][vm.cpp:604]\tsteps: 8 gas: used=234, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "fd7bf5f1a566e56e75024f6c92d280caaa45f6189fb294e954e0ae3e2951979f",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"120\",\"gasRemaining\":\"999880\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010003000001c0\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t7\nGAS\t120\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:55.374100684][vm.cpp:604]\tsteps: 3 gas: used=120, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "072891740ef80b34a468754dfd1d4439dc717d2d522ef31c1f826386cba5fc1f",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010003000001c0\"},\"exitCode\":0,\"gasConsumed\":\"75\",\"gasRemaining\":\"999925\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010003000001c0\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t75\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nDEPTH\t0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:22:57.866142330][vm.cpp:604]\tsteps: 4 gas: used=75, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "1c714f0f9bc5fbaf9973001a9849d050289f6759c809505cf9c6a9eaae6d10f1",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"76\",\"gasRemaining\":\"999924\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":2}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t76\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:00.703330714][vm.cpp:604]\tsteps: 1 gas: used=76, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "4b5596ad3977d418510b47d272adb279e9e48fc50ea933c4dbed018d9e69c225",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"76\",\"gasRemaining\":\"999924\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-2},\"steps\":2}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t1\nGAS\t76\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:04.618441622][vm.cpp:604]\tsteps: 1 gas: used=76, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "38c1686a63b78017f1cfd9474cacc284d93baf13f377235bd85503e430fba0be",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"384\",\"gasRemaining\":\"999616\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"63\"},{\"int\":\"0\"},{\"int\":\"1\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":9}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t384\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tint:1\nSTACK\t1\tint:0\nSTACK\t2\tint:63\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:07.941301668][vm.cpp:604]\tsteps: 8 gas: used=384, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "0bf568f85e63cbcd0ce6c686ec46b2a2db730f17594749a6dd1dc6bd3b88b218",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"308\",\"gasRemaining\":\"999692\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"},{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t308\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:2\nSTACK\t1\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:11.920835966][vm.cpp:604]\tsteps: 7 gas: used=308, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "15cbfe25570ff4db1993c424deaa4b3fb50e62535454ac72faf58bb91aea7309",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"704\",\"gasRemaining\":\"999296\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"},{\"int\":\"9\"},{\"int\":\"4\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":12}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t704\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tint:4\nSTACK\t1\tint:9\nSTACK\t2\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:15.589115658][vm.cpp:604]\tsteps: 11 gas: used=704, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "9ab8d0741aa72d6f35362c87b8d9792371a1b75281f2e9df2fd2a6666911c38c",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"179\",\"gasRemaining\":\"999821\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"-128\"},{\"null\":true},{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":9}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t179\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nSTACK\t1\tnull\nSTACK\t2\tint:-128\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:19.259406325][vm.cpp:604]\tsteps: 8 gas: used=179, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "43a8ff84cb961a39411992e7abda90c8fe7dde65b84e24b9172b38d365442d26",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"123\",\"gasRemaining\":\"999877\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"tuple\":[{\"tuple\":[{\"tuple\":[]},{\"int\":\"-1\"},{\"null\":true}]}]}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":7}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t123\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\ttuple[1]{tuple[3]{tuple[0]{},int:-1,null}}\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:22.882458790][vm.cpp:604]\tsteps: 6 gas: used=123, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "6efba3a3d18ae7bc266b61ef37c0e3a7d27440bc5278f8c17fc01966a2ba0150",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"95\",\"gasRemaining\":\"999905\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t95\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:2\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:25.067176921][vm.cpp:604]\tsteps: 5 gas: used=95, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "ff5d829994a282531c108f707dedec0370d782d41de5196eef847675b4a11f9e",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"121\",\"gasRemaining\":\"999879\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-6},\"steps\":4}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t5\nGAS\t121\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:27.960705715][vm.cpp:604]\tsteps: 4 gas: used=121, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "bef541fca2f4a18b32740f10112e52512039c30cd332b115fd620309c7bfaf0e",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":7,\"gasConsumed\":\"102\",\"gasRemaining\":\"999898\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-8},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t7\nGAS\t102\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:31.052064974][vm.cpp:604]\tsteps: 3 gas: used=102, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "587555c70d9f1ea3c6f33864d502f75bbfcc58e8dcfb936996213bb060c861ee",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"33\",\"gasRemaining\":\"999967\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"tuple\":[{\"int\":\"-9\"},{\"null\":true}]}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t33\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\ttuple[2]{int:-9,null}\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:34.062112579][vm.cpp:604]\tsteps: 2 gas: used=33, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "08670073e9fb5f0bc444bfda35fe071c98b6776dadde94289e2540dfb048e160",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"85\",\"gasRemaining\":\"999915\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t85\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:38.520970236][vm.cpp:604]\tsteps: 5 gas: used=85, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "d17092cdd58a9f843ab517b2d2dd1684da76d111797d9e1037b6038790250db3",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"783\",\"gasRemaining\":\"999217\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":11}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t783\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:-1\nSTACK\t1\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:42.330636408][vm.cpp:604]\tsteps: 10 gas: used=783, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "272e82cb41a5f933347bf5e447b59b53a8347cfa21f57a0e56210da7f9fc3e3b",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"783\",\"gasRemaining\":\"999217\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":11}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t783\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:46.266199946][vm.cpp:604]\tsteps: 10 gas: used=783, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "0eb16b1a8108f1b47f7d8e0c2dbf0b07deb5c9c75f6d9b0dc516c8a9a310fb1f",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"1283\",\"gasRemaining\":\"998717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010102010007000101580100012b\"],\"vmRaw\":-1},\"steps\":11}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t1283\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:107ab3c260065c76939ddabee92d4d9e7dc15d10be80c99afd9101dfefc1c0da\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:51.400757333][vm.cpp:604]\tsteps: 10 gas: used=1283, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "a19b531ff161f0e83097cf6eb3e7f30722d377bfa978307962410da9fa696637",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2283\",\"gasRemaining\":\"997717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c7201010501001300020120010201012003010120040001c000012b\"],\"vmRaw\":-1},\"steps\":11}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t2283\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:4ad2c43958303d7ec4968047df6d4279cb47192501db4599ed5b6da6f46c2638\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:56.060884416][vm.cpp:604]\tsteps: 10 gas: used=2283, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "80b9fddf10103f44287222a0e2faa842d669f8f4a88a7a852047f1e098694f9f",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2527\",\"gasRemaining\":\"997473\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"0\"},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":13}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t2527\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tint:-1\nSTACK\t1\tint:0\nSTACK\t2\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:23:59.373690793][vm.cpp:604]\tsteps: 12 gas: used=2527, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "b02f23f215686af0c3d6a659e9736e008ae13359fa278a7d02a9e4769bababe2",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2527\",\"gasRemaining\":\"997473\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"1\"},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t2527\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t3\nSTACK\t0\tint:-1\nSTACK\t1\tint:1\nSTACK\t2\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:02.856899555][vm.cpp:604]\tsteps: 12 gas: used=2527, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "14b37a97060ab8fa844f49e6976a25b0c40b00f5216bea78c7fb254be7d77e49",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"3843\",\"gasRemaining\":\"996157\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100040000038540\"],\"vmRaw\":-1},\"steps\":19}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t3843\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:-1\nSTACK\t1\tcell:82a488f4ee6efb3b8b3bb1f5d2de7d7b505b3f041731aae14930ef56ba2adfcb\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:05.686580154][vm.cpp:604]\tsteps: 18 gas: used=3843, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "f1099b52268f9ce1d5a3c3b14aeb3d14dfc75c787c8fecf1e00886a35c76263c",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":5,\"gasConsumed\":\"148\",\"gasRemaining\":\"999852\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-6},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t5\nGAS\t148\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:08.960686336][vm.cpp:604]\tsteps: 6 gas: used=148, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "6be979f10c3b7ffe1bc8a67d6011eeb5056cf5694ba712f7b459096270026ec5",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":10,\"gasConsumed\":\"230\",\"gasRemaining\":\"999770\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-11},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t10\nGAS\t230\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:12.178240211][vm.cpp:604]\tsteps: 5 gas: used=230, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "70f2e04b0efd5ba1aa6d0a3cd68ca158fe8d1d5a5fd0149a58a45d934527fc59",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t960\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:-1\nSTACK\t1\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:15.652818485][vm.cpp:604]\tsteps: 12 gas: used=960, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "ea91b00c4b3e858dfb7621c6368a1ed6c519ca637f0d45d0165bd9e892302fd5",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t960\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:-1\nSTACK\t1\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:18.243550303][vm.cpp:604]\tsteps: 12 gas: used=960, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "3a390c6c8af6d68d5bec1ffb39651deacaa36ab497f861e18d631bd74004d3c1",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"960\",\"gasRemaining\":\"999040\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"int\":\"-1\"}],\"stackCells\":[\"b5ee9c720101010100030000012b\"],\"vmRaw\":-1},\"steps\":13}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t960\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:-1\nSTACK\t1\tcell:1864b69a61a16f7f0bb64383194fbada1f29e8e04c67a6cbc4f8c3b0d8c1c808\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:20.586585971][vm.cpp:604]\tsteps: 12 gas: used=960, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "e376aa9602dff924ad5ead085aa9b446cef4b9c5e318807e480beb97256b4902",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"2283\",\"gasRemaining\":\"997717\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0}],\"stackCells\":[\"b5ee9c72010105010013000201200102010120030101200400012b0001c0\"],\"vmRaw\":-1},\"steps\":11}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t2283\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tcell:f0fcc1f3fae74fc82a62b70e9766f813d9ce20638f13865ea3199890d274f977\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:23.182733066][vm.cpp:604]\tsteps: 10 gas: used=2283, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "7b142e2f9d1ba52ff3fec3b5d692f6740b350d9c87bc27ae85dc718fdc103bbc",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"85\",\"gasRemaining\":\"999915\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t85\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:25.437950745][vm.cpp:604]\tsteps: 5 gas: used=85, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "e0baeba607267ce66edeed543359b5c997fb8da54356e3932d3667494b9da052",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t67\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:27.940047870][vm.cpp:604]\tsteps: 4 gas: used=67, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "a5d7cfa7a7af8562fee1eee2410b2705cc71f309d2720c11b3458429b4e67609",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"67\",\"gasRemaining\":\"999933\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t67\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:30.303178094][vm.cpp:604]\tsteps: 4 gas: used=67, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "586316f40e2330d880105d79dbb7e19d1c38f8b2e18857e47a4962eabfcf29b3",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"2278\",\"gasRemaining\":\"-278\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2278\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":9}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t2278\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:2278\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:37.610950414][vm.cpp:604]\tsteps: 10 gas: used=2278, max=2000, limit=2000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "d2a25988f814514e2a32088e2751cdd426ec0ec0060cea7e41e053447f493c18",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"177\",\"gasRemaining\":\"999823\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"cell\":0},{\"cell\":0}],\"stackCells\":[\"b5ee9c72010101010003000001c0\"],\"vmRaw\":-1},\"steps\":6}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t177\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\nSTACK\t1\tcell:7c6c1a965fd501d2938c2c0e06626bdaa3531357016e169070c9ef79c4c46bc0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:40.611849205][vm.cpp:604]\tsteps: 5 gas: used=177, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "06bcff7e53045cfb4140f5db175270ae6e0f420f26bde90d7ee1d83698f0d096",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"342\",\"gasRemaining\":\"999658\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"1\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":19}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t342\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:1\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:43.986466664][vm.cpp:604]\tsteps: 18 gas: used=342, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "057d516852610aea8e62ca78584a47eb7ffc18eea9f8d1376b59f3a201a8c473",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":false,\"committedState\":null,\"exitCode\":-14,\"gasConsumed\":\"64\",\"gasRemaining\":\"-1\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"64\"}],\"stackCells\":[],\"vmRaw\":13},\"steps\":3}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t-14\nGAS\t64\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t1\nSTACK\t0\tint:64\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:47.318212192][vm.cpp:604]\tsteps: 4 gas: used=64, max=63, limit=63, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "7d8fe777ba755f5cef93b4dc879e8d626a0f88c9f318afaf03b2f9dc61799d5d",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":0,\"gasConsumed\":\"358\",\"gasRemaining\":\"999642\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[{\"int\":\"2\"},{\"int\":\"0\"}],\"stackCells\":[],\"vmRaw\":-1},\"steps\":8}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t0\nGAS\t358\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t2\nSTACK\t0\tint:0\nSTACK\t1\tint:2\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:49.956371200][vm.cpp:604]\tsteps: 8 gas: used=358, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    },
+    {
+      "inputSha256": "a61e197bf6e625104851c5fd4d9fa00a343978f4265a4121add0247519a858a5",
+      "lean": {
+        "status": 0,
+        "signal": null,
+        "stdout": "{\"observation\":{\"committed\":true,\"committedState\":{\"c4\":\"b5ee9c72010101010002000000\",\"c5\":\"b5ee9c72010101010002000000\"},\"exitCode\":1,\"gasConsumed\":\"188\",\"gasRemaining\":\"999812\",\"kind\":\"halt\",\"liveC4\":\"b5ee9c72010101010002000000\",\"liveC5\":\"b5ee9c72010101010002000000\",\"schema\":\"tvm.cells-lean.v1\",\"stack\":[],\"stackCells\":[],\"vmRaw\":-2},\"steps\":5}\n",
+        "stderr": ""
+      },
+      "fift": {
+        "status": 0,
+        "signal": null,
+        "stdout": "EXIT\t1\nGAS\t188\nC4\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nC5\t96a296d224f285c67bee93c30f8a309157f0daa35dc5b87e410b78630a09cfc7\nDEPTH\t0\n",
+        "stderr": "\u001b[1;36m[ 3][t 0][2026-12-29 17:24:52.849277807][vm.cpp:604]\tsteps: 4 gas: used=188, max=1000000, limit=1000000, credit=0\u001b[0m\n"
+      }
+    }
+  ]
+}

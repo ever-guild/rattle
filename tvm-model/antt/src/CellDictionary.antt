@@ -1,0 +1,129 @@
+from Prim.Native.Nat use ℕ, ◌^◌, ◌+◌
+from native.Bool use eqb, leb, ltb
+from native.Int use ℤ, up, down, of_nat, neg_succ
+from native.List use length, get_elem?
+from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+from std.Option use Option, some, none
+from tvm.CellHeap use Row
+from tvm.CellLabels use leaf, child, label, branch, select, replace
+from tvm.CellState use
+    State, Stack, Item, cell, number, absent, Action, put, fault, outside, load, create
+
+pub data Query : Type 0 where
+    write : ℕ → Query
+    search : Query
+    edge : Bool → Query
+
+abbrev pub miss : State → Stack → Action
+miss s xs = put s (number (of_nat 0) ∷ xs)
+
+abbrev pub found : Query → State → Stack → ℕ → ℕ → Action
+found (edge _) s xs k v = put s (number (neg_succ 0) ∷ number (of_nat k) ∷ cell v ∷ xs)
+found _ s xs _ v = put s (number (neg_succ 0) ∷ cell v ∷ xs)
+
+abbrev pub by-ref : Query → State → List ℕ → (ℕ → Action) → Action
+by-ref _ _ [ v ] next = next v
+by-ref (write _) _ _ _ = outside
+by-ref _ s _ _ = fault 10 s
+
+abbrev pub store : ℕ → State → Stack → Row → Action
+store limit s xs r = create limit s r (λ t i. put t (cell i ∷ xs))
+
+-- A non-final creation must be affordable: the two reference engines
+-- disagree on exhaustion in the middle of a multi-cell update.
+abbrev pub intermediate : ℕ → State → Row → (State → ℕ → Action) → Action
+intermediate limit s r k = cond (leb (s.paid + 500) limit) (create limit s r k) outside
+
+abbrev pub singleton : ℕ → State → Stack → ℕ → ℕ → Query → Row → ℕ → Action
+singleton limit s xs w k (write v) r old =
+    by-ref (write v) s r.refs (λ prior.
+        cond (eqb old k) (store limit s xs (leaf w k v))
+        (cond (eqb w 1)
+            (intermediate limit s (child prior) (λ t a.
+                intermediate limit t (child v) (λ u b.
+                    store limit u xs (cond (eqb old 0) (branch a b) (branch b a))))) outside))
+singleton _ s xs _ k search r old =
+    cond (eqb k old) (by-ref search s r.refs (found search s xs old)) (miss s xs)
+singleton _ s xs _ _ (edge d) r old = by-ref (edge d) s r.refs (found (edge d) s xs old)
+
+abbrev pub direction : Query → ℕ → Bool
+direction (edge d) _ = d
+direction _ k = eqb k 1
+
+abbrev pub replace-or-read : ℕ → State → Stack → Query → Bool → ℕ → ℕ → ℕ → Action
+replace-or-read limit s xs (write v) d a b _ =
+    intermediate limit s (child v) (λ t i. store limit t xs (replace d a b i))
+replace-or-read _ s xs q d _ _ v = found q s xs (cond d 1 0) v
+
+abbrev pub fork : ℕ → State → Stack → Query → Bool → List ℕ → Action
+fork limit s xs q d [ a, b ] =
+    let i = select d a b in
+    load limit s i (λ t. elim (get_elem? t.heap i) [
+        none ↦ outside
+      | some r ↦ cond (eqb r.width 2 && eqb r.bits 0)
+            (by-ref q t r.refs (replace-or-read limit t xs q d a b)) outside
+    ])
+fork _ _ _ _ _ _ = outside
+
+abbrev pub visit : ℕ → State → Stack → ℕ → Option ℕ → ℕ → Query → Action
+visit limit s xs w none k (write v) = store limit s xs (leaf w k v)
+visit _ s xs _ none _ _ = miss s xs
+visit limit s xs w (some i) k q =
+    load limit s i (λ t. elim (get_elem? t.heap i) [
+        none ↦ outside
+      | some r ↦ cond (eqb w 1 && eqb r.width 2 && eqb r.bits 0)
+            (fork limit t xs q (direction q k) r.refs)
+            (elim (label w r) [ none ↦ outside | some old ↦ singleton limit t xs w k q r old ])
+    ])
+
+pub data Kind : Type 0 where
+    change : Kind
+    find : Kind
+    extreme : Bool → Kind
+
+abbrev pub admitted : ℕ → Bool
+admitted w = eqb w 1 || eqb w 256
+
+abbrev pub fits : ℕ → ℤ → Bool
+fits w k = eqb (down k) 0 && ltb (up k) (2 ^ w)
+
+abbrev pub keyed : Kind → ℕ → State → ℕ → Option ℕ → Stack → Action
+keyed (extreme d) limit s w root xs =
+    cond (admitted w) (visit limit s xs w root 0 (edge d)) outside
+keyed find limit s w root (number k ∷ xs) =
+    cond (admitted w)
+        (cond (fits w k) (visit limit s xs w root (up k) search) (miss s xs)) outside
+keyed change limit s w root (number k ∷ v ∷ xs) =
+    cond (fits w k)
+        (as-value v (λ i. cond (admitted w) (visit limit s xs w root (up k) (write i)) outside))
+        (fault 5 s)
+  where
+    as-value : Item → (ℕ → Action) → Action
+    as-value (cell i) f = f i
+    as-value _ _ = fault 7 s
+keyed _ _ s _ _ _ = fault 7 s
+
+abbrev pub with-root : Kind → ℕ → State → ℕ → Item → Stack → Action
+with-root q limit s w absent xs = keyed q limit s w none xs
+with-root q limit s w (cell i) xs = keyed q limit s w (some i) xs
+with-root _ _ s _ _ _ = fault 7 s
+
+abbrev pub bound : Kind → ℕ
+bound (extreme _) = 256
+bound _ = 1023
+
+abbrev pub args : Kind → ℕ → State → Stack → Action
+args q limit s (number w ∷ root ∷ xs) =
+    cond (eqb (down w) 0 && leb (up w) (bound q))
+        (with-root q limit s (up w) root xs) (fault 5 s)
+args _ _ s _ = fault 7 s
+
+abbrev pub arity : Kind → ℕ
+arity change = 4
+arity find = 3
+arity (extreme _) = 2
+
+abbrev pub apply : Kind → ℕ → State → Action
+apply q limit s =
+    cond (leb (arity q) (length s.stack)) (args q limit s s.stack) (fault 2 s)

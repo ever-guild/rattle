@@ -97,7 +97,7 @@ function collect(paths: string[]) {
     return files
 }
 
-export function closure(tools: Checkers) {
+export function closure(tools: Checkers, conditions = assumptions) {
     checkEvidence()
     const { files, hashes } = sources([])
     const dependencies = collect(producerPaths)
@@ -105,7 +105,7 @@ export function closure(tools: Checkers) {
     return {
         fields: {
             profileSha256: tree(
-                new Map([...collect(profilePaths), ['assumptions.json', Buffer.from(canonical(assumptions))]])
+                new Map([...collect(profilePaths), ['assumptions.json', Buffer.from(canonical(conditions))]])
             ),
             sourcesLockSha256: digest(join(root, 'tvm-model/sources.lock.json')),
             modelTreeSha256: hashes.modelSha256,

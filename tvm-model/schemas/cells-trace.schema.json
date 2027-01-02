@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "before",
+        "after",
+        "instruction",
+        "gasBefore",
+        "gasAfter",
+        "charge",
+        "exception",
+        "kind"
+      ],
+      "properties": {
+        "index": { "type": "integer", "minimum": 0, "maximum": 511 },
+        "before": { "type": "integer", "minimum": 0, "maximum": 512 },
+        "after": { "type": "integer", "minimum": 0, "maximum": 512 },
+        "instruction": {
+          "oneOf": [{ "$ref": "cells-types.schema.json#/$defs/decoded" }, { "type": "null" }]
+        },
+        "gasBefore": { "$ref": "cells-types.schema.json#/$defs/decimal" },
+        "gasAfter": { "$ref": "cells-types.schema.json#/$defs/decimal" },
+        "charge": { "$ref": "cells-types.schema.json#/$defs/decimal" },
+        "exception": { "type": ["integer", "null"], "minimum": 0, "maximum": 255 },
+        "kind": {
+          "enum": ["instruction", "implicit-ret", "implicit-jmpref", "exception", "exhaustion", "halt"]
+        }
+      }
+    }
+  },
+  "type": "object",
+  "additionalProperties": false,
+  "oneOf": [
+    { "properties": { "schema": { "const": "tvm.cells-trace.v1" }, "prefixes": false } },
+    {
+      "properties": { "schema": { "const": "tvm.cells-trace-delta.v1" }, "prefixes": { "type": "array" } },
+      "required": ["prefixes"]
+    }
+  ],
+  "required": ["schema", "requestSha256", "cells", "frames", "tuples", "states", "events"],
+  "properties": {
+    "schema": { "type": "string" },
+    "prefixes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 513,
+      "items": { "type": "integer", "minimum": 0, "maximum": 8192 }
+    },
+    "requestSha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "cells": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2048,
+      "items": { "$ref": "cells-types.schema.json#/$defs/cell" }
+    },
+    "frames": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "cells-types.schema.json#/$defs/frame" }
+    },
+    "tuples": {
+      "type": "array",
+      "maxItems": 512,
+      "items": {
+        "type": "array",
+        "maxItems": 8192,
+        "items": { "$ref": "cells-types.schema.json#/$defs/item" }
+      }
+    },
+    "states": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 513,
+      "items": { "$ref": "cells-types.schema.json#/$defs/state" }
+    },
+    "events": { "type": "array", "maxItems": 512, "items": { "$ref": "#/$defs/event" } }
+  }
+}
