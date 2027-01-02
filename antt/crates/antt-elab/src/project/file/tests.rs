@@ -341,6 +341,23 @@ fn what_is_refused() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_missing_source_directory_keeps_the_resolved_mount() {
+    let laid = Laid::new("source_prefix", &[("app", r#"{"name":"app"}"#)]);
+    let real = laid.0.join("extra/target");
+    std::fs::create_dir_all(&real).expect("the mount exists");
+    let alias = laid.0.join("app/linked");
+    std::os::unix::fs::symlink(&real, &alias).expect("link the mount");
+    let source = alias.join("../src");
+    let expected = laid.0.join("extra").canonicalize().unwrap().join("src");
+    assert_eq!(super::super::Roots::real(&source), Some(expected.clone()));
+    assert_eq!(super::super::resolved(&source), expected);
+    assert!(Project::locate(&alias.join("../missing/../src/X.antt")).is_err());
+    std::os::unix::fs::symlink("gone", alias.join("dangling")).expect("dangling link");
+    assert!(super::super::Roots::real(&alias.join("dangling/src")).is_none());
+}
+
 #[test]
 fn unresolved_and_unreadable_paths_fail_closed() {
     let laid = Laid::new("closed_paths", &[("app", r#"{"name": "app"}"#)]);

@@ -140,8 +140,19 @@ fn a_statement_comes_after_all_that_it_mentions() {
             ("1 other item", "none"),
         ),
     ] {
-        let (status, said) = core(&["--allow-axioms", "far", "--show", name, &text]);
-        let shown = said.split_once("native code: 0\n\n").map(|it| it.1);
+        let (status, said) = core(&[
+            "--dev-axioms",
+            "--allow-axioms",
+            "far",
+            "--show",
+            name,
+            &text,
+        ]);
+        let stdout = said
+            .split_once("warning: --dev-axioms")
+            .expect("development warning")
+            .0;
+        let shown = stdout.split_once("native code: 0\n\n").map(|it| it.1);
         let expected = format!("{before}{statement}\n{}", rests(n, axioms));
         assert_eq!((status, shown), (0, Some(&*expected)), "{said}");
     }
@@ -173,7 +184,13 @@ fn a_file_is_shown_as_its_text_is() {
     for kernel in ["proved", "new"] {
         for name in &names {
             let said = |input| {
-                let how = ["--kernel", kernel, "--allow-axioms", "T.far"];
+                let how = [
+                    "--kernel",
+                    kernel,
+                    "--dev-axioms",
+                    "--allow-axioms",
+                    "T.far",
+                ];
                 let (status, said) = core(&[&how[..], &["--show", name, input]].concat());
                 let (lines, shown) = said.split_once(" items\n").expect("a count");
                 (status, lines.contains("left for last"), shown.to_string())
@@ -200,8 +217,84 @@ fn a_constructor_whose_name_another_shares_is_shown_with_its_sort() {
 fn a_print_that_cannot_be_written_is_no_yes() {
     let dir = Scratch::new("full");
     let run = std::process::Command::new(env!("CARGO_BIN_EXE_antt-core"))
-        .args(["--allow-axioms", "far", &dir.put("t.core.antt", TEXT)])
+        .args([
+            "--dev-axioms",
+            "--allow-axioms",
+            "far",
+            &dir.put("t.core.antt", TEXT),
+        ])
         .stdout(std::fs::File::create("/dev/full").expect("it opens"))
         .status();
     assert_eq!(run.expect("it runs").code(), Some(2));
+}
+
+#[test]
+fn each_root_hashes_its_own_transitive_bodies() {
+    let dir = Scratch::new("root-hashes");
+    let run = |name, body| {
+        let file = dir.put(name, format!(
+            "A : Type 1\nA = {body}\n\nB : Type 1\nB = A\n\nuseA : Type 1\nuseA = B\n\nindependent : Type 1\nindependent = Type 0\n"
+        ));
+        let args = [
+            "--kernel",
+            "both",
+            "--hashes",
+            "--show",
+            "useA",
+            "--show",
+            "independent",
+            &file,
+        ];
+        let (status, plain) = core(&args);
+        assert_eq!(status, 0, "{plain}");
+        let (status, detailed) = core(&[&["--root-hashes-v1"][..], &args].concat());
+        assert_eq!(status, 0, "{detailed}");
+        let mut lines = detailed.lines();
+        let mut legacy = Vec::new();
+        let mut graphs = std::collections::BTreeMap::new();
+        while let Some(line) = lines.next() {
+            if let Some(head) = line.strip_prefix("-- root-hashes-v1 ") {
+                let (root, count) = head.rsplit_once(' ').unwrap();
+                let rows = lines
+                    .by_ref()
+                    .take(count.parse::<usize>().unwrap())
+                    .collect::<Vec<_>>();
+                assert_eq!(lines.next(), Some("-- end-root-hashes-v1"));
+                assert!(
+                    rows.iter()
+                        .any(|row| row.starts_with(&format!("-- def {root} ")))
+                );
+                assert!(graphs.insert(root.to_owned(), rows.join("\n")).is_none());
+            } else {
+                legacy.push(line);
+            }
+        }
+        assert_eq!(plain.lines().collect::<Vec<_>>(), legacy);
+        assert_eq!(graphs.len(), 2);
+        graphs
+    };
+    let before = run("before.core.antt", "Type 0");
+    let after = run("after.core.antt", "Type 0 → Type 0");
+    assert!(before["\"useA\""].contains("-- def \"A\" "));
+    assert!(!before["\"independent\""].contains("-- def \"A\" "));
+    assert_ne!(before["\"useA\""], after["\"useA\""]);
+    assert_eq!(before["\"independent\""], after["\"independent\""]);
+}
+
+#[test]
+fn root_hashes_require_distinct_selected_definitions_and_hash_output() {
+    for (tail, why) in [
+        (&["--show", "one"][..], "requires --hashes"),
+        (&["--hashes"][..], "requires at least one --show root"),
+        (
+            &["--hashes", "--show", "one", "--show", "one"][..],
+            "repeated --show root",
+        ),
+    ] {
+        ends(
+            &[&["--root-hashes-v1"][..], tail, &["unused.core.antt"]].concat(),
+            2,
+            &[why],
+        );
+    }
 }

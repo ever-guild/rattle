@@ -8,6 +8,9 @@ use crate::values::proofs::Proofs;
 
 /// A file checked through the kernel. Where its imports were opened by need, `own_from` is past all items, and without `record_info` `headers`, `signatures` and `comments` are empty.
 pub struct Checked {
+    /// The caller's axiom authorization policy for this check, including when
+    /// imported modules came from a cache.
+    pub axiom_mode: super::AxiomMode,
     /// the type at each resolved use of a name, by position (for hover)
     pub info: Vec<Info>,
     /// the written `_` and omitted implicit arguments of the FILE, as each declaration's elaboration
@@ -24,6 +27,8 @@ pub struct Checked {
     pub decls: Vec<DeclReport>,
     /// [`ModuleReport::rests_on`], of the file
     pub rests_on: Vec<RestedOn>,
+    /// Public child files reached through this module.
+    pub forwarded_children: ForwardedChildren,
     /// [`ModuleReport::not_accepted`], of the file
     pub not_accepted: Vec<RestedOn>,
     /// an error that stopped the file before or between declarations (lexical, layout, parse,
@@ -275,6 +280,7 @@ impl Checked {
     pub fn verdict_were_its_axioms_accepted(&self) -> Verdict {
         Verdict::of_file(&self.decls, self.stopped.as_ref(), &self.modules)
             .resting_on(&self.rests_on)
+            .resting_on(&self.forwarded_children.axioms)
     }
 
     /// The file's own declarations with holes and their goals (its modules' are on theirs).
@@ -294,7 +300,9 @@ impl Checked {
     pub fn axioms_rested_on(&self) -> Vec<RestedOn> {
         let own = self.module.as_deref().unwrap_or("");
         let all: std::collections::BTreeSet<RestedOn> =
-            declared_or_rested_on(own, &self.decls, &self.rests_on).collect();
+            declared_or_rested_on(own, &self.decls, &self.rests_on)
+                .chain(self.forwarded_children.axioms.iter().cloned())
+                .collect();
         all.into_iter().collect()
     }
 
@@ -1532,8 +1540,11 @@ mod all_caught_tests {
             caught,
             ..ModuleReport::new(name.to_string())
         };
-        let mut checked = LibraryChecked::of_nothing(antt_terms::StackBudget::UNLIMITED)
-            .unwrap_or_else(|_| panic!("a session for nothing"));
+        let mut checked = LibraryChecked::of_nothing(
+            antt_terms::StackBudget::UNLIMITED,
+            crate::session::AxiomMode::Strict,
+        )
+        .unwrap_or_else(|_| panic!("a session for nothing"));
         checked.modules = vec![module("L.A", Vec::new()), module("L.B", vec![caught("g")])];
         let all = |c: &LibraryChecked| -> Vec<(String, String)> {
             (c.all_caught().into_iter())

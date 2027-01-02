@@ -3,36 +3,52 @@
 -- comments, type inference, macro expansion and implicit conversions.
 from Prim.Native.Char use code
 from Prim.Native.String use String, [] as empty, ◌∷◌ as cons
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌, ◌<◌
-from native.Bool use eqb, leb, ltb, ltb-eq-true_iff, ltb-eq-false_iff
+from Prim.Native.Nat use ℕ, bit_and, ◌+◌, ◌-◌, ◌*◌, ◌<◌, ◌%◌, ◌^◌
+from native.Nat use add-zero, mod-eq_of_lt, div-eq_of_lt
+from native.Bits use bit_and-two-pow-sub-one
+from native.Bool use eqb, leb, ltb, eqb-eq-true_iff, leb-eq-true_iff, ltb-eq-true_iff, ltb-eq-false_iff
 from native.Decide use dec_lt
-from std.Bool use Bool, cond, ◌&&◌, ◌||◌
+from std.Bool use Bool, cond, true, false, and-eq-true_iff, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, some, none
-from std.Path use ◌≡◌, refl
-from RattleLanguage.Syntax use Rvalue, Function
+from std.Path use ◌≡◌, refl, subst, sym, ◌∙◌
+from RattleLanguage.Syntax use Rvalue, Function, u8, constant, int, operand, binary, add as plus, strict
+from RattleIntegers.Integer use pos
+from RattleTrees.Tree use pure
+from RattleTrees.Proofs.Tree use pure-bind
 from RattleLanguage.Value use Value
 from RattleDenotation.Denotation use run_function
 from RattleWasmOutput.StructuredSource use
-    SFunc, lower-func, eval-func, lower-func-sound, entry-sfunc, credit-body, credit-sfunc, wrapper-sfunc
+    SFunc, lower-func, eval-func, lower-func-sound, entry-sfunc, entry-corresponds, credit-body, credit-sfunc, wrapper-sfunc
 from RattleWasmOutput.Deposit use mir as credit-mir, wrapper as limit-wrapper, credit-id, limit-id
-from RattleWasmOutput.Entry use literal-rhs, sum-rhs, mir as entry-mir, source as context
-from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles
-from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles
-from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit
-from RattleWasmOutput.Packed use EntryRecords, CreditRecords
-from RattleWasmOutput.Trace use Agreement, main-id
-from RattleWasmOutput.MirSource use Resolves, resolution
+from RattleWasmOutput.Entry use
+    literal-rhs, sum-rhs, mir as entry-mir, source as context, Encoding, constant-body, sum-body,
+    entry-bytes, Checked as ByteChecked, checked as check-literal, added as check-sum
+from RattleWasmOutput.EntrySimulation use EntrySimulated, InFiles, linked-entry, extend, simulate-progress
+from RattleWasmOutput.MirInitial use Preserves, literal as keep-literal, sum as keep-sum
+from RattleWasmOutput.MirTogether use Standard, WellFormed, Reads, selects
+from RattleWasmOutput.MirRead use decode-function
+from RattleWasmOutput.MirPayload use start
+from RattleWasmOutput.StructuredLink use Source as FunctionSource, written, Selected, select
+from RattleWasmOutput.Must use coverage, progress as force-path
+from RattleWasmOutput.CreditSimulation use CreditSimulated, InFiles as CreditInFiles, simulate-credit, linked-credit
+from RattleWasmOutput.MirDecoder use EntryUnit, CreditUnit, encode-function, main-name, credit-name, limit-name
+from RattleWasmOutput.Packed use
+    EntryRecords, CreditRecords, payload, entry-record, credit-records, matches-entry-literal, matches-entry-sum,
+    entry-depth, credit-environment
+from RattleWasmOutput.Trace use Agreement, main-id, agree
+from RattleWasmOutput.Layout use Layout
+from RattleWasmOutput.MirSource use Resolves
 from RattleWasmOutput.EntryLaunch use Launch
 from RattleWasmOutput.CreditLaunch use Launch as CreditLaunch
 from RattleWasmOutput.MirLink use resolve
-from RattleWasmOutput.Deposit use Bound, Agrees, Settlement, program, invoke, word as u64-value, settle
+from RattleWasmOutput.Deposit use Bound, Agrees, Settlement, program, invoke, word as u64-value, settle, agrees, foreign-id
 from RattleWasmOutput.History use Repeated
 from RattleWasmOutput.Progress use Loaded, loaded
 from RattleMachine.Machine use MayHaveTrace, MayEnd, halted, returned
-from RattleWasmOutput.Sections use Credit as DecodedCredit, Instructions
+from RattleWasmOutput.Sections use Entry as DecodedEntry, Projection, Credit as DecodedCredit, Instructions, credit-instructions
 from wasm.Credit use policy
-from wasm.Deposit use Run, body, args, refines, Checked, theorem
+from wasm.Deposit use Run, body, args, refines, Checked, theorem, Layout as CreditLayout, check-layout
 
 abbrev Bytes : Type 0
 Bytes = List ℕ
@@ -94,16 +110,19 @@ pub data Expr : Type 0 where
 abbrev close : Expr → Bytes → Option Expr
 close e bs = token "}" bs >>= finish e
 
-abbrev tail : ℕ → Bytes → Option Expr
-tail a bs = more (token "+" bs)
-  where
-    more : Option Bytes → Option Expr
-    more none = close (literal a) bs
-    more (some rest) = decimal rest >>= λ b. close (add a b.0) b.1
+abbrev after-plus : ℕ → Bytes → Option Bytes → Option Expr
+after-plus a bs none = close (literal a) bs
+after-plus a bs (some rest) = decimal rest >>= λ b. close (add a b.0) b.1
+
+abbrev header : Bytes → Option Bytes
+header bs = word "fn" (trim bs) >>= word "main" >>= token "(" >>= token ")" >>=
+    token "->" >>= word "u8" >>= token "{"
+
+abbrev expression : ℕ × Bytes → Option Expr
+expression a = after-plus a.0 a.1 (token "+" a.1)
 
 abbrev parse : Bytes → Option Expr
-parse bs = word "fn" (trim bs) >>= word "main" >>= token "(" >>= token ")" >>=
-    token "->" >>= word "u8" >>= token "{" >>= decimal >>= λ a. tail a.0 a.1
+parse bs = header bs >>= decimal >>= expression
 
 abbrev evaluate : Expr → Option (Rvalue × ℕ)
 evaluate (literal a) = some (literal-rhs a, a)
@@ -111,6 +130,168 @@ evaluate (add a b) = cond (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
 
 abbrev pub Entry : Bytes → Rvalue → ℕ → Type 0
 Entry bs rhs n = (parse bs >>= evaluate) ≡ some (rhs, n)
+
+-- Keep successful parser results within the range of the source type.
+abbrev Every : {A : Type 0} → (A → Type 0) → Option A → Type 0
+Every _ none = Unit {0}
+Every p (some x) = p x
+
+choose-valid : {A : Type 0} (p : A → Type 0) (test : Bool) (x y : Option A)
+    → (test ≡ true → Every p x) → Every p y → Every p (cond test x y)
+choose-valid p true x y take _ = take refl
+choose-valid p false x y _ skip = skip
+
+abbrev ByteValue : ℕ × Bytes → Type 0
+ByteValue x = x.0 < 256
+
+digits-fit : (n : ℕ) (bs : Bytes) → n < 256 → Every ByteValue (digits n bs)
+digits-fit n [] h = h
+digits-fit n (b ∷ bs) h =
+    let next = n * 10 + (b - 48) in
+    choose-valid ByteValue (digit b)
+        (cond (ltb next 256) (digits next bs) none) (some (n, trim (b ∷ bs)))
+        (λ _. choose-valid ByteValue (ltb next 256) (digits next bs) none
+            (λ t. digits-fit next bs ((ltb-eq-true_iff next 256).0 t)) tt) h
+
+decimal-fits : (bs : Bytes) → Every ByteValue (decimal bs)
+decimal-fits [] = tt
+decimal-fits (b ∷ bs) =
+    choose-valid ByteValue (digit b)
+        (cond (eqb b 48) (some (0, trim bs)) (digits (b - 48) bs)) none
+        (λ d. let hi = (leb-eq-true_iff b 57).0
+                       (((and-eq-true_iff (leb 48 b) (leb b 57)).0 d).1) in
+            choose-valid ByteValue (eqb b 48) (some (0, trim bs)) (digits (b - 48) bs)
+                (λ _. omega) (digits-fit (b - 48) bs omega)) tt
+
+-- Evaluate the parsed expression before using the lowering theorem.
+literal-result : (a : ℕ) → a < 256 →
+    eval-func context (entry-sfunc (literal-rhs a)) [] ≡ pure (Value.int u8 (pos a))
+literal-result a bound = simp (add-zero, pure-bind, (ltb-eq-true_iff a 256).1 bound,
+    (leb-eq-true_iff 0 a).1 omega, (leb-eq-true_iff a 255).1 omega)
+
+addition-result : (a b : ℕ) → a + b < 256 →
+    eval-func context (entry-sfunc (sum-rhs a b)) [] ≡ pure (Value.int u8 (pos (a + b)))
+addition-result a b bound = simp (add-zero, pure-bind, (ltb-eq-true_iff a 256).1 omega,
+    (ltb-eq-true_iff b 256).1 omega, (leb-eq-true_iff 0 a).1 omega, (leb-eq-true_iff a 255).1 omega,
+    (leb-eq-true_iff 0 b).1 omega, (leb-eq-true_iff b 255).1 omega,
+    (leb-eq-true_iff 0 (a + b)).1 omega, (leb-eq-true_iff (a + b) 255).1 omega)
+
+abbrev expected : Rvalue → Option ℕ
+expected (operand (constant (int u8) a)) = some a
+expected (binary (plus strict) (int u8) (constant (int u8) a) (constant (int u8) b)) = some (a + b)
+expected _ = none
+
+abbrev pub main-source : Rvalue → FunctionSource
+main-source rhs = record { id = main-id; name = main-name; arity = 0; entry = start; tree = entry-sfunc rhs }
+
+abbrev Decoded : Rvalue → Type 0
+Decoded rhs = decode-function (encode-function (entry-mir rhs)) ≡ some (written (main-source rhs))
+
+reads-main : (rhs : Rvalue) → Decoded rhs → Reads (entry-mir rhs)
+reads-main rhs decoded = rw decoded refl
+
+-- A byte occupies the low octet of a constant. The remaining seven are
+-- zero. The decoder reads the operands before the sum runs.
+literal-reads : (n : ℕ) → n < 256 → Decoded (literal-rhs n)
+literal-reads n h = simp ((ltb-eq-true_iff n 18446744073709551616).1 omega,
+    mod-eq_of_lt h, div-eq_of_lt h, add-zero, (ltb-eq-true_iff n 256).1 h, (eqb-eq-true_iff n n).1 refl)
+
+sum-reads : (a b : ℕ) → a + b < 256 → Decoded (sum-rhs a b)
+sum-reads a b h =
+    let left : a < 256 = omega in
+    let right : b < 256 = omega in
+    simp ((ltb-eq-true_iff a 18446744073709551616).1 omega, (ltb-eq-true_iff b 18446744073709551616).1 omega,
+        mod-eq_of_lt left, div-eq_of_lt left, mod-eq_of_lt right, div-eq_of_lt right,
+        add-zero, (ltb-eq-true_iff a 256).1 left, (ltb-eq-true_iff b 256).1 right,
+        (eqb-eq-true_iff a a).1 refl, (eqb-eq-true_iff b b).1 refl)
+
+abbrev Gives : Rvalue × ℕ → Type 0
+Gives result =
+    (eval-func context (entry-sfunc result.0) [] ≡ pure (Value.int u8 (pos result.1))) ×
+    (expected result.0 ≡ some result.1) × (result.1 < 256)
+    × (encode-function (entry-mir result.0) ≡ payload (entry-mir result.0))
+    × Decoded result.0
+
+abbrev Valid : Option Expr → Type 0
+Valid value = Every Gives (value >>= evaluate)
+
+closed : (e : Expr) (bs : Bytes) → Every Gives (evaluate e) → Valid (close e bs)
+closed e bs ok = go (token "}" bs)
+  where
+    go : (rest : Option Bytes) → Valid (rest >>= finish e)
+    go none = tt
+    go (some []) = ok
+    go (some (_ ∷ _)) = tt
+
+sum-valid : (a b : ℕ) → Every Gives (evaluate (add a b))
+sum-valid a b =
+    choose-valid Gives (ltb (a + b) 256) (some (sum-rhs a b, a + b)) none
+        (λ t. let bound = (ltb-eq-true_iff (a + b) 256).0 t in
+            (addition-result a b bound, refl, bound, matches-entry-sum a b, sum-reads a b bound)) tt
+
+after-first : (a : ℕ) (bs : Bytes) (more : Option Bytes) → a < 256 →
+    Valid (after-plus a bs more)
+after-first a bs none h =
+    closed (literal a) bs (literal-result a h, refl, h, matches-entry-literal a, literal-reads a h)
+after-first a bs (some rest) h = go (decimal rest)
+  where
+    go : (v : Option (ℕ × Bytes)) → Valid (v >>= λ b. close (add a b.0) b.1)
+    go none = tt
+    go (some (b, xs)) = closed (add a b) xs (sum-valid a b)
+
+first-valid : (v : Option (ℕ × Bytes)) → Every ByteValue v → Valid (v >>= expression)
+first-valid none _ = tt
+first-valid (some (a, bs)) h = after-first a bs (token "+" bs) h
+
+parse-valid : (bs : Bytes) → Valid (parse bs)
+parse-valid bs = go (header bs)
+  where
+    go : (start : Option Bytes) → Valid (start >>= decimal >>= expression)
+    go none = tt
+    go (some xs) = first-valid (decimal xs) (decimal-fits xs)
+
+-- A parsed expression determines the function payload. The table check
+-- then identifies it in the complete unit without another lookup proof.
+pub entry-unit-from-source-records : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) →
+    Entry bs rhs n → EntryRecords rhs file → EntryUnit file rhs
+entry-unit-from-source-records bs file rhs n parsed packed =
+    entry-record file rhs packed (subst (Every Gives) parsed (parse-valid bs)).3
+
+-- The result comes from the source bytes. The lowering theorem transports
+-- it to the MIR function for the very same expression.
+pub entry-source-result : (bs : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
+    run_function context (entry-mir rhs) [] ≡ pure (Value.int u8 (pos n))
+entry-source-result bs rhs n parsed =
+    sym (entry-corresponds rhs).1 ∙ (subst (Every Gives) parsed (parse-valid bs)).0
+
+-- Strict byte addition stays below both moduli. Neither the i32
+-- addition nor the final mask can change a result the parser admits.
+unmasked : (n : ℕ) → n < 256 → bit_and (n % 2 ^ 32) 255 ≡ n
+unmasked n small =
+    let fits : n < 2 ^ 32 = omega in
+    rw (mod-eq_of_lt fits) (bit_and-two-pow-sub-one 8 n ∙ mod-eq_of_lt small)
+
+abbrev InvocationProof : Rvalue → ℕ → Bytes → ℕ → Type 0
+InvocationProof rhs budget imm n =
+    run_function context (entry-mir rhs) [] ≡ pure (Value.int u8 (pos n)) →
+    ByteChecked rhs n budget imm [ 0, 16, 14, 11 ] (entry-bytes imm)
+
+from-encoding : {rhs : Rvalue} {budget : ℕ} {imm : Bytes} →
+    Encoding rhs budget imm → (n : ℕ) → expected rhs ≡ some n → n < 256 →
+    InvocationProof rhs budget imm n
+from-encoding (constant-body {n} {imm} enc) out eq _ =
+    let same : n ≡ out = cc eq in
+    rw (← same) (λ result. check-literal n imm result enc)
+from-encoding (sum-body {a} {b} {left} {right} first second) n eq small =
+    let same : a + b ≡ n = cc eq in
+    check-sum a b n left right first second (rw same (unmasked n small))
+
+pub entry-execution : (bs : Bytes) (rhs : Rvalue) (n budget : ℕ) (imm : Bytes) →
+    Entry bs rhs n → Encoding rhs budget imm →
+    ByteChecked rhs n budget imm [ 0, 16, 14, 11 ] (entry-bytes imm)
+entry-execution bs rhs n budget imm parsed encoding =
+    let facts = subst (Every Gives) parsed (parse-valid bs) in
+    from-encoding encoding n facts.1 facts.2 (entry-source-result bs rhs n parsed)
 
 abbrev pub Translation : Bytes → Bytes → Bytes → Rvalue → ℕ → ℕ → Bytes → List Bytes → Bytes → Type 0
 Translation source mir wasm rhs n budget imm runtime names =
@@ -303,26 +484,83 @@ credit-tree bs = parse-credit bs >>= λ r.
 abbrev pub EntryLowering : Bytes → Bytes → Rvalue → Type 0
 EntryLowering bs file rhs = EntryUnit file rhs × (entry-tree bs ≡ some (entry-sfunc rhs))
     × Lowering (entry-sfunc rhs) (entry-mir rhs)
-    × Resolves [ file ] main-id (entry-mir rhs)
+    × Resolves [ file ] main-id (entry-mir rhs) × Standard file × Selected file (main-source rhs)
 
 pub lower-entry : (bs file : Bytes) (rhs : Rvalue) (n : ℕ) → Entry bs rhs n →
-    EntryUnit file rhs → resolve [ file ] main-id ≡ some (entry-mir rhs) → EntryLowering bs file rhs
-lower-entry bs file rhs n parsed unit main =
+    EntryRecords rhs file → WellFormed file → EntryLowering bs file rhs
+lower-entry bs file rhs n parsed packed formed =
+    let decoded = (subst (Every Gives) parsed (parse-valid bs)).4 in
+    let unit = entry-unit-from-source-records bs file rhs n parsed packed in
     (unit, rw parsed refl, (refl, lower-func-sound context (entry-sfunc rhs)),
-     resolution [ file ] main-id (entry-mir rhs) main)
+     selects file main-id main-name (entry-mir rhs) formed unit (reads-main rhs decoded),
+     entry-depth file rhs formed packed, select file (main-source rhs) (entry-mir rhs) unit decoded)
+
+-- The typed encoding fixes the expression used when the entry is linked
+-- with other files. The host cannot substitute a different expression.
+preserved : {rhs : Rvalue} {budget : ℕ} {imm : Bytes} →
+    Encoding rhs budget imm → Preserves rhs
+preserved (constant-body {n} _) = keep-literal n
+preserved (sum-body {a} {b} _ _) = keep-sum a b
+
+-- For every parsed literal or sum, derive both simulations from the
+-- checked inputs. A compatible library can precede or follow this file.
+pub entry-translation : (bs file bytes : Bytes) (rhs : Rvalue) (n budget : ℕ)
+    (imm : Bytes) (runtime : List Bytes) (names : Bytes) →
+    Entry bs rhs n → EntryRecords rhs file → WellFormed file →
+    Encoding rhs budget imm →
+    Layout bytes runtime names (entry-bytes imm) →
+    DecodedEntry bytes imm → Projection bytes imm →
+    Translation bs file bytes rhs n budget imm runtime names
+entry-translation bs file bytes rhs n budget imm runtime names parsed packed formed encoding layout decoded projection =
+    let lowering = lower-entry bs file rhs n parsed packed formed in
+    let checked = entry-execution bs rhs n budget imm parsed encoding in
+    let linked = agree {rhs = rhs} {n = n} {budget = budget} {imm = imm}
+                     {bytes = bytes} {helpers = runtime} {names = names} checked layout decoded projection in
+    let result = checked.0 in
+    let path = force-path {imm = imm} linked.2 (coverage encoding) in
+    let isolated = simulate-progress {rhs = rhs} {n = n} {imm = imm} result path in
+    let combined = extend rhs n imm (preserved encoding) result path in
+    (parsed, packed, linked, isolated, linked-entry file rhs n imm lowering.3 lowering.4 combined)
+
+abbrev pub credit-source : FunctionSource
+credit-source = record { id = credit-id; name = credit-name; arity = 0; entry = start; tree = credit-sfunc }
+
+abbrev pub limit-source : FunctionSource
+limit-source = record { id = limit-id; name = limit-name; arity = 0; entry = start; tree = wrapper-sfunc }
 
 abbrev pub CreditLowering : Bytes → Bytes → Type 0
 CreditLowering bs file = CreditUnit file × (credit-tree bs ≡ some credit-sfunc)
     × Lowering credit-sfunc credit-mir × Lowering wrapper-sfunc limit-wrapper
     × Resolves [ file ] credit-id credit-mir × Resolves [ file ] limit-id limit-wrapper
+    × (resolve [ file ] foreign-id ≡ none) × Standard file
+    × Selected file credit-source × Selected file limit-source
 
-pub lower-credit : (bs file : Bytes) → Credit bs → CreditUnit file →
-    resolve [ file ] credit-id ≡ some credit-mir → resolve [ file ] limit-id ≡ some limit-wrapper →
-    CreditLowering bs file
-lower-credit bs file parsed unit credit limit =
+pub lower-credit : (bs file : Bytes) → Credit bs → CreditRecords file →
+    WellFormed file → CreditLowering bs file
+lower-credit bs file parsed packed formed =
+    let unit = credit-records file packed in
+    let environment = credit-environment file formed packed in
     (unit, rw parsed refl, (refl, lower-func-sound context credit-sfunc),
         (refl, lower-func-sound context wrapper-sfunc),
-        resolution [ file ] credit-id credit-mir credit, resolution [ file ] limit-id limit-wrapper limit)
+        selects file credit-id credit-name credit-mir formed unit.0 refl,
+        selects file limit-id limit-name limit-wrapper formed unit.1 refl,
+        environment.0, environment.1, select file credit-source credit-mir unit.0 refl,
+        select file limit-source limit-wrapper unit.1 refl)
+
+-- Check the runtime layout, both bodies selected by the export and the
+-- query import. Derive both simulations for every permitted reply.
+pub credit-translation : (source file wasm : Bytes) (runtime : List Bytes) (names : Bytes)
+    → Credit source → CreditRecords file → WellFormed file
+    → CreditLayout wasm runtime names → DecodedCredit wasm
+    → Deposit source file wasm runtime names
+credit-translation source file wasm runtime names parsed packed formed layout decoded =
+    let lowering = lower-credit source file parsed packed formed in
+    let checked = check-layout wasm runtime names layout in
+    let instructions = credit-instructions wasm decoded in
+    let isolated = simulate-credit wasm instructions in
+    let combined = linked-credit file wasm instructions lowering.4 lowering.5 lowering.6 lowering.7 in
+    (parsed, packed, checked, decoded, agrees, settle, corresponds source parsed,
+        progress source wasm parsed instructions, isolated, combined)
 
 -- Keep file indices on the evidence itself. The parsed operands can
 -- agree even when the source bytes differ by a single space.

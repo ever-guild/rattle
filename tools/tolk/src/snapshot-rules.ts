@@ -17,6 +17,7 @@ import { basename, join } from 'node:path'
 import { canonical } from './abi.ts'
 import { base, compiler, digest, lockWorkspace, save, sha } from './proof.ts'
 import { ToolError } from './types.ts'
+import { ruleTarget as target } from './rule-target.ts'
 import { local } from './snapshot-input.ts'
 import { developmentModel } from './snapshot-model.ts'
 import type { Snapshot } from './snapshot-types.ts'
@@ -39,11 +40,6 @@ fn main() -> u8 {
 }
 `
 }
-
-const target = `load("@rattle//bazel:rules.bzl", "rattle_library")
-
-rattle_library(name = "rule")
-`
 
 function checkLibrary(project: string, dir: string) {
     const tool = compiler(project)

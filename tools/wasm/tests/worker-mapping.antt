@@ -1,0 +1,165 @@
+-- Follow a default request from entry to the host. Assume an empty
+-- region list, an uncontended lock and enough pages already mapped.
+from Prim.Native.Nat use ℕ, suc, ◌+◌, ◌%◌, ◌≤◌, ◌<◌, ◌^◌
+from RattleWasm.Machine use Frame, pages, Config
+from RattleWasmOutput.Sections use WorkerImage
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation
+from RattleWasmOutput.WorkerFreeList use Open, Restored, result as popped
+from RattleWasmOutput.WorkerLock use cell, state, set-cell, append
+use RattleWasmOutput.WorkerMap
+from RattleWasmOutput.WorkerMapPlan use Room, needed, start, limit
+from RattleWasmOutput.WorkerMapRun use present
+use RattleWasmOutput.WorkerPost
+use RattleWasmOutput.WorkerRegion
+from RattleWasmOutput.WorkerStack use initial, lookup, pop, grow
+from RattleWasmOutput.WorkerSteps use lift
+from RattleWasmOutput.WorkerTransfer use Helper
+from RattleWasmOutput.WorkerTurn use Shared, Turns, word
+from RattleWasmOutput.WorkerWait use empty
+from RattleWasmOutput.WorkerWords use written
+from native.List use length
+from std.List use List, [], ◌∷◌
+from std.Path use refl, subst, ◌≡◌, ◌∙◌
+
+abbrev available : Shared → Shared
+available sh = popped sh 0 []
+
+abbrev memory : Shared → Bytes
+memory sh = (set-cell (available sh) 1).memory
+
+pub record Ready (id : ℕ) (sh : Shared) (heap : ℕ) : Type 0 where
+  pub pool : Open id sh 0
+  pub alone : sh.sleepers ≡ []
+  pub cursor : word sh 8454148 ≡ heap
+  pub valid : 8454284 ≤ heap
+  pub room : Room heap 2162688
+  pub enough : needed heap 2162688 ≤ pages sh.memory
+
+vacant : (id : ℕ) (sh : Shared) (heap : ℕ) → Ready id sh heap → Restored sh 0 [] →
+    WorkerMap.Open id (available sh) heap
+vacant id sh heap ok cleared =
+    let size = cleared.space in
+    let past = ok.pool.room in
+    record {
+      access = record { awake = tt; room = omega };
+      free = cleared.free; space = omega; value = cleared.cursor ∙ ok.cursor;
+      past = omega (ok.valid); fits = omega (ok.room.low, ok.room.high)
+    }
+
+enough : (id : ℕ) (sh : Shared) (heap : ℕ) → Ready id sh heap → Restored sh 0 [] →
+    needed heap 2162688 ≤ pages (memory sh)
+enough id sh heap ok cleared =
+    let mid = available sh in
+    let room = (vacant id sh heap ok cleared).access.room in
+    omega ((written cell mid 1 room).same, cleared.space, ok.enough)
+
+mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
+    (address : ℕ) (parent : Frame) (cs : List Frame) (index : ℕ) (helper : Helper route.image index)
+    (small : slot < 64) (valid : address < 2 ^ 64) (id sp old : ℕ) (gs : Bytes)
+    (sh : Shared) (heap : ℕ) (ok : Ready id sh heap) where
+  abbrev h : WorkerImage
+  h = route.image
+  abbrev tail : Bytes
+  tail = WorkerPost.operands helper.operand
+
+  abbrev initial-gs : Bytes
+  initial-gs = sp ∷ old ∷ gs
+
+  abbrev final-gs : Bytes
+  final-gs = sp ∷ limit heap 2162688 ∷ gs
+
+  abbrev pub mapped : Shared
+  mapped = WorkerMap.result (available sh) (memory sh) (limit heap 2162688) []
+
+  abbrev before : Config
+  before = initial h.guest slot address tail parent cs 0 (state initial-gs sh)
+  abbrev call-pool : Config
+  call-pool = pop h.guest slot address tail parent cs (implementation h 19) (state initial-gs sh)
+  abbrev map : Config
+  map = grow h.guest slot address tail parent cs 0 (implementation h 6) (state initial-gs (available sh))
+
+  empty-list : WorkerRegion.Choice file site slot target route address parent cs
+      helper.port index helper.setup helper.operand helper.cleanup id initial-gs sh (available sh) 0 →
+      Turns h.guest h.imports id sh call-pool (available sh) map
+  empty-list (WorkerRegion.allocate path) = path
+
+  abbrev sent : ℕ → Config
+  sent base = WorkerPost.offer file site slot target route address 0 base 2162688
+      parent cs final-gs mapped helper.port index helper.setup helper.operand helper.cleanup
+
+  arrived : (n : ℕ) → WorkerRegion.Mapped file site slot target route address parent cs
+      helper.port index helper.setup helper.operand helper.cleanup id 0 initial-gs (available sh)
+      final-gs mapped (suc n) →
+      Turns h.guest h.imports id (available sh) map mapped (sent (suc n))
+  arrived _ (WorkerRegion.posted n packet path) = path
+
+  abbrev pub Reached : ℕ → Type 0
+  Reached base = Turns h.guest h.imports id sh before mapped (sent base)
+
+  pub follow : (n : ℕ) → start heap ≡ suc n → Reached (suc n)
+  follow n addr =
+      let enter = lookup h.guest slot address tail parent cs (implementation h 19)
+            helper.stack.take (state initial-gs sh) in
+      let take = WorkerRegion.take-stack file site slot target route address parent cs helper.port index
+            helper.setup helper.operand helper.cleanup helper.checked helper.stack small valid
+            id initial-gs sh 0 ok.pool [] 0 (rw ok.alone (empty 1)) omega in
+      let cleared = take.0.memory in
+      let ready = vacant id sh heap ok cleared in
+      let reply = WorkerRegion.result file site slot target route address parent cs helper.port index
+            helper.setup helper.operand helper.cleanup helper.checked helper.stack small valid
+            0 omega id sp old gs (available sh) heap (start heap) (limit heap 2162688) (memory sh)
+            ready (present ok.room (enough id sh heap ok cleared)) [] 0 (empty 1) in
+      let path = subst (WorkerRegion.Mapped file site slot target route address parent cs helper.port index
+            helper.setup helper.operand helper.cleanup id 0 initial-gs (available sh) final-gs mapped)
+            addr reply.1 in
+      append (lift sh enter) (append (empty-list take.1) (arrived n path))
+
+-- The host records the cursor after each request. Recover the whole
+-- range of earlier cursor values consistent with that observation.
+pub record Snapshot (id : ℕ) (sh : Shared) (heap base cursor : ℕ) : Type 0 where
+  pub pool : Open id sh 0
+  pub alone : sh.sleepers ≡ []
+  pub before : word sh 8454148 ≡ heap
+  pub valid : 8454284 ≤ heap
+  pub lo : heap ≤ base
+  pub hi : base < heap + 2097152
+  pub memory : cursor ≤ length sh.memory
+
+pub record CheckStack (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
+    (address index : ℕ) (helper : Helper route.image index) (id base size cursor : ℕ) : Type 0 where
+  pub capacity : size ≡ 2162688
+  pub aligned : base % 2097152 ≡ 0
+  pub next : cursor ≡ base + size
+  pub steps : (parent : Frame) (cs : List Frame) (sp old : ℕ) (gs : Bytes)
+      (sh : Shared) (heap : ℕ) → Snapshot id sh heap base cursor →
+      Turns route.image.guest route.image.imports id sh
+        (initial route.image.guest slot address (WorkerPost.operands helper.operand) parent cs
+            0 (state (sp ∷ old ∷ gs) sh))
+        (WorkerMap.result (available sh) (memory sh) cursor [])
+        (WorkerPost.offer file site slot target route address 0 base size parent cs
+          (sp ∷ cursor ∷ gs) (WorkerMap.result (available sh) (memory sh) cursor [])
+          helper.port index helper.setup helper.operand helper.cleanup)
+
+pub check-stack : (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
+    (address index : ℕ) (helper : Helper route.image index) (id n : ℕ) →
+    slot < 64 → address < 2 ^ 64 → suc n % 2097152 ≡ 0 → suc n + 2162688 ≤ 4294901760 →
+    CheckStack file site slot target route address index helper id (suc n) 2162688 (suc n + 2162688)
+check-stack file site slot target route address index helper id n small valid aligned high = record {
+    capacity = refl; aligned = aligned; next = refl;
+    steps = λ parent cs sp old gs sh heap snap.
+        let first : start heap ≡ suc n = omega (snap.lo, snap.hi, aligned, high) in
+        let last : limit heap 2162688 ≡ suc n + 2162688 = omega (first, aligned) in
+        let ok : Ready id sh heap = record {
+            pool = snap.pool; alone = snap.alone; cursor = snap.before; valid = snap.valid;
+            room = record {
+                request = record { positive = omega; small = omega };
+                low = omega (snap.lo, first); high = omega (last, high)
+              };
+            enough = omega (snap.memory, last)
+          } in
+        let path = follow file site slot target route address parent cs index helper small valid
+              id sp old gs sh heap ok n first in
+        rw last at path
+  }

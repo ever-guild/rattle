@@ -392,7 +392,11 @@ rattle_library(name = "shapes", axioms = ["Prim.Axiom.lem", "Prim.Axiom.ac"])
 
 Each crate above this one has to list those too, as does its `rattle_test`. The verdict prints each one's name and type, and writes that list to `NAME.verdict.axioms`. A test's list is `NAME_harness.verdict.axioms`, for its tests with `io` clauses too. [The threat model](THREAT_MODEL_DETAILS.md#with-axioms-in-proofs) says what that verdict trusts.
 
-A `rattle_logic` lists the axioms that its libraries use or declare, and a crate may list those by their whole names. An axiom can't be in a named block, so give that block a file of its own. A crate can't declare its own. Run by hand, a step that lists a library's axiom needs `--checked-logic`. [This example](../tests/prover/axioms/BUILD.bazel) adds AnTT's classical reals, and a library with an axiom.
+For a library axiom, review the statement, the definitions it uses, the native extensions and every registered plugin root. Pin that combination as `NAME=sha256:HEX`. List the library's pin in `rattle_logic`. A crate and its tests need the pins their dependencies record and a pin for each set of plugins they load. For a manual check, pass `--checked-logic` and repeat `--axiom NAME=sha256:HEX` for each pin. The verdict remains conditional on the statement
+
+[Postulates.digit](../tests/prover/axioms/postulates/src/Lib.antt) assumes a natural number below ten. The [standalone project](../tests/prover/axioms/postulates/antt-project.json) enables `nat`. Rattle enables `nat`, `char` and `string`. [The crate and its tests](../tests/prover/axioms/pins.bzl) share a pin when they check the contracts. Their proofs load different plugins, so each needs its own pin for the same statement
+
+Declare the axiom in a library file. Give a named block its own file. A crate cannot declare an axiom
 
 ## The language
 

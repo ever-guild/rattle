@@ -1,0 +1,228 @@
+-- Interleave active workers while their instructions leave shared memory
+-- unchanged. Each worker owns its stack, globals and remaining silent turns.
+-- A Core step reads the same bytes as the preceding step in any other slot.
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌≤◌, ◌+◌
+from RattleDenotation.Operations use Invocation
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use
+    Run, IsFair, MayHang, NeverHalts, Terminates, is_runnable, mover, missed_writes
+from RattleMachine.Machine use
+    State, Step, Starts, Steps, running, schedules, moves, pauses, is_asleep,
+    MayHaveTrace, trace_of
+from RattleMachine.Thread use Thread
+from RattleMachine.World use World
+from RattleWasm.Machine use Config, Frame, active, Step as Instruction
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, Phase, running-pool, resting, Tick, core-worker, internal, events, memory
+from RattleWasmOutput.FairSuffix use Joined, extend, observed, fair as joined-fair
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.LoopProgress use Turn, serve, wait
+from RattleWasmOutput.Scheduler use Local, Weak, fair as fair-run
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff
+from native.List use get_elem?, length, set, get_or, get_or-set-ne, map-set
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌, map
+from std.Logic use inl, inr, ◌⊎◌, ◌≢◌
+from std.Option use some, none
+from std.Path use refl, ◌≡◌, ap, subst, ◌∙◌
+
+abbrev Words : Type 0
+Words = List ℕ
+
+pub record Slot : Type 0 where
+  pub top : Frame
+  pub stack : List Frame
+  pub globals : Words
+  pub thread : Thread
+  pub credit : ℕ
+
+abbrev pub config : Words → Slot → Config
+config bytes s = active s.top s.stack (record { globals = s.globals; memory = bytes })
+
+abbrev threads : List Slot → List Thread
+threads xs = map Slot.thread xs
+
+abbrev pub left : List Slot → ℕ → ℕ
+left xs i = get_or (map Slot.credit xs) i 0
+
+pub read : {A B : Type 0} (f : A → B) (xs : List A) (i : ℕ) (s : A) →
+    get_elem? xs i ≡ some s → get_elem? (map f xs) i ≡ some (f s)
+read f [] _ _ h = absurd (cc h)
+read f (x ∷ _) zero s h = cc h
+read f (_ ∷ xs) (suc i) s h = read f xs i s h
+
+same : {A : Type 0} (xs : List A) (i : ℕ) (t : A) →
+    get_elem? xs i ≡ some t → set xs i t ≡ xs
+same [] _ _ h = absurd (cc h)
+same (x ∷ _) zero t h = cc h
+same (x ∷ xs) (suc i) t h = ap (λ rest. x ∷ rest) (same xs i t h)
+
+balance : (xs : List Slot) (i : ℕ) (a b : Slot) → get_elem? xs i ≡ some a →
+    (left xs i ≡ a.credit) × (left (set xs i b) i ≡ b.credit)
+balance [] _ _ _ h = absurd (cc h)
+balance (_ ∷ _) zero _ _ h = (cc h, refl)
+balance (_ ∷ xs) (suc i) a b h = balance xs i a b h
+
+other : (xs : List Slot) (i j : ℕ) (b : Slot) → i ≢ j →
+    left (set xs i b) j ≡ left xs j
+other xs i j b different =
+    ap (λ cs. get_or cs j 0) (map-set Slot.credit xs i b)
+    ∙ get_or-set-ne (map Slot.credit xs) i j b.credit 0 different
+
+mod _ (p : Program) (w : World) where
+  abbrev pub state : List Slot → State
+  state xs = running (threads xs) w
+
+  -- Record the actual mover. A pause must spend the selected worker's
+  -- credit even if another worker has just run.
+  pub record Matched (i : ℕ) (xs ys : List Thread) (a b : ℕ) : Type 0 where
+    pub step : Step p (running xs w) (running ys w)
+    pub fresh : missed_writes step ≡ []
+    pub change : ((t : Thread) × (mover step ≡ some (i, t))) ⊎ (b < a)
+
+  lift : (xs : List Thread) (i : ℕ) {t u : Thread} {a b : ℕ} →
+      get_elem? xs i ≡ some t → is_asleep w i ≡ false → Turn p t a u b →
+      Matched i xs (set xs i u) a b
+  lift xs i {t} at awake (serve advance) = record {
+      step = schedules xs w i t at awake (moves advance);
+      fresh = refl;
+      change = inl (t, refl)
+    }
+  lift xs i {t} at awake (wait less) =
+      rw (same xs i t at) (record { step = pauses _; fresh = refl; change = inr less })
+
+  mod _ (m : Module) (bytes : Words) where
+    pub data Shift : ℕ → List Slot → List Slot → Type 0 where
+      choose : {xs : List Slot} (i : ℕ) (a b : Slot) →
+          get_elem? xs i ≡ some a → is_asleep w i ≡ false →
+          Instruction m (config bytes a) (config bytes b) →
+          Turn p a.thread a.credit b.thread b.credit →
+          Shift i xs (set xs i b)
+
+    pub match : {i : ℕ} {xs ys : List Slot} → Shift i xs ys →
+        Matched i (threads xs) (threads ys) (left xs i) (left ys i)
+    match {xs = xs} (choose i a b at awake step fire) =
+        let amounts = balance xs i a b at in
+        let sent = lift (threads xs) i (read Slot.thread xs i a at) awake fire in
+        rw (map-set Slot.thread xs i b, amounts.0, amounts.1) sent
+
+    kept : {i : ℕ} {xs ys : List Slot} → Shift i xs ys → (j : ℕ) →
+        i ≢ j → left ys j ≡ left xs j
+    kept {xs = xs} (choose i a b _ _ _ _) j = other xs i j b
+
+    mod _ (imports : List Import) (background : WorkerSystem) where
+      abbrev pub pool : List Slot → WorkerSystem
+      pool xs = record background { workers = map (config bytes) xs; shared-memory = bytes; trace = w.trace }
+
+      abbrev pub target : List Slot → Phase
+      target xs = running-pool (resting (pool xs))
+
+      pub tick : {i : ℕ} {xs ys : List Slot} → Shift i xs ys →
+          Tick m imports (target xs) (target ys)
+      tick {xs = xs} (choose i a b at _ step _) =
+          let current = read (config bytes) xs i a at in
+          let same = map-set (config bytes) xs i b in
+          internal (rw same (core-worker {sys = pool xs} i current step)) refl
+
+    -- The scheduled id comes from the chosen slot. All other workers
+    -- keep their allowance, even if they are delayed for many turns.
+    mod _ {i : ℕ} {xs ys : List Slot} (step : Shift i xs ys) where
+      abbrev Charge : ℕ → Type 0
+      Charge j =
+          ((t : Thread) × (mover (match step).step ≡ some (j, t)))
+            ⊎ ((left ys j ≤ left xs j) × (i ≡ j → left ys j < left xs j))
+
+      charge : (j : ℕ) → Charge j
+      charge j = decide (eqb i j) refl
+        where
+          own : Charge i
+          own = elim (match step).change [
+              | inl moved ↦ inl moved
+              | inr less ↦ inr (omega, λ _. less)
+            ]
+
+          decide : (b : Bool) → eqb i j ≡ b → Charge j
+          decide true h = subst Charge ((eqb-eq-true_iff i j).0 h) own
+          decide false h =
+              let different = (eqb-eq-false_iff i j).0 h in
+              let equal = kept step j different in
+              inr (omega, λ bad. absurd (different bad))
+
+    mod _ (slots : ℕ → List Slot) (pick : ℕ → ℕ)
+        (steps : (n : ℕ) → Shift (pick n) (slots n) (slots (suc n))) where
+      abbrev pub run : Run p
+      run = record {
+          state = λ n. state (slots n);
+          step = λ n. (match (steps n)).step
+        }
+
+      pub alive : NeverHalts run
+      alive n = (threads (slots n), w, refl)
+
+      abbrev pub present : ℕ → ℕ → Type 0
+      present id n = id < length (slots n)
+
+      abbrev pub selected : ℕ → ℕ → Type 0
+      selected id n = pick n ≡ id
+
+      abbrev budget : ℕ → ℕ → ℕ
+      budget id n = left (slots n) id
+
+      pub local : (hang : MayHang) → Local hang run present selected budget
+      local hang = record {
+          enabled = λ id n awake. inside (slots n) id (found (threads (slots n)) id awake);
+          tick = λ id n _. charge (steps n) id
+        }
+        where
+          found : (ts : List Thread) (id : ℕ) → is_runnable hang (running ts w) id ≡ true →
+              get_elem? ts id ≢ none
+          found ts id awake outside = cc (awake, outside)
+
+          inside : (xs : List Slot) (id : ℕ) → get_elem? (threads xs) id ≢ none → id < length xs
+          inside [] _ hit = absurd (hit refl)
+          inside (_ ∷ _) zero _ = omega
+          inside (_ ∷ xs) (suc i) hit = omega (inside xs i hit)
+
+      pub fair : (hang : MayHang) → Weak present selected → IsFair hang run
+      fair hang schedule =
+          fair-run hang run present selected budget (local hang) schedule
+              (λ n. (match (steps n)).fresh)
+
+      mod _ (imports : List Import) (background : WorkerSystem)
+          (main : Invocation) (s : State) (hang : MayHang) where
+        abbrev pub phase : ℕ → Phase
+        phase n = target imports background (slots n)
+
+        -- All observations come from one execution, including the
+        -- calls and spawns that preceded this interval of local work.
+        pub record Refinement : Type 0 where
+          pub ticks : (n : ℕ) → Tick m imports (phase n) (phase (suc n))
+          pub execution : Joined hang run s
+          pub starts : Starts p main (execution.run.state 0)
+          pub continues : NeverHalts execution.run
+          pub served : IsFair hang execution.run
+          pub observations : (n : ℕ) →
+              (execution.run.state (execution.offset + n) ≡ state (slots n))
+              × (events (phase n) ≡ w.trace) × (memory (phase n) ≡ bytes)
+          pub prefix : (n : ℕ) → MayHaveTrace p main (events (phase n))
+          pub progress : Terminates p main (IsFair hang) → ⊥
+
+        pub refine : Weak present selected → Starts p main s →
+            Steps p s (state (slots 0)) → Refinement
+        refine schedule start prefix =
+            let served = fair hang schedule in
+            let combined = extend hang run alive served (λ n. (match (steps n)).fresh) s prefix in
+            let begins = subst (Starts p main) combined.start start in
+            let full = joined-fair hang run combined in
+            record {
+              ticks = λ n. tick imports background (steps n);
+              execution = combined;
+              starts = begins;
+              continues = combined.live;
+              served = full;
+              observations = λ n. (combined.suffix n, refl, refl);
+              prefix = λ n. observed main combined.run begins (combined.offset + n)
+                  (ap trace_of (combined.suffix n));
+              progress = λ total. total combined.run begins full combined.live
+            }

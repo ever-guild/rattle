@@ -28,7 +28,9 @@ So a build in steps wants every step's whole files; libraries that are shipped a
 |---|---|
 | `--kernel proved\|new\|both` | which kernel checks; the proved one by default, which runs on Linux alone. `both` reads the inputs twice, for the main kernel and then for the proved one, whose run is printed; it passes only if both pass, and the inputs must not change meanwhile. If the option is given, a line `kernel: …` begins each run |
 | `--show NAME` | (the kernel's name, as `antt print` shows it) prints the definition's statement, after all that the statement mentions, directly or not; then what the body rests on. It does not print the body. The kernel's definitions that an input can name (`Prim.Fiber`, `Prim.IsContr` and `Prim.Equiv`) are named, not printed |
-| `--allow-axioms NAME,…` | the items with no proof that you accept; each one in use is printed with all that it mentions |
+| `--allow-axioms NAME,…` | Allow the listed names. A strict check can load `Prim.Axiom.ac` and `Prim.Axiom.lem` in a library. Each selected `--show` result must use zero axioms |
+| `--dev-axioms` | Allow listed user axioms and conditional results for local inspection. Warn on standard error and exclude the run from release evidence |
+| `--root-hashes-v1` | With `--hashes` and one or more distinct `--show` names, include the types and bodies reachable from each root. Refuse an incomplete graph |
 | `--hashes` | in place of each item that `--show` or an axiom would print, a line `-- content hash of NAME: …` (`export-format.md`): for a definition the hashes of its interface and its body, for a shown statement that of its term. A hash covers the item's own terms and other items by name, so compare all lines |
 | `--allow-native-ext EXT,…`, `--step-limit N`, `--memory-limit SIZE`, `--arena-nodes N`, `--process-memory SIZE` | as for `antt check`. A stop at `--process-memory` names the items that were being checked, and the bodies that had met a limit |
 | `--stack-size SIZE` | the stack of each thread that checks, from 64MiB to 1024GiB; 1GiB by default. The proved kernel recurses on it |
@@ -39,7 +41,7 @@ No project file is read: extensions and axioms come by these options alone, and 
 ## What exit status 0 says
 
 - The kernel checked every item of the texts and whole files that were read, and there was at least one.
-- No item lacks a proof, but for those that `--allow-axioms` names. A hole is such an item.
+- Each assumption is allowed in the selected mode. A hole counts as an assumption. By default a shown root must have no assumptions, including the two built-ins.
 - No file that was read says that something is missing: holes, refused or skipped declarations, a module that it imports (the child of a `mod` line is not looked for) and that has no whole file.
 - Each name after `--show` is defined, and all that was printed is whole (under `--hashes`, as hashes), but for a sealed body of over 5,000,000 nodes, with its type, that no other check used and no axiom's statement reaches: a line says that it is left out, and the theorem holds whatever that body is. Under `--show` the kernel gets such a body last. If a later input names it or its symbol, it counts as used; if a check asks for one sooner, all is checked again and all count as used. Where a used body, a statement or a declaration is left out, the line that `--hashes` prints stands in its place, the status is 3, and the last line begins `antt-core: all was accepted` if nothing else is wrong.
 - Unless under `new`: by the proved kernel's own tables it holds every item, took nothing on trust, and lacks no body but for the allowed axioms; and below a shown definition it lacks none but those after `axioms:`.
@@ -52,7 +54,7 @@ A refusal names the item and the kind of fault. It says more only where scope or
 - **That a project is accepted.** A module that AnTT refused may have left no file, or an old one. So ask for the theorem by name, and read its statement.
 - **That a file is of today's source,** or that a term is what its source means; nor that names keep to privacy.
 - **That a refused folder is wrong.** A cache folder can keep stale files that `antt check` passes over. Fill an empty folder by `antt check DIR` (a check of one FILE leaves no checked file of that FILE), then check that.
-- **That an allowed axiom states what you mean.** `--allow-axioms` goes by name, and outside `Prim` the input chooses the statement. Read it where it is printed.
+- **That an allowed axiom states what you mean.** `antt-core` takes names only. Review [the complete statement and its dependencies](tooling.md#--allow-axioms-and-the-key-axioms-as-built) with `antt report` before pinning the assumption in a source project.
 - **That an item over an allowed axiom has a model.** The proved kernel's theorem gives none there.
 - **That two names differ** which look alike.
 

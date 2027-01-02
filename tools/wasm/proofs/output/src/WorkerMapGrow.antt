@@ -1,0 +1,187 @@
+-- Execute both memory.grow sites in rt.map_pages.locked. A refused
+-- chunk leaves the store intact for a retry of the exact shortfall.
+from Prim.Native.Nat use ℕ, ◌-◌, ◌+◌, ◌*◌, ◌^◌, ◌<◌, ◌≤◌
+from RattleWasm.Binary use byte, positive, positive64
+from RattleWasm.Execution use get-local, set-local, literal, binary-step, unary-step
+from RattleWasm.Machine use
+    Config, Store, Frame, frame, exit, active, Run, global-set, plain, constant64, block,
+    if-taken, if-skipped, branch-if, stay, end, back, by-end, by-return, next, halt,
+    memory-size, memory-grow, memory-refuse, pages, blank
+from RattleWasm.Module use Module, Limits
+from RattleWasm.Numeric use wrap, extend-u, shr32, gtu32, sub32, lt32, ne32, eq32
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.WorkerMapCode use
+    reserve, chunk, retry, close, commit, refusal, batch, failed,
+    reserve-ok, gap-ok, chunk-ok
+from RattleWasmOutput.WorkerMapGuard use send, store, checked
+from RattleWasmOutput.WorkerMapPlan use start, limit, needed, Room, mapped
+from RattleWasmOutput.WorkerSteps use join
+from native.Bool use eqb-eq-false_iff, ltb-eq-true_iff, ltb-eq-false_iff, ltb
+from native.Decide use dec_lt
+from native.Nat use mod-eq_of_lt
+from std.Bool use cond
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub extend : Bytes → ℕ → Bytes
+extend ram delta = ram ++ blank (delta * 65536)
+
+mod _ (m : Module) (parent : Frame) (cs : List Frame) (sp heap : ℕ) (gs ram : Bytes) (size : ℕ) where
+  abbrev old : ℕ
+  old = pages ram
+
+  abbrev need : ℕ
+  need = needed heap size
+
+  abbrev diff : ℕ
+  diff = need - old
+
+  abbrev st : Store
+  st = store sp heap gs ram
+
+  abbrev locals : Bytes
+  locals = [ size, start heap, limit heap size, limit heap size ]
+
+  abbrev pub update : Bytes → Config
+  update memory = active (frame 1 commit [] locals []) (parent ∷ cs) (store sp heap gs memory)
+
+  abbrev gate : ℕ → Config
+  gate bit = active (frame 1 (4 ∷ 64 ∷ reserve) [ bit ] locals []) (parent ∷ cs) st
+
+  abbrev outer : Bytes → Bytes → Config
+  outer code stack = active (frame 1 code stack locals [ exit 0 (11 ∷ commit) 0, exit 0 commit 0 ])
+        (parent ∷ cs) st
+
+  abbrev choose : ℕ → Config
+  choose bit = outer (4 ∷ 64 ∷ chunk) [ bit ]
+
+  select : Room heap size →
+      Run m 8 (checked m parent cs sp heap gs ram size) (gate (cond (ltb old need) 1 0))
+  select ok =
+      let fits : limit heap size < 2 ^ 32 = omega (ok.high) in
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (unary-step wrap)) (
+      rw (mod-eq_of_lt fits) (
+      next (plain (set-local (byte omega) omega)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (literal (positive omega omega (λ last. omega)))) (
+      next (plain (binary-step shr32 refl)) (
+      next (memory-size (byte omega)) (
+      next (plain (binary-step gtu32 refl)) halt))))))))
+
+  pub enough : Room heap size → need ≤ old →
+      Run m 9 (checked m parent cs sp heap gs ram size) (update ram)
+  enough ok fits =
+      let path = select ok in
+      join (rw ((ltb-eq-false_iff old need).1 fits) at path)
+        (next {budget = 0} (if-skipped reserve-ok) halt)
+
+  measure : Room heap size → old < need →
+      Run m 17 (checked m parent cs sp heap gs ram size) (choose (cond (ltb diff 1024) 1 0))
+  measure ok more =
+      let path = select ok in
+      let fits = (mapped heap size ok).fits in
+      join {j = 9} (rw ((ltb-eq-true_iff old need).1 more) at path) (
+      next (if-taken reserve-ok omega) (
+      next (block {ty = none} gap-ok) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (literal (positive omega omega (λ last. omega)))) (
+      next (plain (binary-step shr32 refl)) (
+      next (memory-size (byte omega)) (
+      next (plain (binary-step {z = diff} sub32 (grind (fits, more)))) (
+      next (plain (literal (batch _))) (
+      next (plain (binary-step lt32 refl)) halt)))))))))
+
+  pub batch-ok : Room heap size → old < need → diff < 1024 →
+      (cap : Limits) → m.memory ≡ some cap → old + 1024 ≤ cap.maximum →
+      Run m 24 (checked m parent cs sp heap gs ram size) (update (extend ram 1024))
+  batch-ok ok more small cap memory space =
+      let path = measure ok more in
+      let fits = (mapped heap size ok).fits in
+      join {j = 7} (rw ((ltb-eq-true_iff diff 1024).1 small) at path) (
+      next (if-taken chunk-ok omega) (
+      next (plain (literal (batch _))) (
+      next (memory-grow (byte omega) memory space) (
+      next (plain (literal (failed _))) (
+      next (plain (binary-step {z = 1} ne32
+              (rw ((eqb-eq-false_iff old 4294967295).1 (λ bad. omega)) refl))) (
+      next (branch-if (byte omega) refl omega) (next end halt)))))))
+
+  no-chunk : Run m 7 (choose 1) (outer retry [])
+  no-chunk =
+      next (if-taken chunk-ok omega) (
+      next (plain (literal (batch _))) (
+      next (memory-refuse (byte omega)) (
+      next (plain (literal (failed _))) (
+      next (plain (binary-step ne32 refl)) (
+      next (stay (byte omega)) (next end halt))))))
+
+  -- For a gap of at least 1,024 pages the guest skips the first attempt.
+  exact : Room heap size → old < need →
+      Run m 24 (checked m parent cs sp heap gs ram size) (outer retry [])
+  exact ok more =
+      let path = measure ok more in
+      elim (dec_lt diff 1024) [
+        | yes small ↦ join (rw ((ltb-eq-true_iff diff 1024).1 small) at path) no-chunk
+        | no large ↦ join {j = 7} (rw ((ltb-eq-false_iff diff 1024).1 omega) at path)
+              (next (if-skipped chunk-ok) halt)
+      ]
+
+  abbrev request : Config
+  request = outer ([ 64, 0, 65, 127, 70, 4, 64, 66, 0, 15, 11 ] ++ close) [ diff ]
+
+  shortfall : Room heap size → old < need → Run m 5 (outer retry []) request
+  shortfall ok more =
+      let fits = (mapped heap size ok).fits in
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (literal (positive omega omega (λ last. omega)))) (
+      next (plain (binary-step shr32 refl)) (
+      next (memory-size (byte omega)) (
+      next (plain (binary-step {z = diff} sub32 (grind (fits, more)))) halt))))
+
+  pub exact-ok : Room heap size → old < need →
+      (cap : Limits) → m.memory ≡ some cap → need ≤ cap.maximum →
+      Run m 35 (checked m parent cs sp heap gs ram size) (update (extend ram diff))
+  exact-ok ok more cap memory space =
+      let fits = (mapped heap size ok).fits in
+      join {j = 6} (join (exact ok more) (shortfall ok more)) (
+      next (memory-grow (byte omega) memory (omega (more, space))) (
+      next (plain (literal (failed _))) (
+      next (plain (binary-step {z = 0} eq32
+              (rw ((eqb-eq-false_iff old 4294967295).1 (λ bad. omega)) refl))) (
+      next (if-skipped (refusal _)) (
+      next end (next end halt))))))
+
+  pub exact-no : Room heap size → old < need →
+      Run m 35 (checked m parent cs sp heap gs ram size) (active (send parent 0) cs st)
+  exact-no ok more =
+      join {j = 6} (join (exact ok more) (shortfall ok more)) (return parent)
+    where
+      return : (p : Frame) →
+          Run m 6
+            (active (frame 1 ([ 64, 0, 65, 127, 70, 4, 64, 66, 0, 15, 11 ] ++ close)
+                [ diff ] locals [ exit 0 (11 ∷ commit) 0, exit 0 commit 0 ]) (p ∷ cs) st)
+            (active (send p 0) cs st)
+      return (frame r code stack ls labels) =
+          next (memory-refuse (byte omega)) (
+          next (plain (literal (failed _))) (
+          next (plain (binary-step eq32 refl)) (
+          next (if-taken (refusal _) omega) (
+          next (constant64 (positive64 omega omega (λ _. omega))) (
+          next (back by-return) halt)))))
+
+  pub finish : (memory : Bytes) →
+      Run m 5 (update memory)
+        (active (send parent (start heap)) cs (store sp (limit heap size) gs memory))
+  finish memory = return parent
+    where
+      return : (p : Frame) →
+          Run m 5 (active (frame 1 commit [] locals []) (p ∷ cs) (store sp heap gs memory))
+            (active (send p (start heap)) cs (store sp (limit heap size) gs memory))
+      return (frame r code stack ls labels) =
+          next (plain (get-local (byte omega) refl)) (
+          next (global-set (byte omega) omega) (
+          next (plain (get-local (byte omega) refl)) (
+          next (plain (unary-step extend-u)) (
+          next (back by-end) halt))))

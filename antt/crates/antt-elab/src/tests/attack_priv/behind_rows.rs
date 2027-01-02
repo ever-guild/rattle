@@ -279,6 +279,15 @@ fn a_reader_is_held_to_the_row_and_to_the_child() {
             let cold = all(false);
             assert_eq!(all(true), cold, "{what}");
             assert_eq!(all(true), cold, "{what}, once more");
+            if *what == "a module behind it is refused" {
+                // FineL2 exports the module. Its client FineL3 uses the rejected declaration.
+                assert!(cold.iter().any(|row| row == "A.FineL2: "), "{cold:?}");
+                assert!(
+                    cold.iter()
+                        .any(|row| row.starts_with("A.FineL3: `t` was not admitted")),
+                    "{cold:?}"
+                );
+            }
             refused.push(
                 cold.iter()
                     .filter(|m| m.starts_with("A.") && !m.ends_with(": "))

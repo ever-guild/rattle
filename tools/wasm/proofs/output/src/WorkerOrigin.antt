@@ -1,0 +1,76 @@
+-- Only a checked spawn call can enter the scan. Carry its import and
+-- signature through each competing reservation until the parent returns.
+from RattleWasm.Machine use finished
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, History, Ticket, Publication, ticket, held, sent, started, updating, published,
+    begin-scan, interrupt, probe-slot, finish-scan, reserve-job, send-job, reuse-child, start-child,
+    slot-turn, collected-turn, take-slot, publish-slot, wake-slot, collect,
+    spawn-import, new-child, restart, shared, halves, unpack
+from RattleWasmOutput.Host use Calls, Import
+from std.List use List, [], ◌∷◌, ◌++◌
+
+mod _ (imports : List Import) where
+  abbrev pub Waiting : List Ticket → Type 0
+  Waiting [] = Unit {0}
+  Waiting (ticket _ s args _ ∷ rest) = Calls imports s spawn-import args × Waiting rest
+
+  abbrev pub Open : Publication → Type 0
+  Open (held _ s _ args) = Calls imports s spawn-import args
+  Open (updating _ s _ args _) = Calls imports s spawn-import args
+  Open _ = Unit {0}
+
+  abbrev pub Queue : List Publication → Type 0
+  Queue [] = Unit {0}
+  Queue (x ∷ xs) = Open x × Queue xs
+
+  pub read : (before after : List Publication) (x : Publication) →
+      Queue (before ++ (x ∷ after)) → Open x
+  read [] _ _ h = h.0
+  read (_ ∷ rest) after x h = read rest after x h.1
+
+  replace : (before after : List Publication) (old new : Publication) →
+      Queue (before ++ (old ∷ after)) → Open new → Queue (before ++ (new ∷ after))
+  replace [] _ _ _ h ready = (ready, h.1)
+  replace (_ ∷ rest) after x y h ready = (h.0, replace rest after x y h.1 ready)
+
+  append : (queue : List Publication) (x : Publication) → Queue queue → Open x → Queue (queue ++ [ x ])
+  append [] _ _ ready = (ready, tt)
+  append (_ ∷ rest) x h ready = (h.0, append rest x h.1 ready)
+
+  pub checked : {m : Module} {origin sys : WorkerSystem}
+      {pending : List Ticket} {queue : List Publication} →
+      History m imports origin sys pending queue → Waiting pending × Queue queue
+  checked (begin-scan _ _ _ _ call _) = ((call, tt), tt)
+  checked (interrupt _ _ _ _ _ _ prior _ _ _ call) =
+      let h = checked prior in ((call, h.0), h.1)
+  checked (probe-slot _ _ _ _ _ _ _ _ _ _ prior _ _) = checked prior
+  checked (finish-scan _ _ _ _ _ _ _ _ _ prior _) = checked prior
+  checked (reserve-job _ _ queue id s e a b n slot prior _ _ _) =
+      let h = checked prior in
+      (h.0.1, append queue (held id s slot [ e, a, b, n ]) h.1 h.0.0)
+  checked (send-job _ _ before after id s slot args prior _) =
+      let h = checked prior in
+      (h.0, replace before after (held id s slot args) (sent id slot args) h.1 tt)
+  checked (reuse-child _ _ _ _ _ _ _ _ _ _ _ _ _ prior _ _ _ _ _) =
+      let h = checked prior in (h.0.1, h.1)
+  checked {m = m} (start-child sys _ before after id slot args _ c prior _ _ _ _) =
+      let h = checked prior in
+      (h.0, replace before after (sent id slot args) (started id slot args (new-child m sys args c)) h.1 tt)
+  checked (slot-turn _ _ before after owner slot args a b _ prior _) =
+      let h = checked prior in
+      (h.0, replace before after (started owner slot args a) (started owner slot args b) h.1 tt)
+  checked (collected-turn _ _ _ _ prior _ _ _ _) = checked prior
+  checked (take-slot _ _ before after owner slot args old id s job prior _ _) =
+      let h = checked prior in
+      (h.0.1, replace before after (started owner slot args (finished [] old))
+          (updating id s slot job old) h.1 h.0.0)
+  checked (publish-slot _ _ before after id slot s old e a b n prior _) =
+      let h = checked prior in
+      (h.0, replace before after (updating id s slot [ e, a, b, n ] old) (published id slot [ e, a, b, n ] old) h.1 tt)
+  checked (wake-slot sys _ before after id slot old e a b n _ c prior _ _) =
+      let h = checked prior in
+      (h.0, replace before after (published id slot [ e, a, b, n ] old)
+          (started id slot [ e, a, b, n ] (restart (shared sys) old c [ e, unpack (halves a), b, n ])) h.1 tt)
+  checked (collect _ _ _ _ _ _ _ prior) =
+      let h = checked prior in (h.0, h.1.1)

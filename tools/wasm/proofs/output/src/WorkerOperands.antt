@@ -1,0 +1,132 @@
+-- Execute the instructions that choose the callback and pass the job
+-- address and stack request to rt.spawn, before allocation.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌%◌, ◌^◌
+from RattleWasm.Binary use Signed64, byte, positive64, more64
+from RattleWasm.Execution use get-local, set-local, tee-local, binary-step, unary-step
+from RattleWasm.Machine use
+    Label, Frame, frame, Store, Config, active, Run, halt, next, plain, call, constant64, if-skipped
+from RattleWasm.Module use Module
+from RattleWasm.Numeric use gt64, wrap
+from RattleWasm.Typing use Context, Expression, next as step, trap, end
+from RattleWasmOutput.CoreLookup use Declared, resolve
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.WorkerPost use signature, helper
+from RattleWasmOutput.WorkerSites use Post, Request, block, rest
+from native.Bool use ltb-eq-false_iff
+from native.List use
+    get_elem?, length, set, length-set, get_elem?-eq-get_or, get_or-set_same, get_or-set-ne
+from native.Nat use mod-eq_of_lt
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+saved : (ls : Bytes) (i x : ℕ) → i < length ls → get_elem? (set ls i x) i ≡ some x
+saved ls i x room =
+    rw (get_elem?-eq-get_or (set ls i x) 0 {n = i} (omega (room, length-set ls i x)),
+        get_or-set_same ls i x 0 room) refl
+
+kept : (ls : Bytes) (i j x : ℕ) → j < length ls → (i ≡ j → ⊥) →
+    get_elem? (set ls i x) j ≡ get_elem? ls j
+kept ls i j x room diff =
+    rw (get_elem?-eq-get_or (set ls i x) 0 {n = j} (omega (room, length-set ls i x)),
+        get_or-set-ne ls i j x 0 diff, get_elem?-eq-get_or ls 0 room) refl
+
+limit : (tail : Bytes) →
+    Signed64 10 (255 ∷ 255 ∷ 255 ∷ 255 ∷ 15 ∷ tail) 4294967295 tail
+limit _ = more64 {left = 10} {high = 33554431} omega omega omega (
+    more64 {left = 9} {high = 262143} omega omega omega (
+    more64 {left = 8} {high = 2047} omega omega omega (
+    more64 {left = 7} {high = 15} omega omega omega (positive64 {left = 6} omega omega (λ bad. omega)))))
+
+abbrev context : Context
+context = record { functions = []; locals = []; results = []; globals = []; memory = true }
+
+guard : (tail : Bytes) → Expression context [ [] ] 11 (0 ∷ 11 ∷ tail) [] [] tail
+guard _ = step trap end
+
+pub record Inputs (ls : Bytes) (address request : ℕ) : Type 0 where
+  pub room : 31 < length ls
+  pub size : get_elem? ls 1 ≡ some request
+  pub job : get_elem? ls 8 ≡ some address
+
+mod _ (m : Module) (sender : ℕ) (p : Post) (slot index : ℕ)
+    (site : Request m sender p slot index)
+    (setup operand : Bytes)
+    (arity : ℕ) (stack ls : Bytes) (labels : List Label) (cs : List Frame) (store : Store)
+    (address request : ℕ) (input : Inputs ls address request) where
+  abbrev fn : Bytes
+  fn = set ls p.fn slot
+  abbrev size : Bytes
+  size = set fn p.size request
+  abbrev saved-slot : Bytes
+  saved-slot = set size 31 slot
+  abbrev tail : Bytes
+  tail = rest m sender p
+
+  abbrev pub before : Config
+  before = active (frame arity (block p slot index tail) stack ls labels) cs store
+
+  abbrev pub parent : Frame
+  parent = frame arity tail stack saved-slot labels
+
+  abbrev pub after : Config
+  after = active (frame 1 (helper setup operand).code [] [ slot, address, request, 0, 0 ] [])
+      (parent ∷ cs) store
+
+  fn-room : p.fn < length ls
+  fn-room = omega (input.room, site.separate, site.scratch)
+  size-room : p.size < length fn
+  size-room = omega (input.room, site.scratch, length-set ls p.fn slot)
+  scratch : 31 < length size
+  scratch = omega (input.room, length-set ls p.fn slot, length-set fn p.size request)
+
+  copied : get_elem? fn 1 ≡ some request
+  copied = rw (kept ls p.fn 1 slot (omega (input.room)) (λ bad. omega (site.local))) input.size
+
+  callback : get_elem? size p.fn ≡ some slot
+  callback = rw (kept fn p.size p.fn request (omega (site.separate, size-room))
+                    (λ bad. omega (site.separate))) (saved ls p.fn slot fn-room)
+
+  pointer : get_elem? saved-slot 8 ≡ some address
+  pointer =
+      rw (kept size 31 8 slot (omega (scratch)) (λ bad. omega),
+          kept fn p.size 8 request (omega (site.local, site.separate, size-room))
+              (λ bad. omega (site.local, site.separate)),
+          kept ls p.fn 8 slot (omega (input.room)) (λ bad. omega (site.local))) input.job
+
+  amount : get_elem? saved-slot p.size ≡ some request
+  amount =
+      rw (kept size 31 p.size slot (omega (site.scratch, scratch)) (λ bad. omega (site.scratch)))
+          (saved fn p.size request size-room)
+
+  abbrev suffix : Bytes
+  suffix = 32 ∷ 8 ∷ 32 ∷ p.size ∷ 16 ∷ index ∷ tail
+
+  finish : (target : ℕ) → target ≡ slot →
+      Declared m index signature (helper setup operand) →
+      Run m 3 (active (frame arity suffix (target ∷ stack) saved-slot labels) cs store) after
+  finish target same code = rw same (
+      next (plain (get-local (byte omega) pointer)) (
+      next (plain (get-local (byte (omega (site.scratch))) amount)) (
+      next (call (byte site.near) (resolve m index signature (helper setup operand) code)
+                 omega) halt)))
+
+  abbrev pub Execution : Type 0
+  Execution = Run m 14 before after
+
+  pub run : Declared m index signature (helper setup operand) → Execution
+  run code =
+      next (constant64 (positive64 omega site.small (λ bad. omega))) (
+      next (plain (set-local (byte (omega (site.separate, site.scratch))) fn-room)) (
+      next (plain (get-local (byte omega) copied)) (
+      next (plain (set-local (byte (omega (site.scratch))) size-room)) (
+      next (plain (get-local (byte (omega (site.separate, site.scratch))) callback)) (
+      next (plain (tee-local (byte omega) scratch)) (
+      next (constant64 (limit _)) (
+      next (plain (binary-step gt64
+          (rw ((ltb-eq-false_iff 4294967295 slot).1 (omega (site.small))) refl))) (
+      next (if-skipped (guard _)) (
+      next (plain (get-local (byte omega) (saved size 31 slot scratch))) (
+      next (plain (unary-step wrap)) (
+      finish (slot % 2 ^ 32) (mod-eq_of_lt (omega (site.small))) code)))))))))))

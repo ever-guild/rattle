@@ -1,0 +1,150 @@
+-- Match an independent list of structured functions with all linked
+-- records, including library code. The list supplies the entry modes.
+-- The decoder reads the bodies from the actual files.
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Coroutine use entries
+from RattleDenotation.Operations use Call, Invocation, Op, call
+from RattleDenotation.Program use Program, enter, tree_for
+from RattleLanguage.Syntax use Function, load, copy
+from RattleLanguage.Value use Value
+from RattleTrees.Node use ◌⊕◌
+from RattleTrees.Tree use Tree
+from RattleWasmOutput.MirDecoder use
+    Bytes, Record, Unit as MirUnit, UnitHasFunction, decode-unit, lookup-id, unique-ids, encode-function, ◌>>=◌
+from RattleWasmOutput.MirLink use Environment, Image, Linked, functions, link, linked, program
+from RattleWasmOutput.MirPayload use Definition, Entry, start, resume, meaning, pack
+from RattleWasmOutput.MirRead use decode-function, decode-exact
+from RattleWasmOutput.MirSource use interpret, interpret-sound, lift-cases, arms-roundtrip
+from RattleWasmOutput.StructuredSource use SFunc, lower-generic, lower-stmt, sassign, sseq, sswitch
+from native.Bool use eqb
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, ap, ◌∙◌, fun_ext
+
+pub record Source : Type 0 where
+  pub id : ℕ
+  pub name : Bytes
+  pub arity : ℕ
+  pub entry : Entry
+  pub tree : SFunc
+
+abbrev pub written : Source → Definition
+written s = record { entry = s.entry; written = lower-generic s.arity s.tree }
+
+-- On resume, read the saved tag before entering its label. An unknown
+-- tag follows the same abort arm as the machine.
+abbrev resume-at : Entry → SFunc → SFunc
+resume-at start tree = tree
+resume-at (resume tag local count) tree = record tree {
+    body = sseq (sassign local (load tag))
+        (sswitch (copy local) (lift-cases (entries (lower-stmt tree.body) count)))
+}
+
+abbrev pub body : Source → SFunc
+body s = resume-at s.entry s.tree
+
+pub lower-body : (s : Source) →
+    lower-generic (meaning (written s)).generics.parameter_count (body s) ≡ meaning (written s)
+lower-body s = by-entry s.entry s.arity s.tree
+  where
+    by-entry : (mode : Entry) (n : ℕ) (tree : SFunc) →
+        let f = meaning (record { entry = mode; written = lower-generic n tree }) in
+        lower-generic f.generics.parameter_count (resume-at mode tree) ≡ f
+    by-entry start _ _ = refl
+    by-entry (resume tag local count) n tree =
+        rw (arms-roundtrip (entries (lower-stmt tree.body) count)) refl
+
+abbrev pub Row : Source → Record → Type 0
+Row s r = (r.id ≡ s.id) × (r.name ≡ s.name) × (decode-function r.body ≡ some (written s))
+
+-- A selected symbol can share its file with compiler support functions.
+-- Keep the unit, its uniqueness check and the original bytes together.
+abbrev pub Selected : Bytes → Source → Type 0
+Selected bs s =
+    (u : MirUnit) × (decode-unit bs ≡ some u) × (unique-ids u.functions ≡ true)
+    × (r : Record) × (lookup-id s.id u.functions ≡ some r) × Row s r × (pack (written s) ≡ some r.body)
+
+pub select : (bs : Bytes) (s : Source) (f : Function) →
+    UnitHasFunction bs s.id s.name f → decode-function (encode-function f) ≡ some (written s) →
+    Selected bs s
+select bs s f unit parsed =
+    let r : Record = record { id = s.id; name = s.name; body = encode-function f } in
+    (unit.0, unit.1, unit.2, r, unit.3, (refl, refl, parsed), decode-exact r.body (written s) parsed)
+
+-- Each row consumes one source function and one record. Missing or extra
+-- functions, renamed symbols and a different entry mode all fail here.
+abbrev pub Rows : List Source → List Record → Type 0
+Rows [] [] = Unit {0}
+Rows [] (_ ∷ _) = ⊥
+Rows (_ ∷ _) [] = ⊥
+Rows (s ∷ rest) (r ∷ rs) = Row s r × Rows rest rs
+
+abbrev pub find : ℕ → List Source → Option Source
+find _ [] = none
+find id (s ∷ rest) = cond (eqb id s.id) (some s) (find id rest)
+
+abbrev definition : Option Source → Option Function
+definition none = none
+definition (some s) = some (meaning (written s))
+
+abbrev decoded : ℕ → List Record → Option Function
+decoded id rs = lookup-id id rs >>= λ r. decode-function r.body >>= λ d. some (meaning d)
+
+pub lookup : (id : ℕ) (ss : List Source) (rs : List Record) → Rows ss rs →
+    definition (find id ss) ≡ decoded id rs
+lookup _ [] [] _ = refl
+lookup _ [] (_ ∷ _) bad = absurd bad
+lookup _ (_ ∷ _) [] bad = absurd bad
+lookup id (s ∷ ss) (r ∷ rs) checked =
+    choose (eqb id s.id) refl (lookup id ss rs checked.1)
+  where
+    choose : (hit : Bool) → eqb id s.id ≡ hit →
+        definition (find id ss) ≡ decoded id rs →
+        definition (find id (s ∷ ss)) ≡ decoded id (r ∷ rs)
+    choose true h _ = rw (checked.0.0, h, checked.0.2) refl
+    choose false h rest = rw (checked.0.0, h) rest
+
+-- Use the same declarations, statics and host as the linked image.
+-- The source table determines which calls leave the program.
+abbrev pub lowered : Program → List Source → Program
+lowered p ss = record p { functions = λ id. definition (find id ss) }
+
+abbrev invoke : Program → Option Source → Invocation → Tree (Op ⊕ Call) Value
+invoke p none request = tree_for p none request
+invoke p (some s) (call callee args result) =
+    interpret p.declarations (meaning (written s)) (body s) callee.generic_args args result
+
+abbrev pub execute : Program → List Source → Invocation → Tree (Op ⊕ Call) Value
+execute p ss (call callee args result) =
+    invoke p (find callee.id ss) (call callee args result)
+
+call-sound : (p : Program) (s : Option Source) (request : Invocation) →
+    invoke p s request ≡ tree_for p (definition s) request
+call-sound _ none _ = refl
+call-sound p (some s) (call callee args result) =
+    interpret-sound p.declarations (meaning (written s)) (body s) (lower-body s)
+        callee.generic_args args result
+
+mod _ (env : Environment) (bs : List Bytes) (i : Image) (ss : List Source) where
+  pub record Agreement : Type 0 where
+    pub files : Linked bs i
+    pub exact : lowered (program env i) ss ≡ program env i
+    pub calls : (request : Invocation) → execute (program env i) ss request ≡ enter (program env i) request
+
+  pub validate : link bs ≡ some i → Rows ss (functions i) → Agreement
+  validate parsed checked =
+      let p = program env i in
+      let same = λ (id : ℕ). lookup id ss (functions i) checked in
+      record {
+        files = linked bs i parsed;
+        exact = ap (λ f. record p { functions = f }) (fun_ext same);
+        calls = run
+      }
+    where
+      run : (request : Invocation) → execute (program env i) ss request ≡ enter (program env i) request
+      run (call callee args result) =
+          let p = program env i in
+          let request = call callee args result in
+          call-sound p (find callee.id ss) request ∙
+              ap (λ f. tree_for p f request) (lookup callee.id ss (functions i) checked)

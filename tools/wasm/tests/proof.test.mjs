@@ -50,7 +50,7 @@ from RattleWasmOutput.Deposit use commit
 from std.Path use ◌≡◌
 ${depositTerm(bytes, read(join(bundle, 'program.rtm')), source)}
 pub other-account : commit (λ _. 60) 7 100 8 ≡ ${balance}
-other-account = (result.2 (λ _. 100) (λ _. 60) 7 40 omega omega omega omega [ 7 ] 100 case2.1).3 8 (λ same. omega)
+other-account = (translation.5 (λ _. 100) (λ _. 60) 7 40 omega omega omega omega [ 7 ] 100 case2.1).3 8 (λ same. omega)
 `
     verifyTerm(settlement(60))
     assert.throws(() => verifyTerm(settlement(100)), /TypeMismatch.*other-account/)
@@ -139,15 +139,26 @@ test('Reject a different MIR balance even when the module is unchanged', () => {
         const mir = read(join(bundle, 'program.rtm'))
         const module = read(join(bundle, 'program.wasm'))
         const term = depositTerm(module, mir, bytes)
-        const omitted = term.replace('history-proof lowering', 'history-proof decoded-unit')
+        assert.match(term, /lowering = lower-credit source-bytes mir-bytes parsed packed formed/)
+        assert.doesNotMatch(term, /decoded-unit|credit-unit mir-bytes/)
+        const omitted = term.replace('history-proof lowering', 'history-proof packed')
         assert.notEqual(omitted, term)
         assert.throws(() => verifyTerm(omitted), /TypeMismatch.*certificate/)
-        const missingLookup = term.replace('parsed decoded-unit', 'parsed')
+        const missingLookup = term.replace('parsed packed formed', 'parsed parsed formed')
         assert.notEqual(missingLookup, term)
         assert.throws(() => verifyTerm(missingLookup), /TypeMismatch.*lowering/)
-        const isolated = term.replace('instructions, simulated, application', 'instructions, simulated')
-        assert.notEqual(isolated, term)
-        assert.throws(() => verifyTerm(isolated), /TypeMismatch.*translation/)
+        assert.match(term, /translation = credit-translation source-bytes mir-bytes module-bytes runtime names/)
+        assert.doesNotMatch(term, /simulate-credit|linked-credit|instructions = refl/)
+        assert.match(term, /parsed packed formed layout decoded/)
+        const noHostCheck = term.replace('packed = (refl, refl, refl)', 'packed = (refl, refl, parsed)')
+        assert.notEqual(noHostCheck, term)
+        assert.throws(() => verifyTerm(noHostCheck), /TypeMismatch.*packed/)
+        const noFile = term.replace('formed layout decoded', 'lowering layout decoded')
+        assert.notEqual(noFile, term)
+        assert.throws(() => verifyTerm(noFile), /TypeMismatch.*translation/)
+        const noExport = term.replace('formed layout decoded', 'formed layout layout')
+        assert.notEqual(noExport, term)
+        assert.throws(() => verifyTerm(noExport), /TypeMismatch.*translation/)
         const otherSource = Buffer.concat([bytes, Buffer.from('\n')])
         const { credit } = JSON.parse(read(new URL('../proofs/contracts.json', import.meta.url)))
         const abi = JSON.parse(read(join(project, 'ffi.json')))
@@ -167,7 +178,15 @@ test('Reject a different MIR balance even when the module is unchanged', () => {
         }
         const stops = (account, balance) => `
 from RattleWasmOutput.Progress use begin, here, Stops, step
+from RattleWasmOutput.StructuredLink use Selected
+from RattleWasmOutput.Source use credit-source, limit-source
 ${term}
+pub selected-credit : Selected mir-bytes credit-source
+selected-credit = lowering.8
+
+pub selected-limit : Selected mir-bytes limit-source
+selected-limit = lowering.9
+
 pub stops : Stops (step (λ _. 100)) (begin (λ _. 100) 7 60 50) [ ${account} ] ${balance}
 unfolding policy dec_lt dec_le
 stops = ((translation.7 (λ _. 100) (λ _. 60) 7 50 omega omega omega omega).0 _ here).0
@@ -190,7 +209,7 @@ stops = ((translation.7 (λ _. 100) (λ _. 60) 7 50 omega omega omega omega).0 _
             assert.equal(edited[offset], before)
             edited[offset] = after
             assert.ok(WebAssembly.validate(edited))
-            assert.throws(() => verifyTerm(depositTerm(edited, mir, bytes)), /TypeMismatch.*instructions/)
+            assert.throws(() => verifyTerm(depositTerm(edited, mir, bytes)), /TypeMismatch.*decoded/)
         }
         const renamed = Buffer.from(module)
         const symbol = renamed.indexOf('app::limit')
@@ -267,8 +286,8 @@ from RattleWasmOutput.MirFile use decode-file, encode-file
 from native.List use length
 from std.Option use none
 from RattleWasmOutput.Entry use mir as entry-mir, sum-rhs, source as entry-source
-from RattleWasmOutput.Packed use payload as packed-payload
-from RattleWasmOutput.MirDecoder use encode-function, matches-credit, matches-wrapper, matches-entry-sum
+from RattleWasmOutput.Packed use payload as packed-payload, matches-credit, matches-wrapper, matches-entry-sum
+from RattleWasmOutput.MirDecoder use encode-function
 from RattleWasmOutput.StructuredSource use
     eval-func, lower-func, credit-sfunc, credit-body, loop-sfunc, loop-corresponds
 from RattleWasmOutput.Source use credit-tree
@@ -360,7 +379,7 @@ ffi-null-ok {m} {ic} {tbl} {sig} h = null-callback-rejected {m = m} {ic = ic} {t
     const shadowed = claim(100).replace('foreign-id ≡ some limit-wrapper', 'foreign-id ≡ none')
     assert.notEqual(shadowed, claim(100))
     assert.throws(() => verifyTerm(shadowed), /TypeMismatch.*blocked/)
-    const noFrames = claim(100).replace('refl application)', 'application)')
+    const noFrames = claim(100).replace('refl translation.9)', 'translation.9)')
     assert.notEqual(noFrames, claim(100))
     assert.throws(() => verifyTerm(noFrames), /TypeMismatch.*certificate/)
     const wrongGuard = claim(100).replace('credit-body 0 1 4', 'credit-body 0 2 4')

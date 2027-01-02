@@ -477,10 +477,15 @@ impl<'a> All<'a> {
         here: &mut Here,
         listed: &[ItemRef],
         shown: &[ItemRef],
+        root_hashes_v1: bool,
     ) -> Option<()> {
         let (mut roots, mut stated) = (listed.to_vec(), Vec::new());
         here.items.retain(|who, _| Some(*who) < self.built_in);
         for who in shown.iter().filter_map(|&it| self.who(it)) {
+            if root_hashes_v1 {
+                roots.push(self.id(who));
+                continue;
+            }
             let ((m, it), told) = (self.item(who), &mut Told::default());
             let at = (0, (who - m.first) as usize);
             (m.file).write(

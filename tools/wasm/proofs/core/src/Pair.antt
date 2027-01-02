@@ -53,6 +53,7 @@ pair-module = record {
     record { locals = declared-locals; code = checked 124 },
     record { locals = declared-locals; code = checked 125 },
   ];
+  callbacks = [];
   segments = [];
 }
 

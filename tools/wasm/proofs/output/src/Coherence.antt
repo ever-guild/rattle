@@ -1,0 +1,73 @@
+-- A read may skip a recent write. Require each individual write to
+-- stop being skipped after some finite time. Different writes can have
+-- different delays, with no global upper bound on the delay.
+from Prim.Native.Nat use ℕ, zero, suc, ◌≤◌, ◌<◌, ◌+◌
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use all
+from RattleMachine.Fairness use Run, IsFair, MayHang, access_count, missed_writes
+from RattleMachine.History use Message
+from RattleWasmOutput.Scheduler use Weak, Local, service
+from native.Bool use leb, leb-eq-true_iff
+from native.List use get_elem?
+from std.Bool use true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from std.Path use refl, ◌≡◌
+from std.Logic use ◌≢◌
+
+abbrev pub Avoid : ℕ → List Message → Type 0
+Avoid id xs = (i : ℕ) (w : Message) → get_elem? xs i ≡ some w → w.access ≢ id
+
+abbrev pub Retired : (ℕ → List Message) → Type 0
+Retired xs = (id : ℕ) → (after : ℕ) × ((n : ℕ) → after ≤ n → Avoid id (xs n))
+
+pub immediate : (xs : ℕ → List Message) → ((n : ℕ) → xs n ≡ []) → Retired xs
+immediate xs fresh id = (0, λ n _. rw (fresh n) vacant)
+  where
+    vacant : Avoid id []
+    vacant _ _ found = absurd (cc found)
+
+-- Take a single cut for the finite set of access numbers below a limit.
+mod _ (xs : ℕ → List Message) (done : Retired xs) where
+  pub cutoff : (limit : ℕ) → (after : ℕ) × ((n : ℕ) → after ≤ n →
+      (id : ℕ) → id < limit → Avoid id (xs n))
+  cutoff zero = (0, λ _ _ _ lt. absurd (omega (lt)))
+  cutoff (suc k) =
+      let earlier = cutoff k in
+      let last = done k in
+      (earlier.0 + last.0, λ n past id lt.
+        decide k id lt (earlier.1 n (omega (past))) (last.1 n (omega (past))))
+    where
+      decide : (k id : ℕ) {ys : List Message} → id < suc k →
+          ((j : ℕ) → j < k → Avoid j ys) → Avoid k ys → Avoid id ys
+      decide k id lt rest last i w found equal =
+          let different : w.access ≢ k = last i w found in
+          rest id (omega (lt, different, equal)) i w found equal
+
+recent : (k : ℕ) (xs : List Message) → ((id : ℕ) → id < k → Avoid id xs) →
+    all (λ (w : Message). leb k w.access) xs ≡ true
+recent k [] _ = refl
+recent k (w ∷ rest) avoid =
+    let outside : w.access < k → ⊥ = λ less. avoid w.access less 0 w refl refl in
+    let enough : k ≤ w.access = omega (outside) in
+    let head = (leb-eq-true_iff k w.access).1 enough in
+    let tail = recent k rest (λ id lt i. avoid id lt (suc i)) in
+    rw (head, tail) refl
+
+mod _ {p : Program} (run : Run p) where
+  abbrev pub missed : ℕ → List Message
+  missed n = missed_writes (run.step n)
+
+  pub settled : Retired missed → (now : ℕ) → (after : ℕ) × ((n : ℕ) → after ≤ n →
+      all (λ (w : Message). leb (access_count (run.state now)) w.access) (missed n) ≡ true)
+  settled ended now =
+      let k = access_count (run.state now) in
+      let bound = cutoff missed ended k in
+      (bound.0, λ n past. recent k (missed n) (bound.1 n past))
+
+  pub fair : (hang : MayHang) (ready picked : ℕ → ℕ → Type 0) (credit : ℕ → ℕ → ℕ) →
+      Local hang run ready picked credit → Weak ready picked → Retired missed → IsFair hang run
+  fair hang ready picked credit rules schedule ended = record {
+      to_threads = service hang run ready picked credit rules schedule;
+      to_writes = settled ended
+    }

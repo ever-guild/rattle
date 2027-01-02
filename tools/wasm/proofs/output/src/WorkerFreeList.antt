@@ -1,0 +1,254 @@
+-- Run rt.region_take under the allocator lock. An empty list returns
+-- zero. Otherwise the worker decrements the count before reading a slot.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌*◌, ◌<◌, ◌≤◌
+from RattleWasm.Binary use Signed32, byte, more, positive, terminal64, continued64
+from RattleWasm.Execution use literal, get-local, set-local, tee-local, binary-step
+from RattleWasm.Machine use
+    Config, Frame, frame, active, Run, load, store, plain, if-taken, if-skipped, end, back, by-end, halt, next
+from RattleWasm.Module use Module, Code
+from RattleWasm.Numeric use i32, sub32, shl32
+from RattleWasm.Typing use
+    MemArg, aligned, Expression, Context, next as step, end as stop, get, const, set, binary-op,
+    load as read-op, store as write-op
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.Mutex use wrapper, take-region, release
+from RattleWasmOutput.WorkerLock use
+    cell, Access, state, set-cell, enter, after, leave, leaving, left, append
+from RattleWasmOutput.WorkerSteps use lift
+from RattleWasmOutput.WorkerTurn use Shared, Turns, word
+from RattleWasmOutput.WorkerWait use Waiter, Notify
+from RattleWasmOutput.WorkerWords use put, written, above, below, read
+from native.List use length, drop
+from std.Bool use true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Path use refl, ◌≡◌, sym, ◌∙◌
+
+abbrev pub body : Code
+body = record { locals = [ i32, i32 ]; code = drop 3 (wrapper take-region 6) }
+
+abbrev pub count : ℕ
+count = 8454152
+
+abbrev pub index : ℕ → ℕ
+index n = n * 4 + 8454156
+
+abbrev done : Bytes
+done = [ 32, 0, 11 ]
+
+abbrev finish : Bytes
+finish = release ++ done
+
+abbrev pop : Bytes
+pop = [ 32, 1, 65, 1, 107, 33, 1, 65, 136, 128, 132, 4, 32, 1, 54, 0, 0,
+        32, 1, 65, 2, 116, 40, 0, 140, 128, 132, 4, 33, 0, 11 ] ++ finish
+
+abbrev test : Bytes
+test = 4 ∷ 64 ∷ pop
+
+abbrev start : Bytes
+start = [ 65, 136, 128, 132, 4, 40, 0, 0, 34, 1 ] ++ test
+
+immediate : (tail : Bytes) → Signed32 5 (136 ∷ 128 ∷ 132 ∷ 4 ∷ tail) count tail
+immediate _ = more {left = 5} {high = 66048} omega omega omega (
+    more {left = 4} {high = 516} omega omega omega (
+    more {left = 3} {high = 4} omega omega omega (positive {left = 2} omega omega (λ _. omega))))
+
+pub direct : (tail : Bytes) → MemArg 2 (0 ∷ 0 ∷ tail) 0 tail
+direct _ = aligned (byte omega) omega omega (terminal64 omega omega (λ _. omega)) omega
+
+slot : (tail : Bytes) → MemArg 2 (0 ∷ 140 ∷ 128 ∷ 132 ∷ 4 ∷ tail) 8454156 tail
+slot _ = aligned (byte omega) omega omega (
+    continued64 {left = 10} {high = 66048} omega omega omega (
+    continued64 {left = 9} {high = 516} omega omega omega (
+    continued64 {left = 8} {high = 4} omega omega omega (
+    terminal64 {left = 7} omega omega (λ last. omega))))) omega
+
+abbrev ctx : Context
+ctx = record { functions = []; locals = [ i32, i32 ]; results = [ i32 ]; globals = []; memory = true }
+
+typed : Expression ctx [ [] ] 11 pop [] [] finish
+typed =
+    step (get {ty = i32} (byte omega) refl) (
+    step (const (positive omega omega (λ _. omega))) (
+    step (binary-op sub32) (
+    step (set {ty = i32} (byte omega) refl) (
+    step (const (immediate _)) (
+    step (get {ty = i32} (byte omega) refl) (
+    step (write-op refl refl omega (direct _)) (
+    step (get {ty = i32} (byte omega) refl) (
+    step (const (positive omega omega (λ _. omega))) (
+    step (binary-op shl32) (
+    step (read-op refl refl omega (slot _)) (
+    step (set {ty = i32} (byte omega) refl) stop)))))))))))
+
+mod _ (m : Module) (imports : List Import) (id : ℕ) (cs : List Frame) (gs : Bytes) where
+  abbrev testing : ℕ → Shared → Config
+  testing n sh = active (frame 1 test [ n ] [ 0, n ] []) cs (state gs sh)
+
+  abbrev held : Shared → Config
+  held sh = after m imports id 1 start [ 0, 0 ] cs gs sh
+
+  abbrev returning : ℕ → ℕ → Shared → Config
+  returning base n sh = leaving m imports id 1 done [ base, n ] cs gs [] sh
+
+  inspect : (sh : Shared) → count + 4 ≤ length sh.memory →
+      Run m 3 (held sh) (testing (word sh count) sh)
+  inspect sh room =
+      next (plain (literal (immediate _))) (
+      next (load refl omega (direct _) room) (
+      next (plain (tee-local (byte omega) omega)) halt))
+
+  miss : (sh : Shared) → Run m 1 (testing 0 sh) (returning 0 0 sh)
+  miss sh = next (if-skipped typed) halt
+
+  take : (sh : Shared) (n : ℕ) → n < 32 → 8454284 ≤ length sh.memory →
+      Run m 14 (testing (suc n) sh) (returning (word sh (index n)) n (put count sh n))
+  take sh n free room =
+      let new = written count sh n omega in
+      let same = above count sh n (index n) omega omega in
+      rw (sym same) (
+      next (if-taken typed omega) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (literal (positive omega omega (λ _. omega)))) (
+      next (plain (binary-step {z = n} sub32 (grind (free)))) (
+      next (plain (set-local (byte omega) omega)) (
+      next (plain (literal (immediate _))) (
+      next (plain (get-local (byte omega) refl)) (
+      next (store refl omega (direct _) new.old) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (literal (positive omega omega (λ _. omega)))) (
+      next (plain (binary-step {z = n * 4} shl32 (grind (free)))) (
+      next (load refl omega (slot _) (omega (new.same, free, room))) (
+      next (plain (set-local (byte omega) omega)) (
+      next end halt))))))))))))))
+
+  pub run-empty : (sh : Shared) → count + 4 ≤ length sh.memory → word sh count ≡ 0 →
+      Turns m imports id sh (held sh) sh (returning 0 0 sh)
+  run-empty sh room size =
+      let first = inspect sh room in
+      append (lift sh (rw size at first)) (lift sh (miss sh))
+
+  pub run-full : (sh : Shared) (n : ℕ) → n < 32 → 8454284 ≤ length sh.memory →
+      word sh count ≡ suc n →
+      Turns m imports id sh (held sh)
+        (put count sh n) (returning (word sh (index n)) n (put count sh n))
+  run-full sh n free room size =
+      let first = inspect sh omega in
+      append (lift sh (rw size at first)) (lift sh (take sh n free room))
+
+abbrev pub base : Shared → ℕ → ℕ
+base sh zero = 0
+base sh (suc n) = word sh (index n)
+
+abbrev pub trim : Shared → ℕ → Shared
+trim sh zero = sh
+trim sh (suc n) = put count sh n
+
+abbrev pub remaining : ℕ → ℕ
+remaining zero = 0
+remaining (suc n) = n
+
+abbrev pub result : Shared → ℕ → List Waiter → Shared
+result sh n ws = record (set-cell (trim (set-cell sh 1) n) 0) { sleepers = ws }
+
+pub record Open (id : ℕ) (sh : Shared) (n : ℕ) : Type 0 where
+  pub access : Access id sh
+  pub free : word sh cell ≡ 0
+  pub room : 8454284 ≤ length sh.memory
+  pub size : word sh count ≡ n
+  pub limit : n ≤ 32
+
+pub same-length : (sh : Shared) (n : ℕ) → 8454284 ≤ length sh.memory →
+    length (trim sh n).memory ≡ length sh.memory
+same-length sh zero room = refl
+same-length sh (suc n) room = (written count sh n omega).same
+
+pub same-base : (sh : Shared) (n : ℕ) → 8454284 ≤ length sh.memory →
+    base (set-cell sh 1) n ≡ base sh n
+same-base sh zero room = refl
+same-base sh (suc n) room = above cell sh 1 (index n) omega omega
+
+pub same-slot : (sh : Shared) (n offset : ℕ) → 8454284 ≤ length sh.memory → count + 4 ≤ offset →
+    word (trim sh n) offset ≡ word sh offset
+same-slot sh zero offset room past = refl
+same-slot sh (suc n) offset room past = above count sh n offset omega past
+
+pub new-size : (sh : Shared) (n : ℕ) → 8454284 ≤ length sh.memory → n ≤ 32 → word sh count ≡ n →
+    word (trim sh n) count ≡ remaining n
+new-size sh zero room limit size = size
+new-size sh (suc n) room limit size = read count sh n omega omega
+
+same-queue : (sh : Shared) (n : ℕ) → (trim sh n).sleepers ≡ sh.sleepers
+same-queue sh zero = refl
+same-queue sh (suc n) = refl
+
+abbrev resume : Frame → ℕ → Frame
+resume (frame r code stack ls labels) value = frame r code (value ∷ stack) ls labels
+
+mod _ (m : Module) (imports : List Import) (id : ℕ) (parent : Frame) (cs : List Frame) (gs : Bytes) where
+  abbrev pub entry : Shared → Config
+  entry sh = active (frame 1 body.code [] [ 0, 0 ] []) (parent ∷ cs) (state gs sh)
+
+  abbrev pub reply : ℕ → Shared → Config
+  reply value sh = active (resume parent value) cs (state gs sh)
+
+  last : (p : Frame) (sh : Shared) (value n : ℕ) →
+      Run m 2 (left m imports id 1 done [ value, n ] (p ∷ cs) gs [] sh)
+        (active (resume p value) cs (state gs sh))
+  last (frame r code stack ls labels) sh value n =
+      next (plain (get-local (byte omega) refl)) (next (back by-end) halt)
+
+  choose : (sh : Shared) (n : ℕ) → 8454284 ≤ length sh.memory → n ≤ 32 → word sh count ≡ n →
+      Turns m imports id sh (held m imports id (parent ∷ cs) gs sh) (trim sh n)
+        (returning m imports id (parent ∷ cs) gs (base sh n) (remaining n) (trim sh n))
+  choose sh zero room limit size = run-empty m imports id (parent ∷ cs) gs sh omega size
+  choose sh (suc n) room limit size = run-full m imports id (parent ∷ cs) gs sh n omega room size
+
+  pub run : (sh : Shared) (n : ℕ) → Open id sh n → (ws : List Waiter) (k : ℕ) →
+      Notify cell 1 sh.sleepers ws k →
+      Turns m imports id sh (entry sh) (result sh n ws) (reply (base sh n) (result sh n ws))
+  run sh n ok ws k picked =
+      let hot = set-cell sh 1 in
+      let mid = trim hot n in
+      let room : 8454284 ≤ length hot.memory =
+            omega (ok.room, (written cell sh 1 ok.access.room).same) in
+      let size = above cell sh 1 count ok.access.room omega ∙ ok.size in
+      let section = choose hot n room ok.limit size in
+      let ready = same-base sh n ok.room in
+      append (enter m imports id 1 start [ 0, 0 ] (parent ∷ cs) gs sh ok.access ok.free) (
+      append (rw ready at section) (
+      append (leave m imports id 1 done [ base sh n, remaining n ] (parent ∷ cs) gs [] mid
+                (omega (same-length hot n room)) ws k (rw (same-queue hot n) picked))
+             (lift (result sh n ws) (last parent (result sh n ws) (base sh n) (remaining n)))))
+
+pub record Restored (sh : Shared) (n : ℕ) (ws : List Waiter) : Type 0 where
+  pub space : length (result sh n ws).memory ≡ length sh.memory
+  pub free : word (result sh n ws) cell ≡ 0
+  pub cursor : word (result sh n ws) 8454148 ≡ word sh 8454148
+  pub size : word (result sh n ws) count ≡ remaining n
+  pub slots : (i : ℕ) → word (result sh n ws) (index i) ≡ word sh (index i)
+
+same-cursor : (sh : Shared) (n : ℕ) → 8454284 ≤ length sh.memory →
+    word (trim sh n) 8454148 ≡ word sh 8454148
+same-cursor sh zero room = refl
+same-cursor sh (suc n) room = below count sh n 8454148 omega omega
+
+pub preserve : (id : ℕ) (sh : Shared) (n : ℕ) → Open id sh n → (ws : List Waiter) → Restored sh n ws
+preserve id sh n ok ws =
+    let hot = set-cell sh 1 in
+    let mid = trim hot n in
+    let entered = (written cell sh 1 ok.access.room).same in
+    let room : 8454284 ≤ length hot.memory = omega (entered, ok.room) in
+    let kept = same-length hot n room in
+    let clear : cell + 4 ≤ length mid.memory = omega (kept) in
+    let size = above cell sh 1 count ok.access.room omega ∙ ok.size in
+    record {
+      space = (written cell mid 0 clear).same ∙ kept ∙ entered;
+      free = read cell mid 0 clear omega;
+      cursor = above cell mid 0 8454148 clear omega ∙ same-cursor hot n room
+          ∙ above cell sh 1 8454148 ok.access.room omega;
+      size = above cell mid 0 count clear omega ∙ new-size hot n room ok.limit size;
+      slots = λ i. above cell mid 0 (index i) clear omega ∙ same-slot hot n (index i) room omega
+          ∙ above cell sh 1 (index i) ok.access.room omega
+    }

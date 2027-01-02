@@ -8,6 +8,14 @@ import { verifyTerm } from '../proofs/entry.mjs'
 const source = readFileSync(new URL('./host-step.antt', import.meta.url), 'utf8')
 test('Check the host transitions and their exact successors', () => verifyTerm(source))
 
+test('Keep byte 42 and its writer in the log after the buffer changes', () => {
+    verifyTerm(readFileSync(new URL('./worker-write.antt', import.meta.url), 'utf8'))
+})
+
+test('Post the typed job and start the same MIR invocation', () => {
+    verifyTerm(readFileSync(new URL('./worker-launch.antt', import.meta.url), 'utf8'))
+})
+
 const changes = [
     ['after-stop', 'deliver true threaded race c', 'deliver false threaded race c'],
     ['reverse-send', '1 site 15 second-job both-held', '0 site 15 second-job both-held'],

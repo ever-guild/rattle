@@ -14,7 +14,10 @@ from RattleWasm.Typing use Signature
 pub from RattleWasmOutput.Predict use store-of
 from RattleWasmOutput.Predict use predict-step, agrees, Fits, unique, Fixed, here as stay, next-step
 from RattleWasmOutput.Layout use project, Executes
-from RattleWasmOutput.Entry use start, name, signature
+from RattleLanguage.Syntax use Rvalue
+from RattleWasmOutput.Entry use start, name, signature, suffix, addition, Encoding, constant-body, sum-body
+from RattleWasm.Binary use Signed32
+from RattleWasmOutput.Predict use scan-literal, scan-addition, literal
 
 abbrev Words : Type 0
 Words = List ℕ
@@ -119,6 +122,30 @@ abbrev pub Coverage : ℕ → Words → Type 0
 Coverage budget imm =
     (m : Module) (t : ℕ → Signature) (c : ℕ → Code) (st : Store) →
     forecast (project m t c imm) budget (initial st)
+
+-- The encodings determine every prediction along the two entry paths.
+-- Their calls and local instructions leave the caller's store unchanged.
+pub literal-coverage : {imm : Words} {n : ℕ} →
+    Signed32 5 (imm ++ suffix) n suffix → Coverage 8 imm
+literal-coverage {imm} enc m t c st =
+    rw (scan-literal {imm = imm} enc, literal enc)
+      (refl, (refl, (refl, (refl, (refl, (refl, (refl, (refl, refl))))))))
+
+pub addition-coverage : {left right : Words} {a b : ℕ} →
+    Signed32 5 (addition left right ++ suffix) a
+      (65 ∷ (right ++ [ 106, 65, 255, 1, 113 ] ++ suffix)) →
+    Signed32 5 (right ++ [ 106, 65, 255, 1, 113 ] ++ suffix) b
+      ([ 106, 65, 255, 1, 113 ] ++ suffix) →
+    Coverage 12 (addition left right)
+addition-coverage {left} {right} first second m t c st =
+    rw (scan-addition {left = left} {right = right} first second, literal first, literal second)
+      (refl, (refl, (refl, (refl, (refl, (refl, (refl, (refl, (refl, (refl, (refl, (refl, refl))))))))))))
+
+pub coverage : {rhs : Rvalue} {budget : ℕ} {imm : Words} →
+    Encoding rhs budget imm → Coverage budget imm
+coverage (constant-body {imm} enc) = literal-coverage {imm = imm} enc
+coverage (sum-body {left} {right} first second) =
+    addition-coverage {left = left} {right = right} first second
 
 abbrev pub Progress : ℕ → Words → Type 0
 Progress n imm =

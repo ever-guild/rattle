@@ -1,0 +1,52 @@
+-- Run the twelve instructions before call_indirect in rattle_thread.
+-- The i64 job address stays on the operand stack below the i32 entry.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌^◌
+from RattleWasm.Binary use Signed32, byte
+from RattleWasm.Execution use binary-step, get-local, literal
+from RattleWasm.Machine use Config, Run, active, frame, global-set, halt, next, plain
+from RattleWasm.Module use Module, Code
+from RattleWasm.Numeric use i32, i64, add32
+from RattleWasm.Typing use Signature
+from std.List use List, [], ◌∷◌
+from std.Path use refl
+
+abbrev Words : Type 0
+Words = List ℕ
+
+abbrev pub signature : Signature
+signature = record { parameters = [ i32, i64, i32, i32 ]; results = [] }
+
+abbrev pub body : Words → Code
+body imm = record { locals = []; code = 32 ∷ 2 ∷ 36 ∷ 3 ∷ 32 ∷ 2 ∷ 65 ∷ imm }
+
+abbrev pub tail : Words → Words
+tail ty = 106 ∷ 36 ∷ 2 ∷ 32 ∷ 2 ∷ 32 ∷ 3 ∷ 106 ∷ 36 ∷ 0 ∷ 32 ∷ 1 ∷ 32 ∷ 0 ∷ 17 ∷ ty
+
+mod _ (entry address base bytes : ℕ) (ram : Words) (heap : ℕ) where
+  abbrev args : Words
+  args = [ entry, address, base, bytes ]
+
+  abbrev pub initial : (stack limit tls : ℕ) → Words → Config
+  initial stack limit tls imm = active (frame 0 (body imm).code [] args []) []
+      (record { globals = [ stack, heap, limit, tls ]; memory = ram })
+
+  abbrev pub point : ℕ → Words → Config
+  point room ty = active (frame 0 (17 ∷ ty) [ entry, address ] args []) []
+      (record { globals = [ (base + bytes) % 2 ^ 32, heap, (base + room) % 2 ^ 32, base ]; memory = ram })
+
+  pub prepare : (m : Module) (stack limit tls room : ℕ) (imm ty : Words) →
+      Signed32 5 imm room (tail ty) →
+      Run m 12 (initial stack limit tls imm) (point room ty)
+  prepare _ _ _ _ _ _ _ spacing =
+      next (plain (get-local (byte omega) refl)) (
+      next (global-set (byte omega) omega) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (literal spacing)) (
+      next (plain (binary-step add32 refl)) (
+      next (global-set (byte omega) omega) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (binary-step add32 refl)) (
+      next (global-set (byte omega) omega) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (get-local (byte omega) refl)) halt)))))))))))

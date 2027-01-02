@@ -1,0 +1,148 @@
+-- A grow may fail even when the declared maximum leaves room.
+-- Distinguish the three successful paths from an unchanged store.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌-◌, ◌<◌, ◌≤◌
+from RattleMemory.Memory use Memory
+from RattleWasm.Machine use Frame, Run, active, pages, blank
+from RattleWasm.Module use Module, Limits
+from RattleWasmOutput.MemorySimulation use length-blank, BacksMemory, grow-preserves-backs
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.WorkerMapGuard use
+    entry, send, store, no-bytes as reject-empty, bad-size, wrapped, beyond, accept
+from RattleWasmOutput.WorkerMapGrow use extend, enough, batch-ok, exact-ok, exact-no, finish
+from RattleWasmOutput.WorkerMapPlan use
+    start, limit, needed, Room, Request, Mapping, mapped, Extended, backed, enough as stays, chunk, exact
+from RattleWasmOutput.WorkerSteps use join
+from native.List use length, length-append
+from native.Decide use dec_lt
+from std.List use List
+from std.Option use some
+from std.Path use ◌≡◌
+
+abbrev pub capacity : Limits
+capacity = record { minimum = 1; maximum = 4096 }
+
+pub data Allocation (heap size : ℕ) (ram : Bytes) : ℕ → ℕ → Bytes → Type 0 where
+  empty : size ≡ 0 → Allocation heap size ram 0 heap ram
+  large : 1073741824 < size → Allocation heap size ram 0 heap ram
+  wrap : Request size → start heap < heap → Allocation heap size ram 0 heap ram
+  high : Request size → 4294901760 < limit heap size → Allocation heap size ram 0 heap ram
+  failed : Room heap size → pages ram < needed heap size → Allocation heap size ram 0 heap ram
+  present : Room heap size → needed heap size ≤ pages ram →
+      Allocation heap size ram (start heap) (limit heap size) ram
+  reserved : Room heap size → pages ram < needed heap size → needed heap size - pages ram < 1024 →
+      pages ram + 1024 ≤ 4096 →
+      Allocation heap size ram (start heap) (limit heap size) (extend ram 1024)
+  precise : Room heap size → pages ram < needed heap size → needed heap size ≤ 4096 →
+      Allocation heap size ram (start heap) (limit heap size)
+        (extend ram (needed heap size - pages ram))
+
+-- No assumption about an engine's willingness to grow is needed to
+-- exhibit a path. Success and refusal can both be legal for one request.
+pub possible : (heap size : ℕ) (ram : Bytes) →
+    (base cursor : ℕ) × (memory : Bytes) × Allocation heap size ram base cursor memory
+possible heap size ram =
+    elim (dec_lt 0 size) [
+      | no bad ↦ (0, heap, ram, empty omega)
+      | yes positive ↦ elim (dec_lt 1073741824 size) [
+          | yes big ↦ (0, heap, ram, large big)
+          | no small ↦ choose (record { positive = positive; small = omega })
+        ]
+    ]
+  where
+    choose : Request size →
+        (base cursor : ℕ) × (memory : Bytes) × Allocation heap size ram base cursor memory
+    choose request =
+        elim (dec_lt (start heap) heap) [
+          | yes lo ↦ (0, heap, ram, wrap request lo)
+          | no lo ↦ elim (dec_lt 4294901760 (limit heap size)) [
+              | yes hi ↦ (0, heap, ram, high request hi)
+              | no hi ↦
+                  let ok : Room heap size = record { request = request; high = omega; low = omega } in
+                  elim (dec_lt (pages ram) (needed heap size)) [
+                    | yes more ↦ (0, heap, ram, failed ok more)
+                    | no more ↦ (start heap, limit heap size, ram, present ok omega)
+                  ]
+            ]
+        ]
+
+-- Growth keeps the old prefix, including live MIR blocks. The helper
+-- never assumes an existing, unused part of memory contains zeroes.
+pub data Change (before : Bytes) : Bytes → Type 0 where
+  same : Change before before
+  grew : (count : ℕ) → Change before (extend before count)
+
+pub preserves : {before after : Bytes} → Change before after →
+    (mem : Memory) → BacksMemory before mem → BacksMemory after mem
+preserves same mem valid = valid
+preserves {before} (grew count) mem valid = grow-preserves-backs before mem count valid
+
+pub longer : {before after : Bytes} → Change before after → length before ≤ length after
+longer same = omega
+longer {before} (grew count) = omega (length-append before (blank (count * 65536)))
+
+added : (ram : Bytes) (count : ℕ) → pages (extend ram count) ≡ pages ram + count
+added ram count = omega (length-append ram (blank (count * 65536)), length-blank (count * 65536))
+
+pub data Outcome (heap size : ℕ) (ram : Bytes) : ℕ → ℕ → Bytes → Type 0 where
+  refused : Outcome heap size ram 0 heap ram
+  allocated : {memory : Bytes} → Room heap size → Mapping heap size →
+      Change ram memory → Extended (pages ram) (needed heap size) (pages memory) →
+      limit heap size ≤ length memory →
+      Outcome heap size ram (start heap) (limit heap size) memory
+
+success : {heap size : ℕ} {ram memory : Bytes} → Room heap size → Change ram memory →
+    Extended (pages ram) (needed heap size) (pages memory) →
+    Outcome heap size ram (start heap) (limit heap size) memory
+success {heap} {size} valid change more =
+    let layout = mapped heap size valid in
+    allocated valid layout change more (omega ((backed more).0, layout.whole))
+
+pub outcome : {heap size base cursor : ℕ} {ram memory : Bytes} →
+    Allocation heap size ram base cursor memory → Outcome heap size ram base cursor memory
+outcome (empty _) = refused
+outcome (large _) = refused
+outcome (wrap _ _) = refused
+outcome (high _ _) = refused
+outcome (failed _ _) = refused
+outcome (present ok fits) = success ok same (stays fits)
+outcome {ram} (reserved ok more gap room) =
+    success ok (grew 1024) (rw (added ram 1024) (chunk more gap))
+outcome {heap} {size} {ram} (precise ok more fits) =
+    let count = needed heap size - pages ram in
+    let final : pages (extend ram count) ≡ needed heap size = omega (more, added ram count) in
+    success ok (grew count) (rw final (exact more))
+
+mod _ (m : Module) (parent : Frame) (cs : List Frame) (sp heap : ℕ) (gs ram : Bytes) (size : ℕ)
+    (bound : m.memory ≡ some capacity) where
+  abbrev pub Checked : ℕ → ℕ → Bytes → Type 0
+  Checked base cursor memory =
+      (steps : ℕ) × (steps ≤ 69) ×
+      Run m steps (entry m parent cs sp heap gs ram size)
+        (active (send parent base) cs (store sp cursor gs memory))
+
+  pub execute : {base cursor : ℕ} {memory : Bytes} → Allocation heap size ram base cursor memory →
+      Checked base cursor memory
+  execute (empty z) = (9, omega, reject-empty m parent cs sp heap gs ram size z)
+  execute (large bad) = (9, omega, bad-size m parent cs sp heap gs ram size bad)
+  execute (wrap ok low) = (31, omega, wrapped m parent cs sp heap gs ram size ok low)
+  execute (high ok over) = (31, omega, beyond m parent cs sp heap gs ram size ok over)
+  execute (failed ok more) =
+      (64, omega, join (accept m parent cs sp heap gs ram size ok)
+           (exact-no m parent cs sp heap gs ram size ok more))
+  execute (present ok fits) =
+      (43, omega, join (accept m parent cs sp heap gs ram size ok)
+           (join (enough m parent cs sp heap gs ram size ok fits)
+                 (finish m parent cs sp heap gs ram size ram)))
+  execute (reserved ok more gap room) =
+      (58, omega, join (accept m parent cs sp heap gs ram size ok)
+           (join (batch-ok m parent cs sp heap gs ram size ok more gap capacity bound room)
+                 (finish m parent cs sp heap gs ram size _)))
+  execute (precise ok more fits) =
+      (69, omega, join (accept m parent cs sp heap gs ram size ok)
+           (join (exact-ok m parent cs sp heap gs ram size ok more capacity bound fits)
+                 (finish m parent cs sp heap gs ram size _)))
+
+pub change : {heap size base cursor : ℕ} {ram memory : Bytes} →
+    Outcome heap size ram base cursor memory → Change ram memory
+change refused = same
+change (allocated _ _ growth _ _) = growth

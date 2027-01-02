@@ -45,7 +45,7 @@ pub enum Step {
 }
 
 /// `Prim` and the enabled extensions' modules, and each extension bound to its module. Native code then computes in place of some of these
-/// definitions, and `--allow-axioms` names their axioms, so no input may declare a name under `Prim`.
+/// definitions, and `--allow-axioms` names their assumptions. No input may declare a name under `Prim`.
 pub fn steps<E>(
     g: &mut Globals,
     mut take: impl FnMut(&mut Globals, Step) -> Result<(), E>,

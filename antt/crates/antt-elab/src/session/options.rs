@@ -246,30 +246,123 @@ pub fn parse_axiom_spec(spec: &str) -> Result<(&str, Option<&str>), String> {
     Ok((spec, None))
 }
 
-/// Which axioms a check accepts, by their whole names ([`RestedOn::whole_name`]), optionally pinned
-/// to a SHA-256 digest of their elaborated kernel proposition and trust context (`NAME=[sha256:]<hex>`).
+/// Which assumptions the caller accepts. Pin a user axiom as
+/// `NAME=sha256:HEX` after reviewing its statement, dependencies and profile.
+/// A project can supply pins. Only the caller can opt into development checks.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum AcceptedAxioms {
-    /// Those that the project file names ([`crate::project::Project::axioms`]), and these. The default, with none of these.
+    /// Use the project file and these entries. A caller pin takes precedence.
     TheProjectsAnd(Vec<String>),
-    /// these alone, whatever the project file names
+    /// Use only these entries, even if a project file is present.
     Only(Vec<String>),
+    /// Allow a name without a pin for local work. A result from this mode
+    /// cannot authorize a release. Use [`Self::for_development`] to opt in.
+    Development {
+        entries: Vec<String>,
+        include_project: bool,
+    },
 }
 
 impl Default for AcceptedAxioms {
-    fn default() -> AcceptedAxioms {
-        AcceptedAxioms::TheProjectsAnd(Vec::new())
+    fn default() -> Self {
+        Self::TheProjectsAnd(Vec::new())
     }
 }
 
+/// The caller's policy for accepting user axioms in this check.
+/// Check the verdict and the assumptions separately.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AxiomMode {
+    /// User axioms must match reviewed pins.
+    Strict,
+    /// Unpinned names may follow their current meaning for local development.
+    Development,
+}
+
 impl AcceptedAxioms {
-    /// What a session over `project` accepts.
-    fn over(&self, project: Option<&crate::project::Project>) -> AcceptedAxioms {
-        match (self, project) {
-            (AcceptedAxioms::TheProjectsAnd(names), Some(project)) => {
-                AcceptedAxioms::Only([&names[..], &project.axioms[..]].concat())
-            }
-            _ => self.clone(),
+    /// Follow the current meaning of an unpinned name during development.
+    /// A pin, when present, still has to match. Tell the user that results
+    /// from this mode are conditional and ineligible for release.
+    #[must_use]
+    pub fn for_development(self) -> Self {
+        let include_project = self.includes_project();
+        let entries = match self {
+            Self::TheProjectsAnd(entries)
+            | Self::Only(entries)
+            | Self::Development { entries, .. } => entries,
+        };
+        Self::Development {
+            entries,
+            include_project,
+        }
+    }
+
+    /// The entries supplied by the caller, or the effective list after resolution.
+    pub fn entries(&self) -> &[String] {
+        match self {
+            Self::TheProjectsAnd(entries)
+            | Self::Only(entries)
+            | Self::Development { entries, .. } => entries,
+        }
+    }
+
+    /// Whether a session also reads approvals from the project.
+    pub fn includes_project(&self) -> bool {
+        matches!(
+            self,
+            Self::TheProjectsAnd(_)
+                | Self::Development {
+                    include_project: true,
+                    ..
+                }
+        )
+    }
+
+    /// Whether the caller has opted into name-only user assumptions.
+    pub fn is_development(&self) -> bool {
+        matches!(self, Self::Development { .. })
+    }
+
+    /// The authorization mode to expose with a host-facing check result.
+    pub fn mode(&self) -> AxiomMode {
+        if self.is_development() {
+            AxiomMode::Development
+        } else {
+            AxiomMode::Strict
+        }
+    }
+
+    pub(super) fn has_pins(&self) -> bool {
+        self.entries()
+            .iter()
+            .any(|entry| matches!(parse_axiom_spec(entry), Ok((_, Some(_)))))
+    }
+
+    fn over(&self, project: Option<&crate::project::Project>) -> Self {
+        let Some(project) = project.filter(|_| self.includes_project()) else {
+            return self.clone();
+        };
+        // A project cannot add an alternative to an explicit caller pin.
+        // Keep project pins when the caller supplied only a name.
+        let caller = self.entries();
+        let mut entries = caller.to_vec();
+        entries.extend(
+            project
+                .axioms
+                .iter()
+                .filter(|entry| {
+                    let name = axiom_spec_name(entry);
+                    !caller
+                        .iter()
+                        .any(|spec| axiom_spec_name(spec) == name && spec != name)
+                })
+                .cloned(),
+        );
+        let approved = Self::Only(entries);
+        if self.is_development() {
+            approved.for_development()
+        } else {
+            approved
         }
     }
 
@@ -284,11 +377,11 @@ impl AcceptedAxioms {
         plugins: &crate::plugin::Plugins,
     ) -> Vec<(String, crate::interface::Reached)> {
         use antt_text::show::first_name;
-        let (AcceptedAxioms::TheProjectsAnd(names) | AcceptedAxioms::Only(names)) =
-            self.over(project.map(|it| it.0));
-        let mut names: Vec<String> = names
-            .into_iter()
-            .map(|it| axiom_spec_name(&it).to_string())
+        let approved = self.over(project.map(|it| it.0));
+        let mut names: Vec<String> = approved
+            .entries()
+            .iter()
+            .map(|it| axiom_spec_name(it).to_string())
             .collect();
         let below = crate::scope::ModuleExports::seen_whole_from;
         let in_hand = |name: &str| entry.is_some_and(|it| below(it, name));
@@ -323,13 +416,28 @@ impl AcceptedAxioms {
         mut axioms: Vec<RestedOn>,
         digest_of: impl Fn(&RestedOn) -> Option<String>,
     ) -> Vec<RestedOn> {
-        axioms.retain(|axiom| !self.accepts(&axiom.whole_name(), || digest_of(axiom)));
+        axioms.retain(|axiom| {
+            let name = axiom.whole_name();
+            let built_in =
+                axiom.module == AXIOM_MODULE_NAME && BUILT_IN_AXIOMS.contains(&name.as_str());
+            !self.accepts_in(&name, built_in, || digest_of(axiom))
+        });
         axioms
     }
 
-    /// Check one name. A pin takes precedence over a bare entry even in a core file.
+    /// Check a user axiom, including one in a standalone core file.
+    /// A name alone cannot establish that an axiom came from the built-in module.
     pub fn accepts(&self, whole: &str, digest_of: impl FnOnce() -> Option<String>) -> bool {
-        let (Self::TheProjectsAnd(specs) | Self::Only(specs)) = self;
+        self.accepts_in(whole, false, digest_of)
+    }
+
+    fn accepts_in(
+        &self,
+        whole: &str,
+        built_in: bool,
+        digest_of: impl FnOnce() -> Option<String>,
+    ) -> bool {
+        let specs = self.entries();
         let mut bare = false;
         let mut pins = Vec::new();
         for spec in specs.iter().filter(|s| axiom_spec_name(s) == whole) {
@@ -340,7 +448,7 @@ impl AcceptedAxioms {
             }
         }
         if pins.is_empty() {
-            return bare;
+            return bare && (built_in || self.is_development());
         }
         digest_of().is_some_and(|actual| pins.iter().any(|pin| actual.eq_ignore_ascii_case(pin)))
     }
@@ -459,13 +567,9 @@ impl CheckOptions {
         match natives_of(self.natives, project) {
             Ok(natives) => {
                 let axioms = self.axioms.over(project);
-                let (AcceptedAxioms::Only(entries) | AcceptedAxioms::TheProjectsAnd(entries)) =
-                    &axioms;
                 // Standing reports lack the kernel terms needed to compare pins. Load
                 // cached modules with their bodies, including opaque dependencies.
-                let pinned = entries
-                    .iter()
-                    .any(|entry| matches!(parse_axiom_spec(entry), Ok((_, Some(_)))));
+                let pinned = axioms.has_pins();
                 Ok(CheckOptions {
                     natives,
                     axioms,

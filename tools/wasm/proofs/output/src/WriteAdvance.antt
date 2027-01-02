@@ -1,0 +1,199 @@
+-- Pair a nonempty worker write with the two MIR platform steps.
+-- The target uses a physical slot. The MIR machine uses its current owner.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌<◌, ◌≤◌
+from RattleDenotation.Operations use system_call, on_world, await_reply
+from RattleDenotation.Platform use Event, OpenCall, requested, replied
+from RattleDenotation.Program use Program
+from RattleIntegers.Integer use ℤ, pos
+from RattleLanguage.Bytes use Bytes
+from RattleLanguage.Syntax use IntTy
+from RattleLanguage.Value use Pointer
+from RattleMachine.Fairness use MayHang, missed_writes, is_runnable
+from RattleMachine.Machine use State, StepBy, calls_platform, performs, is_asleep, halted, stopped, schedules
+from RattleMachine.Thread use Thread, Caller, Computation, at_node
+from RattleMachine.World use World, start_call, perform
+from RattleMachineTests.Linux use linux
+from RattleMemory.Memory use load_bytes
+from RattleMemory.Result use done
+from RattleTrees.Node use op
+from RattleTrees.Tree use root
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, shared, observed, resting, running-pool, WorkerMove, run-worker, host-worker
+from RattleWasmOutput.EffectProgress use At, Covered, Transition
+from RattleWasmOutput.EffectStep use Snapshot, source, Turn, work, step
+from RattleWasmOutput.Host use Import, Site, Calls, calling, returned-to
+from RattleWasmOutput.MemoryRead use slice-size
+from RattleWasmOutput.MemorySimulation use BacksMemory
+from RattleWasmOutput.MirEvents use at
+from RattleWasmOutput.Output use Write, exchange, request
+from RattleWasmOutput.SlotTrace use Row, label, whole
+from RattleWasmOutput.SlotTurn use free, pending, issue, receive
+from RattleWasmOutput.WorkerTurn use output-import, write, printed, payload, emit
+from RattleWasmOutput.WriteWorld use args, Initialized, submit, finish, exact
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff
+from native.List use set, get_elem?, length, take
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, ◌≢◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, sym, subst, ap, ◌∙◌
+
+placed : {A : Type 0} (xs : List A) (i : ℕ) {x : A} (y : A) →
+    get_elem? xs i ≡ some x → get_elem? (set xs i y) i ≡ some y
+placed [] _ _ bad = absurd (cc bad)
+placed (_ ∷ _) zero _ _ = refl
+placed (_ ∷ xs) (suc i) y present = placed xs i y present
+
+other : {A : Type 0} (xs : List A) (i j : ℕ) (y : A) →
+    i ≢ j → get_elem? (set xs i y) j ≡ get_elem? xs j
+other [] _ _ _ _ = refl
+other (_ ∷ _) zero zero _ different = absurd (different refl)
+other (_ ∷ _) zero (suc _) _ _ = refl
+other (_ ∷ _) (suc _) zero _ _ = refl
+other (_ ∷ xs) (suc i) (suc j) y apart = other xs i j y (λ eq. apart (ap suc eq))
+
+ongoing : (flag : Bool) (x y : State) → flag ≡ false → cond flag x y ≡ y
+ongoing false _ _ _ = refl
+ongoing true _ _ bad = absurd (cc bad)
+
+mod _ (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
+    (a : Snapshot) (sys : WorkerSystem) (id slot : ℕ) (site : Site)
+    (f b : IntTy) (ptr : Pointer) (n : ℕ) (junk : ℕ → ℕ)
+    (next : ℤ → Computation) (cs : List Caller) (it : OpenCall) (sent after : World) where
+
+  abbrev start : Thread
+  start = at_node (op (inl (system_call "write" (args f b ptr n))) next) cs
+  abbrev wait : Thread
+  wait = at_node (op (inl (on_world (await_reply it))) next) cs
+
+  abbrev pub waiting : Snapshot
+  waiting = record a { threads = set a.threads id wait; world = sent }
+
+  abbrev pub result : Snapshot
+  result = record waiting {
+      threads = set waiting.threads id (at_node (root (next (pos n))) cs);
+      world = after
+    }
+
+  abbrev pub raw : Write
+  raw = payload (shared sys) slot ptr.address n
+
+  abbrev pub changed : WorkerSystem
+  changed = record (observed sys (emit (shared sys) raw)) {
+      workers = set sys.workers slot (returned-to site [ n ] sys.shared-memory)
+    }
+
+  abbrev submitted : Type 0
+  submitted = start_call p.declarations.target id (p.system_calls "write") "write"
+      (args f b ptr n) junk a.world ≡ done (it, sent)
+
+  abbrev returned : Type 0
+  returned = perform p.declarations.target id (await_reply it) ([], pos n) sent ≡ done (pos n, after)
+
+  abbrev Paid : Snapshot → Snapshot → Option ℕ → Type 0
+  Paid x y pick = (turn : Turn hang p x pick y) × (missed_writes (step hang p turn) ≡ [])
+
+  mod _ (present : get_elem? a.threads id ≡ some start) (up : is_asleep a.world id ≡ false) where
+    abbrev Accepted : State → Type 0
+    Accepted s = (action : StepBy p a.threads a.world id start s)
+        × (missed_writes (schedules a.threads a.world id start present up action) ≡ [])
+
+    opened : submitted → it.row.exits ≡ false → Paid a waiting (some id)
+    opened ok flag =
+        let moved : Accepted (source waiting) = subst Accepted
+            (ongoing it.row.exits (halted stopped sent.trace) (source waiting) flag)
+            (calls_platform "write" (args f b ptr n) next cs junk it sent ok, refl) in
+        (work id start present up moved.0 (λ _ _ _. omega), moved.1)
+
+  covered : Covered hang a → a.bind slot ≡ some id → sent.sleepers ≡ a.world.sleepers →
+      Covered hang waiting
+  covered before bound sleepers j alive = choose (eqb id j) refl
+    where
+      choose : (bit : Bool) → eqb id j ≡ bit → (k : ℕ) × (waiting.bind k ≡ some j)
+      choose true same = (slot, bound ∙ ap some ((eqb-eq-true_iff id j).0 same))
+      choose false diff =
+          let apart = (eqb-eq-false_iff id j).0 diff in
+          let active : is_runnable hang (source waiting) j ≡ is_runnable hang (source a) j =
+              rw (other a.threads id j wait apart, sleepers) refl in
+          before j (sym active ∙ alive)
+
+  abbrev first : List Event
+  first = a.world.trace ++ take 1 (exchange (label raw id))
+
+  abbrev last : List Event
+  last = a.world.trace ++ exchange (label raw id)
+
+  pub record Linked : Type 0 where
+    pub move : WorkerMove m imports (resting sys) (resting changed)
+    pub wrote : changed.trace ≡ sys.trace ++ exchange raw
+    pub send : Transition none p hang m imports a waiting
+        (free (resting sys)) (pending raw move wrote) (issue raw move wrote) a.world.trace first
+    pub respond : Transition none p hang m imports waiting result
+        (pending raw move wrote) (free (resting changed)) receive first last
+    pub fresh-send : missed_writes (step hang p send.turn) ≡ []
+    pub fresh-reply : missed_writes (step hang p respond.turn) ≡ []
+    pub request-row : Row m imports a.bind (issue raw move wrote) a.world.trace first
+    pub reply-row : Row m imports waiting.bind (receive {w = raw} {move = move} {out = wrote}) first last
+
+  pub advance : Covered hang a → a.bind slot ≡ some id →
+      get_elem? a.threads id ≡ some start → is_asleep a.world id ≡ false →
+      p.system_calls "write" ≡ linux "write" → submitted → returned →
+      ((bytes : Bytes) → load_bytes a.world.memory ptr n 1 ≡ done bytes → Initialized bytes n) →
+      get_elem? sys.workers slot ≡ some (calling site [ 1, ptr.address, n ]) →
+      Calls imports site output-import [ 1, ptr.address, n ] →
+      0 < n → ptr.address + n ≤ length sys.shared-memory →
+      sys.out.waiting ≡ [] → sys.out.published + n ≤ 1048576 →
+      At none (source a) (running-pool (resting sys)) a.world.trace → Linked
+  advance covers bound present up linux-write ok answered init current call positive fits available limit before =
+      let checked = subst (λ row. start_call p.declarations.target id row "write"
+          (args f b ptr n) junk a.world ≡ done (it, sent)) linux-write ok in
+      let info = at (submit p.declarations.target id a.world ptr n f b junk) {a = (it, sent)} checked in
+      let same = exact p.declarations.target id a.world ptr n junk it sent sys.shared-memory info
+          before.bytes positive (init info.bytes info.load-ok) in
+      let offered : sent.trace ≡ first =
+          info.trace ∙ ap (λ req. a.world.trace ++ [ requested id req ]) same in
+      let count : length raw.bytes ≡ n = slice-size sys.shared-memory ptr.address n fits in
+      let reply = at (finish p.declarations.target id sent it n info.empty) {a = (pos n, after)} answered in
+      let completed : after.trace ≡ last =
+          reply.1 ∙ ap (λ xs. xs ++ [ replied id (record {
+            request = it.request; received = []; result = pos n }) ]) offered
+            ∙ ap (λ req. first ++ [ replied id (record {
+                request = req; received = []; result = pos n }) ]) same
+            ∙ ap (λ k. first ++ [ replied id (record {
+                request = request (label raw id); received = []; result = pos k }) ]) (sym count)
+            ∙ whole a.world.trace (label raw id) in
+      let ask = subst (Paid a waiting) (sym bound) (opened present up ok info.returns) in
+      let closing : Paid waiting result (some id) =
+          (work id wait (placed a.threads id wait present) (rw info.sleeping up)
+            (performs (await_reply it) next cs ([], pos n) (pos n) after answered)
+            (λ _ _ _. omega), refl) in
+      let accept = subst (Paid waiting result) (sym bound) closing in
+      let move : WorkerMove m imports (resting sys) (resting changed) =
+          host-worker (run-worker sys slot current
+              (write (shared sys) site ptr.address n call positive fits available limit)) (printed raw) in
+      record {
+        move = move; wrote = refl;
+        send = record {
+          preserve = λ prior. record {
+            history = offered;
+            bytes = subst (BacksMemory sys.shared-memory) (sym info.memory) prior.bytes
+          };
+          covers = covers;
+          change = record { same = λ _ _. refl; spawn = λ _ bad. absurd (cc bad) };
+          turn = ask.0
+        };
+        respond = record {
+          preserve = λ prior. record {
+            history = completed;
+            bytes = subst (BacksMemory sys.shared-memory) (sym reply.0) prior.bytes
+          };
+          covers = covered covers bound info.sleeping;
+          change = record { same = λ _ _. refl; spawn = λ _ bad. absurd (cc bad) };
+          turn = accept.0
+        };
+        fresh-send = ask.1;
+        fresh-reply = accept.1;
+        request-row = (id, bound, refl);
+        reply-row = (id, bound, sym (whole a.world.trace (label raw id)))
+      }

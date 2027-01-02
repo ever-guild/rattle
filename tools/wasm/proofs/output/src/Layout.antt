@@ -70,7 +70,7 @@ pub invoke : {rhs : Rvalue} {n budget : ℕ} {imm : List ℕ}
     → Checked rhs n budget imm [ 0, 16, 14, 11 ] (entry-bytes imm)
     → Executes n budget imm
 invoke {rhs} {n} {budget} {imm} check m t c st =
-    check.3 (project m t c imm) st
+    check.4 (project m t c imm) st
       (later {e = record { name = [ 109, 101, 109, 111, 114, 121 ]; target = memory }}
         {name = name} (λ same. let wrong : 109 ≡ 95 = ap first same in omega) here)
       (callee {t = 11} refl refl refl) (callee {t = 11} refl refl refl)

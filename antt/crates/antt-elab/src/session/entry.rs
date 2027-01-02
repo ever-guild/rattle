@@ -519,6 +519,8 @@ pub enum DeclaredKind {
 
 /// A finished module.
 pub struct Finished {
+    /// The caller's axiom authorization policy for this entry check.
+    pub axiom_mode: super::AxiomMode,
     /// the module's report: its declarations by place in the text, as a file's are, and that text
     pub report: ModuleReport,
     /// the reports of the modules its imports reach, dependencies first
@@ -1184,6 +1186,12 @@ impl<'t> Entry<'t> {
         let lines: Vec<(String, Span)> =
             (imports.iter()).map(|i| (i.module.clone(), i.at)).collect();
         graph.add_imports(&lines, module, resolve, opts.cache.as_ref());
+        let roots: Vec<_> = graph
+            .entry_imports()
+            .into_iter()
+            .map(|k| graph.mods[k].text.name.clone())
+            .collect();
+        let mut public = super::checks::PublicFiles::open(&mut graph, roots, None, resolve, &opts);
         if graph.back_to_entry {
             return Err(OpenError::Name(format!(
                 "module `{module}` is one that this entry's import lines reach, directly or through another import: give the module opened here another name"
@@ -1192,7 +1200,7 @@ impl<'t> Entry<'t> {
         let Elaborated {
             globals,
             mut table,
-            modules,
+            mut modules,
             done,
             packs_unwritten,
             start_over,
@@ -1222,7 +1230,11 @@ impl<'t> Entry<'t> {
         let accepted = opts.axioms.clone();
         let loaded = std::sync::Arc::clone(&graph.nodes);
         table.in_an_entry_over(std::sync::Arc::clone(&loaded));
-        let idle = graph.here_for_nothing(graph.entry_imports());
+        public.read_exports(&graph, &done, (&globals, &table));
+        public.report(&mut modules, resolve, &opts, &globals);
+        let mut reached = graph.entry_imports();
+        reached.extend(public.keep(&graph));
+        let idle = graph.here_for_nothing(reached);
         let (opened_for_nothing, modules): (Vec<ModuleReport>, Vec<ModuleReport>) =
             (modules.into_iter()).partition(|m| graph.index.get(&m.name).is_some_and(|&k| idle[k]));
         let available = graph.entry_available(module, &done, &builtins);
@@ -4569,9 +4581,9 @@ impl<'t> Entry<'t> {
             imported,
             opened_for_nothing,
             cache_unwritten,
-            stack,
             accepted,
             plugins,
+            stack,
             #[cfg(test)]
             recording,
             ..
@@ -4588,6 +4600,7 @@ impl<'t> Entry<'t> {
         } = admit;
         decls.sort_by_key(|d| d.span.start);
         let mut finished = Finished {
+            axiom_mode: accepted.mode(),
             #[cfg(test)]
             records: recording.map_or(Vec::new(), |(_, done)| done),
             report: ModuleReport {
@@ -4614,7 +4627,7 @@ impl<'t> Entry<'t> {
                 handles: names.toks().tokens().handles.clone(),
                 rests_on,
                 asked_for: true,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             },
             imported,

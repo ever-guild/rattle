@@ -150,7 +150,7 @@ fn what_a_check_left_unfinished_is_told_as_missing() {
     let dir = Scratch::new("unfinished");
     let hole = format!("{TWO}\npub h : Two\nh = ?\n");
     let into = dir.checked("hole", &[("A", &hole)]);
-    let args = ["--allow-axioms", "l.A.h", &into];
+    let args = ["--dev-axioms", "--allow-axioms", "l.A.h", &into];
     ends(&args, 1, &["missing: ", "has holes", "not whole"]);
     let above = "from l.A use Two, a\n\npub t : Two\nt = a\n";
     let by_path = "pub t : Type 1\nt = Type 0\n\nu : l.A.Two\nu = l.A.a\n";

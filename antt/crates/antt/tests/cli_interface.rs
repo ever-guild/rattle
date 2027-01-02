@@ -333,7 +333,8 @@ fn module_to_record(left_lying: bool) {
 #[test]
 fn a_part_has_no_items_under_its_child() {
     let room = Room::new("block-under-child");
-    let allowed = |args: &[&'static str]| [args, &["--allow-axioms", "q.X.ax"]].concat();
+    let allowed =
+        |args: &[&'static str]| [args, &["--dev-axioms", "--allow-axioms", "q.X.ax"]].concat();
     room.library("q1", "q", &[], "pub mod X where\n  axiom pub ax : ⊥\n");
     room.library("r", "r", &[], "pub bad : ⊥\nbad = q.X.ax\n");
     let project = r#"{"name": "r", "mounts": {"q": "../q1"}}"#;
@@ -354,13 +355,30 @@ fn an_axiom_rests_on_one_state_of_the_texts() {
     let steps = |these: &[&str]| {
         for it in these {
             let file = format!("{it}.iantt");
-            room.is(&["interface", "--allow-axioms", "m.ax", it, &file], 0, "");
+            room.is(
+                &[
+                    "interface",
+                    "--dev-axioms",
+                    "--allow-axioms",
+                    "m.ax",
+                    it,
+                    &file,
+                ],
+                0,
+                "",
+            );
             let record = std::fs::read(room.0.join(file + ".record"));
             room.write(&format!("records/{it}"), record.expect("written"));
         }
     };
     let links = |code, words| {
-        let flags = ["--allow-axioms", "m.ax", "--recheck-links", "records"];
+        let flags = [
+            "--dev-axioms",
+            "--allow-axioms",
+            "m.ax",
+            "--recheck-links",
+            "records",
+        ];
         room.is(&[&["check", "top"], &flags[..]].concat(), code, words);
     };
     let u = |is: &str| format!("abbrev pub U : Type 0\nU = {is}\n");
@@ -389,31 +407,156 @@ fn an_axiom_rests_on_one_state_of_the_texts() {
 #[test]
 fn a_stale_axiom_step_is_refused_until_its_source_is_rebuilt() {
     let room = Room::new("stale-axiom-input");
-    let step = || {
-        let make = ["interface", "--allow-axioms", "m.ax", "m", "m.iantt"];
+    // Keep the original pin until the changed source has been rebuilt.
+    const BOTTOM: &str =
+        "m.ax=sha256:cdce19491f7ef18fa2282b11e7ac37ebb0986c891bc2a98aaa8b63793bc6b9a9";
+    const UNIT_PIN: &str =
+        "m.ax=sha256:7d68477ab981c717999a74110e6ebceaaed892e3d5cec45e4b0155274c03e6d5";
+    let step = |pin: &str| {
+        let make = ["interface", "--allow-axioms", pin, "m", "m.iantt"];
         room.is(&make, 0, "");
         let record = std::fs::read(room.0.join("m.iantt.record"));
         room.write("records/m", record.expect("written"));
     };
-    let links = |code, words| {
-        let flags = ["--allow-axioms", "m.ax", "--recheck-links", "records"];
+    let links = |pin: &str, code, words| {
+        let flags = ["--allow-axioms", pin, "--recheck-links", "records"];
         room.is(&[&["check", "top"], &flags[..]].concat(), code, words);
     };
     room.library("top", "top", &["m"], "boom : ⊥\nboom = m.ax\n");
     room.library("m", "m", &[], "axiom pub ax : ⊥\n");
-    step();
-    links(0, "of one build");
+    step(BOTTOM);
+    links(BOTTOM, 0, "of one build");
     room.library("m", "m", &[], "axiom pub ax : Unit {0}\n");
-    links(2, "input that changed");
-    step();
-    links(1, "TypeMismatch");
+    links(BOTTOM, 2, "input that changed");
+    step(UNIT_PIN);
+    links(UNIT_PIN, 1, "TypeMismatch");
     let project = r#"{"name": "top", "mounts": {"m": "../m"}}"#;
     room.write("top/antt-project.json", project);
     room.is(
-        &["check", "--allow-axioms", "m.ax", "top"],
+        &["check", "--allow-axioms", UNIT_PIN, "top"],
         1,
         "TypeMismatch",
     );
+}
+
+/// Source checks and both builds of the interface give the same account of
+/// the caller. Count the modules loaded separately to detect unnecessary work.
+#[test]
+fn linked_assumptions_match_source_reuse_and_isolated_rebuild() {
+    let room = Room::new("linked-assumption-equivalence");
+    room.library("q", "q", &[], "axiom pub ax : ⊥\n");
+    room.library("top", "top", &[], "pub boom : ⊥\nboom = q.ax\n");
+    room.write(
+        "top/antt-project.json",
+        r#"{"name":"top","mounts":{"q":"../q"}}"#,
+    );
+
+    let run = |cache: &str, args: &[&str]| {
+        let out = Command::new(common::antt_program())
+            .args(args)
+            .current_dir(&room.0)
+            .env("ANTT_CACHE_DIR", room.0.join(cache))
+            .output()
+            .expect("run antt");
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        out.stdout
+    };
+    let report = |cache, extra: &[&str], loaded, linked| {
+        let mut args = vec!["report", "--dev-axioms", "--allow-axioms", "q.ax", "top"];
+        args.extend_from_slice(extra);
+        let value: serde_json::Value = serde_json::from_slice(&run(cache, &args)).expect("report");
+        assert_eq!(value["verdict"], "accepted:with-axioms", "{value}");
+        let trust = &value["trust"];
+        assert_eq!(trust["assumed"], json!(["q.ax"]), "{value}");
+        let modules = value["modules"].as_array().expect("module list");
+        assert_eq!(modules.len(), 2);
+        let reused = modules.iter().filter(|m| m["came"] == "loaded").count();
+        assert_eq!(reused, loaded, "{cache}: {modules:?}");
+        if linked {
+            assert_eq!(trust["interfaces"]["linked"], true);
+        }
+    };
+    report("source", &["--no-cache"], 0, false);
+    report("source", &[], 0, false);
+    report("source", &[], 2, false);
+
+    let build = |cache| {
+        run(
+            cache,
+            &[
+                "interface",
+                "--dev-axioms",
+                "--allow-axioms",
+                "q.ax",
+                "q",
+                "q.iantt",
+            ],
+        );
+        let record = std::fs::read(room.0.join("q.iantt.record")).expect("lower record");
+        room.write("records/q", &record);
+        record
+    };
+    room.write(
+        "top/antt-project.json",
+        r#"{"name":"top","mounts":{"q":"../q.iantt"}}"#,
+    );
+    let links = ["--recheck-links", "records"];
+    let first = build("lower");
+    report("upper", &links, 1, true);
+    assert_eq!(first, build("lower"));
+    report("upper", &links, 2, true);
+    assert_eq!(first, build("independent-lower"));
+    report("independent-upper", &links, 1, true);
+}
+
+/// A record keeps its connection to the source tree where the interface was written.
+#[test]
+fn copied_records_do_not_validate_another_tree() {
+    let a = Room::new("origin-tree");
+    let b = Room::new("copied-tree");
+    for room in [&a, &b] {
+        room.library("top", "top", &["m"], "x : Type 0\nx = m.T\n");
+    }
+    a.step("m", "m", &[], UNIT);
+    a.links(&["m"], 0, "of one build");
+    b.library("m", "m", &[], EMPTY);
+    for file in ["m.iantt", "m.iantt.record"] {
+        b.write(file, std::fs::read(a.0.join(file)).expect("original"));
+    }
+    b.links(&["m"], 2, "another location");
+    b.step("m", "m", &[], EMPTY);
+    b.links(&["m"], 0, "of one build");
+    a.links(&["m"], 0, "of one build");
+}
+
+/// Archiving one child preserves the source decisions made in the rest of the library.
+#[test]
+fn an_archived_child_keeps_its_live_siblings_in_the_record() {
+    let room = Room::new("archived-child");
+    room.library("q", "q", &[], "pub mod K\npub mod V\n");
+    room.write("q/src/K/Lib.antt", "pub use q.V.{T}\n");
+    room.write("q/src/V.antt", UNIT);
+    room.is(&["interface", "q/src/K", "q/src/K.iantt"], 0, "");
+    let record = std::fs::read(room.0.join("q/src/K.iantt.record")).expect("record");
+    room.write("records/k", record);
+    std::fs::remove_dir_all(room.0.join("q/src/K")).expect("replace with archive");
+    room.library("top", "top", &[], "x : Type 0\nx = q.K.T\n");
+    room.write(
+        "top/antt-project.json",
+        r#"{"name":"top","mounts":{"q":"../q"}}"#,
+    );
+    let link = &["check", "--recheck-links", "records", "top"];
+    room.is(link, 0, "of one build");
+    room.write("q/src/V.antt", EMPTY);
+    room.is(link, 2, "V.antt");
+    room.write("q/src/V.antt", UNIT);
+    room.is(link, 0, "of one build");
+    room.write("q/src/Other.antt", UNIT);
+    room.is(link, 2, "Other.antt");
 }
 
 /// The folder `K` has given way to its interface, and the text of `V`, which it read, is then another that can't be read.
@@ -424,7 +567,8 @@ fn no_record_stands_for_a_text_that_is_there_and_cannot_be_read() {
     room.write("q/src/A.antt", "abbrev pub T : Type 0\nT = ⊥\n");
     room.write("q/src/V.antt", "pub use q.A.{T}\n");
     room.write("q/src/K/Lib.antt", "use q.V.{T}\n\naxiom pub ax : T\n");
-    let allowed = |args: &[&'static str]| [args, &["--allow-axioms", "q.K.ax"]].concat();
+    let allowed =
+        |args: &[&'static str]| [args, &["--dev-axioms", "--allow-axioms", "q.K.ax"]].concat();
     for (it, file) in [("q/src/K", "q/src/K.iantt"), ("q", "q.iantt")] {
         room.is(&allowed(&["interface", it, file]), 0, "");
         let record = std::fs::read(room.0.join(format!("{file}.record")));
@@ -610,13 +754,30 @@ fn an_axiom_links_over_nested_steps_whose_folders_are_gone() {
     room.write("q/src/K/U/Lib.antt", UNIT);
     for it in ["q/src/K/U", "q/src/K", "q"] {
         let file = format!("{it}.iantt");
-        room.is(&["interface", "--allow-axioms", "q.ax", it, &file], 0, "");
+        room.is(
+            &[
+                "interface",
+                "--dev-axioms",
+                "--allow-axioms",
+                "q.ax",
+                it,
+                &file,
+            ],
+            0,
+            "",
+        );
         let record = std::fs::read(room.0.join(file + ".record"));
         room.write(&format!("records/{}", it.len()), record.expect("written"));
         std::fs::remove_dir_all(room.0.join(it)).expect("a folder");
     }
     room.library("top", "top", &["q"], "x : q.K.U.T\nx = q.ax\n");
-    let flags = ["--allow-axioms", "q.ax", "--recheck-links", "records"];
+    let flags = [
+        "--dev-axioms",
+        "--allow-axioms",
+        "q.ax",
+        "--recheck-links",
+        "records",
+    ];
     room.is(&[&["check", "top"], &flags[..]].concat(), 0, "of one build");
 }
 
@@ -1061,9 +1222,95 @@ fn a_shared_normal_form_names_what_an_interface_shows() {
     let nf = ["nf", "--shared", "--interfaces", "top/src/Lib.antt", "c"];
     room.is(&nf, 0, "c = s z");
 }
+
+fn check_pin_after_a_rebuild(linked: bool) {
+    let room = Room::new(if linked { "linked-pin" } else { "trusted-pin" });
+    let name = "m.Ax.given";
+    room.library("m", "m", &[], "pub mod Ax\n");
+    room.library("top", "top", &["m"], "x : m.Ax.T\nx = m.Ax.given\n");
+    let build = |body: &str| {
+        let src = format!("abbrev pub T : Type 0\nT = {body}\n\naxiom pub given : T\n");
+        room.write("m/src/Ax.antt", src);
+        let export = Command::new(common::antt_program())
+            .current_dir(&room.0)
+            .args([
+                "report",
+                "--no-cache",
+                "--allow-axioms",
+                name,
+                "m/src/Ax.antt",
+            ])
+            .output()
+            .expect("exported a statement");
+        assert_eq!(
+            export.status.code(),
+            Some(1),
+            "{}",
+            String::from_utf8_lossy(&export.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&export.stdout).expect("a report");
+        assert_eq!(report["axioms_not_accepted"], serde_json::json!([name]));
+        let digest = report["axiom_digests"][name].as_str().expect("a pin");
+        let pin = format!("{name}={digest}");
+        room.is(
+            &["interface", "--allow-axioms", &pin, "m", "m.iantt"],
+            0,
+            "",
+        );
+        if linked {
+            let record = std::fs::read(room.0.join("m.iantt.record")).expect("a record");
+            room.write("records/m", record);
+        }
+        pin
+    };
+    let check = |pin: &str, expected: i32, words: &str| {
+        let mode: &[&str] = if linked {
+            &["--recheck-links", "records"]
+        } else {
+            &["--interfaces"]
+        };
+        room.is(
+            &[&["check", "--allow-axioms", pin][..], mode, &["top"]].concat(),
+            expected,
+            words,
+        );
+    };
+    let reviewed = build("Unit {0}");
+    let pass = if linked {
+        "of one build"
+    } else {
+        "not rechecked"
+    };
+    for _ in 0..2 {
+        check(&reviewed, 0, pass);
+    }
+
+    // Rebuild the interface and its record so that only the old approval is stale.
+    let updated = build("⊥");
+    assert_ne!(reviewed, updated);
+    check(&reviewed, 1, "pin mismatch");
+    for _ in 0..2 {
+        check(&updated, 0, pass);
+    }
+}
+
+#[test]
+fn pinned_axiom_digest_is_enforced_over_trusted_interfaces() {
+    check_pin_after_a_rebuild(false);
+}
+
+#[test]
+fn pinned_axiom_digest_is_enforced_over_rechecked_links() {
+    check_pin_after_a_rebuild(true);
+}
+
 #[cfg(unix)]
 mod linked_inputs {
     use super::*;
+    // All builds in this fixture use the same statement, m.Foo.ax : ⊥.
+    const FOO_PIN: &str =
+        "m.Foo.ax=sha256:8a424bbdbdb471767cfe106abaca5b6b502694bd427a46aaef999ddd9364609e";
+
     /// The lower project names one axiom through its Foo module.
     /// Keep a second source root with identical bytes so the project-only edit test changes no sources.
     fn c93_foo_room(test: &str, source_is_symlink: bool) -> Room {
@@ -1086,7 +1333,7 @@ mod linked_inputs {
         );
         room.write("top/src/Lib.antt", "boom : ⊥\nboom = m.Foo.ax\n");
         room.is(
-            &["interface", "--allow-axioms", "m.Foo.ax", "m", "m.iantt"],
+            &["interface", "--allow-axioms", FOO_PIN, "m", "m.iantt"],
             0,
             "",
         );
@@ -1101,7 +1348,7 @@ mod linked_inputs {
             &[
                 "check",
                 "--allow-axioms",
-                "m.Foo.ax",
+                FOO_PIN,
                 "--recheck-links",
                 "records",
                 "top",
@@ -1116,7 +1363,7 @@ mod linked_inputs {
             .args([
                 "report",
                 "--allow-axioms",
-                "m.Foo.ax",
+                FOO_PIN,
                 "--recheck-links",
                 "records",
                 "top",
@@ -1155,6 +1402,49 @@ mod linked_inputs {
         let (ended, said) = c93_foo_link(&room);
         assert_eq!(ended, Some(2), "{said}");
         assert!(said.contains("another location"), "{said}");
+    }
+
+    #[test]
+    fn c93_trusted_interface_invalidates_a_cached_caller_when_generation_changes() {
+        let room = Room::new("c93-trusted-generation");
+        let run = ["check", "--interfaces", "top"];
+        room.step("m", "m", &[], UNIT);
+        room.library("top", "top", &["m"], "x : m.T\nx = m.mk\n");
+        room.is(&run, 0, "not rechecked");
+        room.is(&run, 0, "not rechecked");
+
+        let changed = "pub T : Type 0\nT = ⊥\n\npub mk : Unit {0}\nmk = tt\n";
+        room.step("m", "m", &[], changed);
+        room.is(&run, 1, "TypeMismatch");
+
+        room.step("m", "m", &[], UNIT);
+        room.is(&run, 0, "not rechecked");
+    }
+
+    #[test]
+    fn c93_link_refuses_a_truncated_or_missing_generation_and_recovers() {
+        let room = c93_foo_room("c93-interrupted-generation", false);
+        let path = room.0.join("m.iantt");
+        let complete = std::fs::read(&path).expect("a complete lower interface");
+        assert!(complete.len() > 32);
+        let positive = || {
+            let (ended, said) = c93_foo_link(&room);
+            assert_eq!(ended, Some(0), "complete generation: {said}");
+            assert!(said.contains("of one build"), "{said}");
+        };
+        positive();
+        for missing in [false, true] {
+            if missing {
+                std::fs::remove_file(&path).expect("removed the interface");
+            } else {
+                room.write("m.iantt", &complete[..complete.len() - 32]);
+            }
+            let (ended, said) = c93_foo_link(&room);
+            assert_eq!(ended, Some(2), "missing={missing}: {said}");
+            assert!(said.contains("m.iantt"), "{said}");
+            room.write("m.iantt", &complete);
+            positive();
+        }
     }
 
     #[test]
@@ -1246,7 +1536,7 @@ mod linked_inputs {
             "axiom pub ax : ⊥\npub extra : Type 1\nextra = Type 0\n",
         );
         room.is(
-            &["interface", "--allow-axioms", "m.Foo.ax", "m", "m.iantt"],
+            &["interface", "--allow-axioms", FOO_PIN, "m", "m.iantt"],
             0,
             "",
         );
@@ -1336,7 +1626,7 @@ mod linked_inputs {
         );
         let rebuild = || {
             room.is(
-                &["interface", "--allow-axioms", "m.Foo.ax", "m", "m.iantt"],
+                &["interface", "--allow-axioms", FOO_PIN, "m", "m.iantt"],
                 0,
                 "",
             )

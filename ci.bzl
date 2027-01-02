@@ -25,15 +25,27 @@ _FILES = {
         "tools/tolk/tests/acceptance.ts",
     ],
     "machine": [
+        ".github/workflows/release.yml",
+        "tools/tolk/src/rule-target.ts",
         "spec/tvm.spec.md",
         "spec/k.spec.md",
     ],
     "notes": [
+        ".github/scripts/release-credits.mjs",
         ".github/scripts/release.test.mjs",
         ".github/scripts/open-antt.awk",
     ],
     "package": [
         ".github/scripts/verify_build.py",
+    ],
+    "proof_driver": [
+        "tools/wasm/driver.mjs",
+        "tools/wasm/host.mjs",
+        "tools/wasm/index.html",
+        "tools/wasm/inspect.mjs",
+        "tools/wasm/proofs/artifact.mjs",
+        "tools/wasm/proofs/deposit.mjs",
+        "tools/wasm/wasi.mjs",
     ],
     "release_ci": [
         ".github/workflows/release.yml",
@@ -111,7 +123,7 @@ _COMPONENTS = {
     "models": ["compiler", "tolk", "runner", "package"],
     "tolk": ["shared", "runtime", "tolk_ci"],
     "release": ["release_ci", "tolk_ci", "package"],
-    "wasm_runtime": ["kernels", "compiler", "notes", "runner", "wasm_ci", "wasm_fixture", "host"],
+    "wasm_runtime": ["kernels", "compiler", "notes", "runner", "wasm_ci", "wasm_fixture", "host", "proof_driver"],
 }
 
 _CHECKS = {
@@ -127,7 +139,7 @@ _CHECKS = {
     "unit": ["tolk", "unit_test", "settlement", "limits"],
     "acceptance": ["models", "limits"],
     "accounting": ["models", "settlement"],
-    "tvm": ["kernels", "shared", "machine", "antt_source"],
+    "tvm": ["kernels", "shared", "machine", "proof_driver", "antt_source"],
 }
 
 _SUITES = {
@@ -153,6 +165,7 @@ def ci_graph():
         if name == "runtime":
             files = files + native.glob(["tools/tolk/src/**/*.ts"], exclude = _FILES["shared"], allow_empty = True)
         if name == "machine":
+            files = files + native.glob(["tools/recheck/*.mjs", "tools/recheck/*.json"])
             files = files + native.glob(["tools/tvm/**/*.ts"], exclude = ["tools/tvm/node_modules/**"], allow_empty = True)
         native.filegroup(name = name, srcs = files)
     for name, deps in _COMPONENTS.items():

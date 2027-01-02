@@ -64,7 +64,7 @@ Record source and tool revisions, flags, input and output digests, applied limit
 
 The pilot used [unproved linking](https://github.com/ever-guild/rattle/blob/eddf482896cb6552ec5566c951a60f856d181f8c/scripts/build-with-rattle.sh) and checked no AnTT proofs
 
-Report `proof: unchecked` even when every execution agrees because the WASM translation has no correctness theorem
+Keep `proof: unchecked` on application reports. The [entry and credit proofs](../tools/wasm/proofs/output/src/Source.antt) cover specific source forms, MIR records and module layouts. They leave translation correctness for arbitrary programs open
 
 ## Required for alpha.3
 
@@ -188,7 +188,98 @@ The [join proof](../tools/wasm/proofs/output/src/WorkerJoin.antt) starts with th
 
 The [target path](../tools/wasm/proofs/output/src/ConcurrencySimulation.antt) keeps the scan history, pending calls and queue between turns. B and C each emit a stdout request and a reply. The [witness](../tools/wasm/tests/worker-run.antt) rules out a single move for both writes. A child already in the pool can finish while A holds slot 14
 
-The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution for every supported program. The local scheduling proofs do not establish that match
+After a [finite prefix](../tools/wasm/proofs/output/src/FairSuffix.antt), each active worker can follow its own [instruction sequence](../tools/wasm/proofs/output/src/WorkerRoutes.antt). Each selected worker must be awake. Every slot in the pool must get another turn after a finite delay. Each silent turn spends part of that worker's [budget](../tools/wasm/proofs/output/src/Scheduler.antt). Only a MIR step by that worker can replenish it
+
+The [pool proof](../tools/wasm/proofs/output/src/PoolProgress.antt) constructs a fair MIR run for any such schedule while the workers leave shared memory unchanged and make no host calls. The [two-worker test](../tools/wasm/tests/worker-routes.antt) rejects a schedule that always picks the first worker
+
+Look up the MIR thread in the [slot table](../tools/wasm/proofs/output/src/SlotTurn.antt) before each turn. In the [worker test](../tools/wasm/tests/worker-run.antt), thread 1 finishes in worker 16. The parent in worker 3 publishes D and assigns worker 16 to thread 2. Waking D keeps that assignment. A blocked thread can wake up, so its slot stays occupied
+
+In the [spawn test](../tools/wasm/tests/worker-launch.antt), thread 0 asks for 65,536 bytes of stack. One byte of thread-local storage takes the allocation to two pages. The [worker receives](../tools/wasm/proofs/output/src/WorkerPacket.antt) slot 1 in the function table, the full 64-bit job address, base 65,536 and size 131,072. Follow that call back through the [queue](../tools/wasm/proofs/output/src/WorkerOrigin.antt). Check that MIR thread 1 starts with the same function and argument
+
+Reject a null entry, a different function or signature, a truncated address and a missing page. Two different requests can round to the same size. Two pointers can have the same address and refer to different allocations. Keep the original request and pointer in MIR
+
+Compile the [nested workers](../tools/wasm/tests/workers.mjs) that print 42. The two instances of `std::thread::run` have the same display name. [Read the table](../tools/wasm/proofs/output/src/WorkerTable.antt) from the emitted module. The outer worker uses slot 4 and the inner worker uses slot 5. Count the six function imports when locating their bodies. Shared memory takes no function index
+
+[Check the selected MIR records](../tools/wasm/proofs/output/src/MirSubset.antt) against the application and seven installed libraries. [Resolve the calls](../tools/wasm/proofs/output/src/MirInstance.antt) from `main` through the two specializations of `std::thread::run`. Check the type arguments and the `FnOnce` implementation that selects each closure
+
+Starting at `_start`, [follow the calls](../tools/wasm/proofs/output/src/WorkerSites.antt) to each initial request and retry. [Recover both callbacks](../tools/wasm/proofs/output/src/WorkerRecovery.antt) from the MIR and WASM positions without supplying the names, target indices or type arguments
+
+At all four sites, assume the callers have reached the matching statements and instructions with the same job address and stack size. [Run both sides](../tools/wasm/proofs/output/src/WorkerTransfer.antt) up to the request before allocation. Check the callback, job address and requested size
+
+[Check the instructions](../tools/wasm/proofs/output/src/WorkerStackCode.antt) of `rt.spawn` and resolve both allocator calls in the same module. For a job address that fits in 64 bits, [follow the helper](../tools/wasm/proofs/output/src/WorkerRegion.antt) through each allocator call. Keep the requested size in local 2. Pass the rounded size in local 4 to the host
+
+- A zero request selects the default 2 MiB stack. Try the region pool first. If it returns zero, request 33 pages
+- For a positive request up to 1 GiB, [round up](../tools/wasm/proofs/output/src/WorkerStack.antt) after adding 240 bytes for thread-local storage
+- For a larger request or a zero reply from `rt.map_pages`, return zero before calling the host
+
+With an awake caller and a free lock, [take the last saved region](../tools/wasm/proofs/output/src/WorkerTake.antt) or return zero for an empty list. Check the count and remaining slots against the region history. Leave the shared cursor unchanged. Check a [contended lock](../tools/wasm/proofs/output/src/WorkerLock.antt) separately, including a change before the wait and a subsequent wakeup
+
+[Read the shared cursor](../tools/wasm/proofs/output/src/WorkerMap.antt) under the lock. Align the base to 2 MiB and the end to 64 KiB. If fewer than 1,024 pages are missing, try to add 1,024. On refusal, [retry with the exact gap](../tools/wasm/proofs/output/src/WorkerMapGrow.antt). For a gap of 1,024 pages or more, request it directly. Check that a final refusal preserves the cursor and memory size
+
+For each [recorded job](../tools/wasm/tests/worker-observe.mjs), [check a default request](../tools/wasm/tests/worker-mapping.antt) from entry to the host. Assume an empty list, no waiters, enough pages and a cursor in the range that rounds to the recorded base. Check the address, base, capacity and next cursor. The host sees the capacity and cannot recover the original request
+
+These runs assume no other worker steps during allocation. Deriving the initial allocator state and covering every interleaving remain open
+
+[Run the first twelve instructions](../tools/wasm/proofs/output/src/WorkerEntry.antt) of `rattle_thread` for any job address and initial store with four globals. Execute [`call_indirect`](https://webassembly.github.io/spec/core/exec/instructions.html#exec-call-indirect) through table zero with the type `(i64) → ()`. The [Core step](../tools/wasm/proofs/core/src/Machine.antt) must place the address in the first local and save the return point after both immediates
+
+[Follow the job](../tools/wasm/proofs/output/src/WorkerDelivery.antt) into a new or idle worker and preserve the other slots, output and shared memory
+
+[Record both requests](../tools/wasm/tests/worker-observe.mjs) from the nested program in a separate run that calls each worker synchronously in its own instance with shared memory
+
+Check the two calls in separate pool states after allocation
+
+Read the four operands and the [call to the host](../tools/wasm/proofs/output/src/WorkerPost.antt) from the same module as the callback
+
+The root has index 0 in the model and host slot `i` has index `i + 1`
+
+| Caller | Pool before the call | Expected result |
+|---|---|---|
+| Root | Empty | Start the first child at table entry 4 |
+| Root | One idle child | Reuse that child at table entry 4 |
+| First child | No other children | Pass its own busy slot and start a child at table entry 5 |
+| First child | Two idle children follow it | Reuse the first idle child at table entry 5 and leave the other unchanged |
+| Second child | First child idle | Reuse the earlier slot and return to the second child |
+| First child | All 16 children busy | Stop the supervisor with `worker-limit` before returning to the caller |
+
+For a [stable pool](../tools/wasm/proofs/output/src/WorkerScan.antt), check each earlier slot and rule out skipping an idle child
+
+Each [successful call](../tools/wasm/proofs/output/src/WorkerHandoff.antt) returns 1 and puts the job address in the first local of the callback
+
+A new worker starts with the module globals and a reused worker keeps its heap pointer
+
+Both read the current shared memory
+
+The recording supplies the arguments for both calls
+
+Connecting the two states still requires the intervening callback code and allocation
+
+[Change the MIR](../tools/wasm/tests/worker-instances.mjs) to call the other closure or pass a different pointer of the same type. Each change must fail the call site check
+
+Redirect a WASM call to the other wrapper with the same name and signature. Then change only the outer retry from slot 4 to slot 5. Reject both modules even when the retry stays idle and the program still prints 42
+
+Run the helper with requests of 65,296 and 65,297 bytes. Check that the first uses one page and the second uses two. Reduce the padding by one byte. The nested example still prints 42, but the second request now gets only one page. AnTT must reject the change
+
+Fill the list with 32 different regions, refuse the next one and reuse the saved regions in reverse order. Change the slot stride, the wake count and the growth request separately. Reject all three modules even when the example still prints 42
+
+Swap the region base and size in the helper and check that AnTT rejects the changed module even though both operands have type `i32`
+
+The [test](../tools/wasm/tests/worker-dispatch.mjs) must reject the inner function at slot 4. Check three traps in the engine and in [AnTT](../tools/wasm/proofs/output/src/WorkerFault.antt). Slot 0 is null. Slot 7 is past the table. Replacing the function in slot 1 with `rt.map_pages` adds an unexpected `i64` result
+
+The [store test](../tools/wasm/tests/effect-progress.antt) writes 42 at address 4. For an aligned [atomic store](../tools/wasm/proofs/output/src/AtomicAdvance.antt) at age zero, AnTT checks the four bytes against MIR memory. The old bytes fail the same check
+
+The [progress proof](../tools/wasm/proofs/output/src/EffectProgress.antt) needs a match for each pool move. Each runnable thread must have a slot. A continuously runnable slot must get a turn. Each write must eventually stop being skipped. The [installed loops](../tools/wasm/proofs/output/src/EffectLoop.antt) supply these proofs for the main worker
+
+Worker 1 writes byte 41. The [write test](../tools/wasm/tests/worker-write.antt) starts the next job with that exchange still in the log and worker 1 assigned to thread 2. A write of byte 42 adds a request and a reply for thread 2. The [trace](../tools/wasm/proofs/output/src/SlotTrace.antt) keeps the first exchange under thread 1. The [worker test](../tools/wasm/tests/worker-run.antt) checks the handoff separately
+
+For a successful [stdout write](../tools/wasm/proofs/output/src/WriteAdvance.antt), check the initialized MIR buffer against the same range in WASM memory. Follow the request and its reply separately. Both steps must keep memory intact
+
+Thread 2 then stores the byte count at address 4. Memory holds 1. The log still shows that thread 2 sent 42. Thread 0 can store at that address before the write. After thread 2 reads the buffer, the same store by thread 0 without synchronization gives `undefined` in MIR
+
+Follow the [request, reply and store](../tools/wasm/proofs/output/src/EffectPrefix.antt) in sequence. Check the MIR thread on each request and reply. Compare the [event contents](../tools/wasm/proofs/output/src/WorkerEvents.antt) with the host at every prefix. Only the thread labels may differ
+
+The nested example checks the callers at four sites. Proving how they reach those sites and matching every transition of a compiled threaded program remain open
+
+The [general proof](https://github.com/ever-guild/rattle/issues/62) still needs a source match for each instruction and a fair MIR execution across shared writes and host calls for every supported program
 
 At [2f08d7d07](https://github.com/ever-guild/rattle/commit/2f08d7d073ff38d5a2cf9e0d6c4b5eb17649c81a) the local archive used Node.js 24.21.0 and the compiler, generator and libraries from [the untagged build](https://github.com/ever-guild/rattle/actions/runs/51529849966). All 41 case records matched without skips. AnTT checked all 1,543 declarations in the output library without a cache and replayed the worker from the unpacked archive. The [controls](../tools/wasm/tests/host-step.test.mjs) change the store address, slot, argument, output, notification recipient or memory. Each changed claim must fail
 
@@ -200,7 +291,13 @@ Whole-program lowering across arbitrary Rattle crates, linked standard libraries
 
 Read the exact bytes of `main.rt`, `program.rtm` and `program.wasm` into one [AnTT statement](../tools/wasm/proofs/output/src/Source.antt). For a decimal `u8` literal or a strict sum of two literals, check the operands as well as the result. Replacing `20 + 22` with `21 + 21` must break the proof for the original MIR
 
+For every input the parser accepts, prove that the decimal literals fit in a byte and that a strict sum fits before it runs. Derive the MIR result from source evaluation with the [lowering theorem](../tools/wasm/proofs/output/src/StructuredSource.antt). Derive the Core execution from the source and the [encoded instructions](../tools/wasm/proofs/output/src/Entry.antt). For a sum, prove that addition modulo `2^32` followed by a mask of 255 returns the source byte
+
+Use [entry-translation](../tools/wasm/proofs/output/src/Source.antt) to derive both simulations from the same inputs. Check the source, the MIR records, the module layout and both function bodies. The statement must hold for the entry on its own and after linking. Reject changed operands even when their sum stays the same
+
 For a small entry, use the [Core step relation](../tools/wasm/proofs/core/src/Machine.antt) for all paths from the exported function. Each [predicted step](../tools/wasm/proofs/output/src/Predict.antt) must exist in the relation. Every legal transition from that state must reach the same successor. Leave instructions without a prediction outside this proof. For example, the engine can refuse a memory growth request
+
+Derive the step count from the [checked encoding](../tools/wasm/proofs/output/src/Entry.antt). A literal takes eight Core steps. A sum takes twelve, including the mask that keeps the low byte. Prove both counts for every initial store. An invocation may return with fuel left, so its budget alone cannot justify a prediction after the return
 
 After any prefix, [prove](../tools/wasm/proofs/output/src/Must.antt) that the store is unchanged and that execution can finish. Exclude faults, infinite paths and a stop before the return. For any instruction budget, every completed invocation must return the certified byte and preserve the original store. Reject an extra step after the return
 
@@ -274,13 +371,15 @@ Check both directions of the ABI, reject a changed import or export signature an
 
 The [AnTT model](../tools/wasm/proofs/src/Credit.antt) relates the unsigned guard to a comparison of the unbounded sum with the limit
 
-The [credit theorem](../tools/wasm/proofs/src/Deposit.antt) checks a fixed module layout, encodes the two reachable bodies and proves existence and uniqueness of the account query and returned balance in a restricted instruction model
+Check the [credit module layout](../tools/wasm/proofs/src/Deposit.antt). Read the export and its limit wrapper from [the same module](../tools/wasm/proofs/output/src/Sections.antt). Derive [the isolated and linked executions](../tools/wasm/proofs/output/src/Source.antt) from these instructions and the checked MIR. Check that linking leaves the limit symbol free. The proof covers one credit rule for every limit the host can supply
 
 The [MIR refinement](../tools/wasm/proofs/output/src/Deposit.antt) uses Rattle’s `run_function` on `app::credit` and its `app::limit` wrapper. For every unsigned 64-bit account, balance, amount and limit, it constructs an execution and shows that every completed run in the instruction model matches the MIR query and return value. The [verifier](../tools/wasm/proofs/deposit.mjs) also compares seven calls with a live instance, including two at the u64 boundary
 
 The [settlement proof](../tools/wasm/proofs/output/src/Deposit.antt) constructs a MIR machine execution through the foreign call and its reply for each completed run in the instruction model. Applying the returned value once to the balance map sets the selected account to the specified balance and leaves every other account unchanged
 
-The verifier pins the source, ABI and MIR listing. [AnTT](../tools/wasm/proofs/output/src/Packed.antt) reads the complete `program.rtm`, checks both table boundaries and the foreign names, and finds the functions used by the machine proof by ID. The credit check covers `app::limit` and `app::credit`. The entry check covers `app::main`. Reject a different foreign symbol or summand even when the WASM bytes match
+Pin the source, ABI and MIR listing. Use [one reader](../tools/wasm/proofs/output/src/MirDecoder.antt) for both tables in `program.rtm`. Check [the row counts, type depth, names and encoded payload](../tools/wasm/proofs/output/src/Packed.antt). Check that the selected function decodes to the operation in the source. The entry proof needs `app::main`. The credit proof needs `app::credit` and its `app::limit` wrapper
+
+Reject duplicate IDs, a longer encoding of the same count or name length, a different foreign symbol or a changed summand even when the WASM bytes match. Check the file header, compiler ID, checksums and every body. [Derive the linked lookups](../tools/wasm/proofs/output/src/MirTogether.antt) and the type depth from the checked file. For credit, show that the host function has no local definition in the linked image. A failed link cannot establish that absence
 
 The [generator](../tools/wasm/vendor/src/main.rs) must read the foreign list and consume the full payload. Reject a duplicate function or declaration ID across input files, inconsistent type depth, a truncated list or extra bytes. Exercise these checks with valid file checksums
 

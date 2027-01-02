@@ -80,7 +80,7 @@ abbrev as-type : Declaration → Option TypeDefinition
 as-type (type-def t) = some t
 as-type _ = none
 
-abbrev as-impl : Declaration → Option Impl
+abbrev pub as-impl : Declaration → Option Impl
 as-impl (witness w) = some w
 as-impl _ = none
 

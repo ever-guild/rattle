@@ -501,7 +501,7 @@ impl<'a, 't> Scoper<'a, 't> {
             Some(Named::Tactic(t)) => match t.shapes.iter().position(|s| s.places.is_empty()) {
                 Some(shape) => {
                     let call = grp!(self).tactic(t.row, shape, span, Vec::new(), at);
-                    Ok(Some(self.with_its_own_set(call, &t, span)))
+                    Ok(Some(self.with_its_own_set(call, &t, span)?))
                 }
                 None => self.err(span, Self::tactic_wants(text, t.shapes, 0)),
             },

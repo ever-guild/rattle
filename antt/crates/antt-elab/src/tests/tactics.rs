@@ -3484,14 +3484,14 @@ pub(super) mod of_a_plugin {
     }
 
     /// `first L`: the first definition in the set `Far.S.set`, or else in `L`.
-    struct First;
+    struct First(Option<&'static str>);
 
     impl Tactic for First {
         fn runs(&self) -> Option<Runs> {
             INFERS
         }
         fn its_own_set(&self) -> Option<&'static str> {
-            Some("Far.S.set")
+            self.0
         }
         fn answer(&self, tc: &mut v::Tc<'_, '_>, given: v::Given) -> v::Res<v::Made> {
             let entries = given.own.iter().chain(given.list.iter().flatten());
@@ -3511,7 +3511,10 @@ pub(super) mod of_a_plugin {
     }
 
     /// The plug-in of the root `Fi`, whose module `Fi.T` has the tactic [`First`]. It fills `Fi.M` with `T = first V`, read with these leaves.
-    struct Fi(Vec<crate::session::entry::GuestUse>);
+    struct Fi {
+        uses: Vec<crate::session::entry::GuestUse>,
+        own_set: Option<&'static str>,
+    }
 
     impl Plugin for Fi {
         fn root(&self) -> &str {
@@ -3529,16 +3532,16 @@ pub(super) mod of_a_plugin {
                 "Fi.T" => BuiltModule::default(),
                 "Fi.M" => BuiltModule {
                     stretches: vec![stretch("Type 0"), stretch("first V")],
-                    reads: self.0.clone(),
+                    reads: self.uses.clone(),
                     ..BuiltModule::default()
                 },
                 _ => return Err(format!("no module {name}")),
             };
-            let identity = format!("{:?}", built.reads);
+            let identity = format!("{:?} {:?}", built.reads, self.own_set);
             Ok(PluginModule::new(Some(built), Vec::new(), identity))
         }
         fn tactics(&self, name: &str) -> Vec<NamedTactic> {
-            let (code, has) = (Arc::new(First), name == "Fi.T");
+            let (code, has) = (Arc::new(First(self.own_set)), name == "Fi.T");
             let name = "first".into();
             Vec::from_iter(has.then_some(NamedTactic { name, code }))
         }
@@ -3550,7 +3553,7 @@ pub(super) mod of_a_plugin {
         ) -> Result<(), crate::plugin::Refusal> {
             if name == "Fi.M" {
                 let scope = crate::session::entry::GuestScope {
-                    uses: self.0.clone(),
+                    uses: self.uses.clone(),
                     ..Default::default()
                 };
                 let (mut g, at) = (m.builder().group(&[], &[]), m.stretch(1));
@@ -3579,23 +3582,364 @@ pub(super) mod of_a_plugin {
         }
     }
 
-    /// A call does not go on without the set that its tactic names: its module is stopped, unless the call stands in a probe.
+    /// The set supplies U at Type 0. Falling back to V would give Type 1.
     #[test]
-    fn a_call_without_its_tactics_own_set_stops_the_module() {
+    fn a_host_entry_term_keeps_its_tactics_required_set() {
+        use crate::project::{Library, Project, Source};
+        use crate::session::entry::{Entry, GuestScope, GuestUse, ImportLine};
+        const SRC: &str = "id : Type 0\nid = first V\n";
+        let dir = std::env::temp_dir().join(format!("antt-entry-own-set-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let far = dir.join("Far");
+        std::fs::create_dir_all(&far).expect("made the library directory");
+        std::fs::write(far.join("Lib.antt"), "pub mod S\n").expect("wrote Far");
+        std::fs::write(
+            far.join("S.antt"),
+            "abbrev pub V : Type 1\nV = Type 0\nabbrev pub U : Type 0\nU = Unit\npub ruleset set = (U)\n",
+        )
+        .expect("wrote Far.S");
+        let project = Project {
+            file: dir.join(crate::project::PROJECT_FILE),
+            libraries: vec![
+                Library {
+                    name: "top".into(),
+                    source: Source::Folder {
+                        src: dir.join("top"),
+                    },
+                    deps: vec![1, 2],
+                },
+                Library {
+                    name: "Far".into(),
+                    source: Source::Folder {
+                        src: dir.join("Far"),
+                    },
+                    deps: Vec::new(),
+                },
+                Library {
+                    name: "Fi".into(),
+                    source: Source::Plugin,
+                    deps: vec![1],
+                },
+            ],
+            native_extensions: Vec::new(),
+            axioms: Vec::new(),
+            mounts: Vec::new(),
+            unread: Vec::new(),
+        };
+        antt_terms::with_large_stack(move |stack| {
+            let trees = ["Fi.T.{first}", "Far.S.{V, U, set}"];
+            let uses: Vec<GuestUse> = trees
+                .iter()
+                .flat_map(|it| {
+                    crate::plugin::use_tree_at(it, crate::span::Span::new(0, it.len()), stack)
+                        .expect("a use tree")
+                })
+                .map(|it| GuestUse::new(it.path, it.rooted, it.brings))
+                .collect();
+            let plugin = Fi {
+                uses: uses.clone(),
+                own_set: Some("Far.S.set"),
+            };
+            let plugins = Plugins::new(vec![Arc::new(plugin)]).expect("one plug-in");
+            let mut resolve = WithPlugins::new(
+                Box::new(crate::session::ProjectModules::new(project, 0)),
+                plugins,
+            )
+            .expect("Fi is a project library");
+            let imports = [
+                ImportLine::new("Fi.T", crate::span::Span::default()),
+                ImportLine::new("Far.S", crate::span::Span::default()),
+            ];
+            let mut entry =
+                Entry::open("top.Host", &imports, &mut resolve, CheckOptions::on(stack))
+                    .expect("host entry opens over both imports");
+            let mut names = crate::names::NameTable::unbranded(SRC);
+            let mut group = entry.builder().group(&[], &[]);
+            let ty_start = SRC.find("Type 0").expect("the expected type");
+            let ty_at = crate::span::Span::new(ty_start, ty_start + "Type 0".len());
+            let body_start = SRC.find("first V").expect("tactic call");
+            let body_at = crate::span::Span::new(body_start, body_start + "first V".len());
+            let scope = GuestScope {
+                uses,
+                ..Default::default()
+            };
+            let ty = entry
+                .term(&mut names, &mut group, ty_at, &scope)
+                .expect("the type is in scope");
+            let body = entry
+                .term(&mut names, &mut group, body_at, &scope)
+                .expect("the tactic call keeps its external set identity");
+            let id_at = crate::span::Span::new(0, 2);
+            let id = names
+                .name(&crate::tests::nm("id"), id_at)
+                .expect("a declaration name");
+            group.clause(crate::build::Lhs::Alias, body, Vec::new(), body_at);
+            let built = group.function(id, ty).expect("the function closes");
+            let submitted = entry.submit(&names, &built);
+            assert_eq!(
+                submitted.reports[0].status,
+                crate::session::Status::Admitted
+            );
+            assert!(submitted.reports[0].errors.is_empty());
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    #[test]
+    fn a_project_resolver_rechecks_a_changed_required_set_route_across_fresh_checks() {
+        use crate::project::{Library, Mount, Project, Source};
+        use crate::session::ProjectModules;
+        use crate::session::entry::GuestUse;
+        use crate::session::{Cache, Modules as _};
+
+        let dir = std::env::temp_dir().join(format!("antt-own-set-reuse-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let top = dir.join("top");
+        let far = dir.join("Far");
+        std::fs::create_dir_all(&top).expect("made top");
+        std::fs::create_dir_all(&far).expect("made Far");
+        std::fs::write(
+            top.join("Lib.antt"),
+            "from Fi.T use first\nfrom Far.S use U\n\nabbrev T : Type 0\nT = Fi.M.T\n\nsame : T → U\nsame t = t\n",
+        )
+        .expect("wrote top");
+        std::fs::write(
+            far.join("Lib.antt"),
+            "pub mod S\npub mod R\npub mod Q\nabbrev pub V : Type 0\nV = ⊥\n",
+        )
+        .expect("wrote Far");
+        let facade = "pub from Far.R use set, U\n";
+        std::fs::write(far.join("S.antt"), facade).expect("wrote Far.S");
+        let has_set = "abbrev pub U : Type 0\nU = Unit\npub ruleset set = (U)\n";
+        let no_set = "abbrev pub U : Type 0\nU = Unit\n";
+        std::fs::write(far.join("R.antt"), has_set).expect("wrote Far.R");
+        std::fs::write(far.join("Q.antt"), no_set).expect("wrote Far.Q");
+
+        let oth = dir.join("Oth");
+        std::fs::create_dir_all(&oth).expect("made Oth");
+        std::fs::write(
+            oth.join("Lib.antt"),
+            "pub mod S\nabbrev pub V : Type 0\nV = ⊥\n",
+        )
+        .expect("wrote Oth");
+        let other_set = "abbrev pub U : Type 0\nU = ⊥\npub ruleset set = (U)\n";
+        std::fs::write(oth.join("S.antt"), other_set).expect("wrote Oth.S");
+
+        let project = Project {
+            file: dir.join(crate::project::PROJECT_FILE),
+            libraries: vec![
+                Library {
+                    name: "top".into(),
+                    source: Source::Folder { src: top },
+                    deps: vec![1, 2],
+                },
+                Library {
+                    name: "Far".into(),
+                    source: Source::Folder { src: far.clone() },
+                    deps: Vec::new(),
+                },
+                Library {
+                    name: "Fi".into(),
+                    source: Source::Plugin,
+                    deps: vec![1],
+                },
+                Library {
+                    name: "Oth".into(),
+                    source: Source::Folder { src: oth },
+                    deps: Vec::new(),
+                },
+            ],
+            native_extensions: Vec::new(),
+            axioms: Vec::new(),
+            mounts: Vec::new(),
+            unread: Vec::new(),
+        };
+        antt_terms::with_large_stack(move |stack| {
+            let trees = ["Fi.T.{first}", "Far.{V}", "Far.S.{set}"];
+            let uses: Vec<_> = trees
+                .iter()
+                .flat_map(|tree| {
+                    crate::plugin::use_tree_at(tree, crate::span::Span::new(0, tree.len()), stack)
+                        .expect("a use tree")
+                })
+                .map(|leaf| GuestUse::new(leaf.path, leaf.rooted, leaf.brings))
+                .collect();
+            let open = |project| {
+                let plugins = Plugins::new(vec![Arc::new(Fi {
+                    uses: uses.clone(),
+                    own_set: Some("Far.S.set"),
+                })])
+                .expect("one plug-in");
+                WithPlugins::new(Box::new(ProjectModules::new(project, 0)), plugins)
+                    .expect("Fi is a project library")
+            };
+            let mut resolve = open(project.clone());
+            let opts = CheckOptions {
+                cache: Some(Cache {
+                    dir: dir.join("cache"),
+                    threads: 0,
+                }),
+                ..CheckOptions::on(stack)
+            };
+            let check = |resolve: &mut WithPlugins<'_>| {
+                resolve
+                    .kept()
+                    .expect("a project keeps its snapshot")
+                    .forget();
+                check_modules(&["top".to_string()], resolve, opts.clone())
+                    .expect("the session opens")
+            };
+            let accepted = |resolve: &mut WithPlugins<'_>| {
+                let report = check(resolve);
+                assert!(report.module("top").expect("reported top").accepted());
+            };
+
+            let refused = |resolve: &mut WithPlugins<'_>| {
+                let changed = check(resolve);
+                assert!(!changed.module("top").expect("reported top").accepted());
+                changed
+                    .modules
+                    .iter()
+                    .flat_map(|module| {
+                        module
+                            .stopped
+                            .iter()
+                            .chain(module.decls.iter().flat_map(|decl| &decl.errors))
+                    })
+                    .map(|error| error.words().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            };
+
+            accepted(&mut resolve);
+            for (file, edit, restore, expected) in [
+                (
+                    "S.antt",
+                    Some("pub from Far.Q use set, U\n"),
+                    facade,
+                    "Far.Q",
+                ),
+                ("R.antt", None, has_set, "Far.R"),
+                ("R.antt", Some(no_set), has_set, "set"),
+            ] {
+                let path = far.join(file);
+                match edit {
+                    Some(text) => std::fs::write(&path, text),
+                    None => std::fs::remove_file(&path),
+                }
+                .expect("changed the route to the required set");
+                let errors = refused(&mut resolve);
+                assert!(errors.contains(expected), "{file}: {errors}");
+                std::fs::write(&path, restore).expect("restored the route");
+                accepted(&mut resolve);
+            }
+
+            std::fs::write(far.join("Q.antt"), other_set).expect("gave Far.Q a set");
+            std::fs::write(
+                far.join("S.antt"),
+                "pub from Far.R use set, U\npub from Far.Q use set\n",
+            )
+            .expect("brought in both sets");
+            let errors = refused(&mut resolve);
+            assert!(
+                errors.contains("`set` is already brought in and names something else"),
+                "{errors}"
+            );
+            std::fs::write(far.join("S.antt"), facade).expect("restored the facade");
+            std::fs::write(far.join("Q.antt"), no_set).expect("restored Far.Q");
+            accepted(&mut resolve);
+
+            // A new project can read the same cache with different mounts.
+            let mut swapped = project;
+            swapped.libraries[0].deps = vec![1, 2, 3];
+            swapped.libraries[2].deps = vec![1, 3];
+            swapped.mounts = [0, 2]
+                .into_iter()
+                .flat_map(|by| {
+                    [(3, "Far"), (1, "Oth")].map(|(library, at)| Mount {
+                        by,
+                        library,
+                        at: at.into(),
+                    })
+                })
+                .collect();
+            let errors = refused(&mut open(swapped));
+            assert!(errors.contains("requires the set `Oth.S.set`"), "{errors}");
+            assert!(
+                errors.contains("could not be resolved through this module's imports"),
+                "{errors}"
+            );
+            accepted(&mut resolve);
+            let _ = std::fs::remove_dir_all(&dir);
+        });
+    }
+
+    /// A call does not go on without the set that its tactic names: its module is stopped, unless the call stands in a probe.
+    pub(crate) fn a_call_without_its_tactics_own_set_stops_the_module() {
         use crate::project::{Library, Mount, Project, Source};
         use crate::session::entry::GuestUse;
         let dir = std::env::temp_dir().join(format!("antt-own-set-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         // (whether `top` is accepted, and the words of its stop. `Oth` has the files of `Far`, and is mounted there if `top` declares it)
         let leaves = std::cell::Cell::new(&[][..]);
+        let swap_mounts = std::cell::Cell::new(false);
+        let own_set = std::cell::Cell::new(Some("Far.S.set"));
+        let reexport_to = std::cell::Cell::new("Far.R");
+        let ambiguous_reexport = std::cell::Cell::new(false);
+        let q_without_set = "abbrev pub U : Type 0\nU = Unit\n";
         let check = |root: &str, set: Option<&[u8]>, (call, deps): (&str, &[usize])| {
+            let host_call = call == "Fi.M.T";
+            let reexport = root.contains("pub mod R");
+            let reexport_text = if ambiguous_reexport.get() {
+                "pub from Far.R use set, U\npub from Far.Q use set\n".to_string()
+            } else {
+                format!("pub from {} use set, U\n", reexport_to.get())
+            };
+            let result = if host_call && set.is_some() {
+                "U"
+            } else {
+                "⊥"
+            };
+            let host_import = if host_call && set.is_some() {
+                "from Far.S use U\n"
+            } else {
+                ""
+            };
             let top = format!(
-                "from Fi.T use first\n\nabbrev V : Type 0\nV = ⊥\n\nabbrev T : Type 0\nT = {call}\n\nsame : T → ⊥\nsame t = t\n"
+                "from Fi.T use first\n{host_import}\nabbrev V : Type 0\nV = ⊥\n\nabbrev T : Type 0\nT = {call}\n\nsame : T → {result}\nsame t = t\n"
             );
             for (file, text) in [
                 ("top/Lib.antt", Some(top.as_bytes())),
                 ("Far/Lib.antt", Some(root.as_bytes())),
-                ("Far/S.antt", set),
+                (
+                    "Far/S.antt",
+                    if reexport {
+                        Some(reexport_text.as_bytes())
+                    } else {
+                        set
+                    },
+                ),
+                ("Far/R.antt", if reexport { set } else { None }),
+                (
+                    "Far/Q.antt",
+                    if root.contains("pub mod Q") {
+                        if ambiguous_reexport.get() {
+                            set
+                        } else {
+                            Some(q_without_set.as_bytes())
+                        }
+                    } else {
+                        None
+                    },
+                ),
+                (
+                    "Oth/Lib.antt",
+                    Some("pub mod S\nabbrev pub V : Type 0\nV = ⊥\n".as_bytes()),
+                ),
+                (
+                    "Oth/S.antt",
+                    Some("abbrev pub U : Type 0\nU = ⊥\npub ruleset set = (U)\n".as_bytes()),
+                ),
             ] {
                 let file = dir.join(file);
                 std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
@@ -3609,7 +3953,7 @@ pub(super) mod of_a_plugin {
                 source: match name {
                     "Fi" => Source::Plugin,
                     _ => Source::Folder {
-                        src: dir.join(name.replace("Oth", "Far")),
+                        src: dir.join(name),
                     },
                 },
                 deps: deps.to_vec(),
@@ -3619,25 +3963,51 @@ pub(super) mod of_a_plugin {
                 libraries: vec![
                     library("top", deps),
                     library("Far", &[]),
-                    library("Fi", &[1]),
+                    library("Fi", if swap_mounts.get() { &[1, 3] } else { &[1] }),
                     library("Oth", &[]),
                 ],
                 native_extensions: Vec::new(),
                 axioms: Vec::new(),
-                mounts: Vec::from_iter(deps.contains(&3).then(|| Mount {
-                    by: 0,
-                    library: 3,
-                    at: "Far".into(),
-                })),
+                mounts: if deps.contains(&3) {
+                    let mut mounts = vec![Mount {
+                        by: 0,
+                        library: 3,
+                        at: "Far".into(),
+                    }];
+                    if swap_mounts.get() {
+                        mounts.push(Mount {
+                            by: 0,
+                            library: 1,
+                            at: "Oth".into(),
+                        });
+                        mounts.push(Mount {
+                            by: 2,
+                            library: 3,
+                            at: "Far".into(),
+                        });
+                        mounts.push(Mount {
+                            by: 2,
+                            library: 1,
+                            at: "Oth".into(),
+                        });
+                    }
+                    mounts
+                } else {
+                    Vec::new()
+                },
                 unread: Vec::new(),
             };
             let (dir, trees): (_, &[&str]) = (dir.join("cache"), leaves.get());
+            let tactic_set = own_set.get();
             antt_terms::with_large_stack(move |stack| {
                 let at = |it: &str| crate::span::Span::new(0, it.len());
                 let leaves = (trees.iter())
                     .flat_map(|it| crate::plugin::use_tree_at(it, at(it), stack).expect("a tree"))
                     .map(|it| GuestUse::new(it.path, it.rooted, it.brings));
-                let fi = Fi(leaves.collect());
+                let fi = Fi {
+                    uses: leaves.collect(),
+                    own_set: tactic_set,
+                };
                 let plugins = Plugins::new(vec![Arc::new(fi)]).expect("one plug-in");
                 let inner = Box::new(crate::session::ProjectModules::new(project, 0));
                 let mut resolve = WithPlugins::new(inner, plugins).expect("its root is a library");
@@ -3647,23 +4017,59 @@ pub(super) mod of_a_plugin {
                 };
                 let c = check_modules(&["top".into()], &mut resolve, opts).expect("it opens");
                 let top = c.module("top").expect("reported");
-                let stop = top.stopped.as_ref().map(|e| e.words().into_owned());
-                (top.accepted(), stop.unwrap_or_default())
+                let accepted = top.accepted();
+                let issues = c
+                    .modules
+                    .iter()
+                    .flat_map(|m| {
+                        m.stopped
+                            .iter()
+                            .chain(m.decls.iter().flat_map(|d| d.errors.iter()).filter(|e| {
+                                host_call
+                                    || e.message.finding().contains("the tactic requires the set")
+                            }))
+                    })
+                    .map(|e| {
+                        let words = e.words().into_owned();
+                        if words.contains("the tactic requires the set") {
+                            assert_ne!(e.span, crate::span::Span::at(0), "{words}");
+                        }
+                        words
+                    })
+                    .collect::<Vec<_>>();
+                (accepted, issues.join("\n"))
             })
         };
         let (child, both) = ("pub mod S\n", ("first V", &[1, 2][..]));
         let set = |line: &str| format!("abbrev pub U : Type 0\nU = Unit\n\n{line} = (U)\n");
         let sound = set("pub ruleset set");
         let latin_1 = [sound.as_bytes(), b"-- caf\xe9\n"].concat();
+        let no_set = "abbrev pub U : Type 0\nU = Unit\n";
         let (renamed, private) = (set("pub ruleset other"), set("ruleset set"));
         let on_a_cycle = "pub use Far.S\npub mod S\n";
+        // A tactic that names no set and one whose set is inside Fi both run without a Far set.
+        let v = "abbrev pub V : Type 0\nV = ⊥\n";
+        leaves.set(&["Fi.T.{first}", "Far.{V}"]);
+        own_set.set(None);
+        assert_eq!(check(v, None, ("Fi.M.T", &[1, 2])), (true, String::new()));
+        own_set.set(Some("Fi.S.set"));
+        assert_eq!(check(v, None, ("Fi.M.T", &[1, 2])), (true, String::new()));
+        own_set.set(Some("Far.S.set"));
         for (root, set, with) in [
             (child, Some(&latin_1[..]), "UTF-8"),
             (child, None, "module `Far.S`: "),
             ("mod S\n", Some(sound.as_bytes()), "is private to `Far`"),
             ("", Some(sound.as_bytes()), "module `Far.S`: "),
-            (child, Some(renamed.as_bytes()), "needs the set `Far.S.set`"),
-            (child, Some(private.as_bytes()), "needs the set `Far.S.set`"),
+            (
+                child,
+                Some(renamed.as_bytes()),
+                "requires the set `Far.S.set`",
+            ),
+            (
+                child,
+                Some(private.as_bytes()),
+                "requires the set `Far.S.set`",
+            ),
             (on_a_cycle, Some(b"use Far\n"), "module `Far"),
         ] {
             let (accepted, stop) = check(root, set, both);
@@ -3676,8 +4082,11 @@ pub(super) mod of_a_plugin {
             let (accepted, stop) = check(child, Some(sound.as_bytes()), ("first V", deps));
             assert!(!accepted && stop.contains("module `Far.S`: "), "{stop}");
         }
+        assert_eq!(
+            check(child, Some(sound.as_bytes()), both),
+            (false, String::new())
+        );
         // (a host's term that finds the set from a leaf does not go on without it)
-        let v = "abbrev pub V : Type 0\nV = ⊥\n";
         let block = format!(
             "{v}\npub mod S where\n  abbrev pub U : Type 0\n  U = Unit\n  pub ruleset set = (U)\n"
         );
@@ -3685,7 +4094,87 @@ pub(super) mod of_a_plugin {
         for root in [&block[..], v] {
             assert!(!check(root, None, ("Fi.M.T", &[1, 2])).0, "{root}");
         }
-        let (_, in_a_probe) = check(child, None, ("{! first V !}", &[1, 2]));
+        // The host explicitly lends the set path as part of the same import snapshot as the
+        // tactic and its term. `U` from that declared set makes the host's type check.
+        let host_root = format!("pub mod S\n{v}");
+        let host = ("Fi.M.T", &[1, 2][..]);
+        leaves.set(&["Fi.T.{first}", "Far.{V}", "Far.S.{set}"]);
+        assert_eq!(
+            check(&host_root, Some(sound.as_bytes()), host),
+            (true, String::new())
+        );
+        let reexport_root = format!("pub mod S\npub mod R\n{v}");
+        assert_eq!(
+            check(&reexport_root, Some(sound.as_bytes()), host),
+            (true, String::new())
+        );
+        let (missing_target, why) = check(&reexport_root, None, host);
+        assert!(!missing_target && why.contains("module `Far.R`"), "{why}");
+        assert_eq!(
+            check(&reexport_root, Some(sound.as_bytes()), host),
+            (true, String::new())
+        );
+        // Keep the facade but redirect it to a module with U and no ruleset `set`.
+        reexport_to.set("Far.Q");
+        let redirected_root = format!("pub mod S\npub mod R\npub mod Q\n{v}");
+        let (redirected, why) = check(&redirected_root, Some(sound.as_bytes()), host);
+        assert!(
+            !redirected && why.contains("Far.Q") && why.contains("set"),
+            "{why}"
+        );
+        reexport_to.set("Far.R");
+        assert_eq!(
+            check(&redirected_root, Some(sound.as_bytes()), host),
+            (true, String::new())
+        );
+        // Two public re-exports make the required set ambiguous; neither binding may be chosen.
+        ambiguous_reexport.set(true);
+        let (ambiguous, why) = check(&redirected_root, Some(sound.as_bytes()), host);
+        assert!(
+            !ambiguous && why.contains("`set` is already brought in and names something else"),
+            "{why}"
+        );
+        ambiguous_reexport.set(false);
+        leaves.set(&["Fi.T.{first}", "Far.{V}"]);
+        for invalid in [
+            Some(no_set.as_bytes()),
+            Some(renamed.as_bytes()),
+            Some(private.as_bytes()),
+        ] {
+            let (accepted, failure) = check(&host_root, invalid, host);
+            assert!(
+                !accepted && failure.contains("requires the set `Far.S.set`"),
+                "{failure}"
+            );
+        }
+        leaves.set(&["Fi.T.{first}", "Far.{V}", "Far.S.{set}"]);
+        assert_eq!(
+            check(&host_root, Some(sound.as_bytes()), host),
+            (true, String::new())
+        );
+        swap_mounts.set(true);
+        // Both the host module and top resolve Far through the swapped mounts to Oth.S.U.
+        let mounted_host = (host.0, &[1, 2, 3][..]);
+        let mounted = check(&host_root, Some(sound.as_bytes()), mounted_host);
+        swap_mounts.set(false);
+        assert!(
+            !mounted.0
+                && mounted.1.contains("requires the set `Oth.S.set`")
+                && mounted
+                    .1
+                    .contains("could not be resolved through this module's imports"),
+            "{}",
+            mounted.1
+        );
+        assert_eq!(
+            check(&host_root, Some(sound.as_bytes()), host),
+            (true, String::new())
+        );
+        let (probe_accepted, in_a_probe) = check(child, None, ("{! first V !}", &[1, 2]));
+        assert!(
+            !probe_accepted,
+            "the probe result must not admit the declaration"
+        );
         assert_eq!(in_a_probe, "");
         let _ = std::fs::remove_dir_all(&dir);
     }

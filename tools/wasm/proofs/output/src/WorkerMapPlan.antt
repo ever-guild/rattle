@@ -1,0 +1,67 @@
+-- The start address is computed at i32 width. Compute the end at i64
+-- width and reject a wrapped start before using either address.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌, ◌/◌, ◌%◌, ◌^◌, ◌-◌, ◌≤◌, ◌<◌, bit_and
+from native.Bits use bit_and-bit_not-two-pow-sub-one
+from native.Nat use mod-eq_of_lt
+from std.Path use ◌≡◌
+
+abbrev pub start : ℕ → ℕ
+start heap = ((heap + 2097151) % 2 ^ 32) / 2097152 * 2097152
+
+abbrev pub limit : ℕ → ℕ → ℕ
+limit heap size = (start heap + size + 65535) / 65536 * 65536
+
+abbrev pub needed : ℕ → ℕ → ℕ
+needed heap size = limit heap size / 65536
+
+pub aligned : (heap : ℕ) → bit_and ((heap + 2097151) % 2 ^ 32) 4292870144 ≡ start heap
+aligned heap = bit_and-bit_not-two-pow-sub-one 32 21 ((heap + 2097151) % 2 ^ 32) omega
+
+pub rounded : (heap size : ℕ) → size ≤ 1073741824 →
+    bit_and (((start heap + size) % 2 ^ 64 + 65535) % 2 ^ 64) 18446744073709486080
+        ≡ limit heap size
+rounded heap size bound =
+    let first : start heap + size < 2 ^ 64 = omega in
+    let last : start heap + size + 65535 < 2 ^ 64 = omega in
+    rw (mod-eq_of_lt first, mod-eq_of_lt last)
+        (bit_and-bit_not-two-pow-sub-one 64 16 (start heap + size + 65535) last)
+
+pub record Request (size : ℕ) : Type 0 where
+  pub positive : 0 < size
+  pub small : size ≤ 1073741824
+
+pub record Room (heap size : ℕ) : Type 0 where
+  pub request : Request size
+  pub high : limit heap size ≤ 4294901760
+  pub low : heap ≤ start heap
+
+pub record Mapping (heap size : ℕ) : Type 0 where
+  pub address : start heap ≡ (heap + 2097151) / 2097152 * 2097152
+  pub aligned : start heap % 2097152 ≡ 0
+  pub previous : heap ≤ start heap
+  pub gap : start heap < heap + 2097152
+  pub last : start heap + size ≤ limit heap size
+  pub tight : limit heap size < start heap + size + 65536
+  pub whole : needed heap size * 65536 ≡ limit heap size
+  pub fits : needed heap size ≤ 65535
+
+pub mapped : (heap size : ℕ) → Room heap size → Mapping heap size
+mapped heap size ok =
+    let lo = ok.low in
+    let hi = ok.high in
+    record {
+      address = omega; aligned = omega; previous = lo; gap = omega;
+      last = omega; tight = omega; whole = omega; fits = omega
+    }
+
+-- A successful attempt either reserves the whole chunk or extends
+-- memory only as far as the new cursor. Existing pages are never lost.
+pub data Extended (old need : ℕ) : ℕ → Type 0 where
+  enough : need ≤ old → Extended old need old
+  chunk : old < need → need - old < 1024 → Extended old need (old + 1024)
+  exact : old < need → Extended old need need
+
+pub backed : {old need now : ℕ} → Extended old need now → (need ≤ now) × (old ≤ now)
+backed (enough ok) = (ok, omega)
+backed (chunk small rest) = (omega, omega)
+backed (exact large) = (omega, omega)

@@ -1,0 +1,108 @@
+-- When a spawn succeeds, Rattle appends a new thread and passes on the
+-- parent's view. The host can deliver a new job or reuse a finished slot.
+from Prim.Native.Nat use ℕ, suc
+from RattleDenotation.Operations use Invocation, spawn
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use MayHang, missed_writes
+from RattleMachine.History use learn
+from RattleMachine.Machine use spawns, is_asleep
+from RattleMachine.Thread use Caller, Computation, at_node, new_thread
+from RattleTrees.Node use op
+from RattleTrees.Tree use root
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use PoolState, WorkerMove
+from RattleWasmOutput.EffectPrefix use Quiet
+from RattleWasmOutput.EffectProgress use Covered, Match
+from RattleWasmOutput.EffectStep use Snapshot, Turn, work, step, Free, Update
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.SlotService use owner
+from RattleWasmOutput.SlotTurn use free, Next, keep, worker, committed
+from native.Bool use eqb, eqb-eq-true_iff, eqb-eq-false_iff
+from native.List use set, get_elem?, length, length-set, length-append
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, sym, subst, ◌∙◌
+
+abbrev pub assign : Snapshot → ℕ → ℕ → Option ℕ
+assign a child index = cond (eqb child index) (some (length a.threads)) (a.bind index)
+
+pub bound : (a : Snapshot) (child : ℕ) → assign a child child ≡ some (length a.threads)
+bound a child = rw ((eqb-eq-true_iff child child).1 refl) refl
+
+mod _ (p : Program) (hang : MayHang) (a : Snapshot) (id child : ℕ)
+    (inv : Invocation) (size : ℕ) (next : Bool → Computation) (cs : List Caller) where
+  abbrev pub result : Snapshot
+  result = record a {
+      threads = set a.threads id (at_node (root (next true)) cs) ++ [ new_thread inv ];
+      world = record a.world {
+        history = learn (length a.threads) (a.world.history.views id) a.world.history
+      };
+      bind = assign a child
+    }
+
+  pub update : Free a child → Update hang a result (some child)
+  update vacant = record {
+      same = λ index apart.
+        let other = (eqb-eq-false_iff child index).1 (λ eq. apart (cc eq)) in
+        rw other refl;
+      spawn = λ index hit.
+        let equal : index ≡ child = cc hit in
+        rw equal (bound a child, growth, vacant)
+    }
+    where
+      growth : length result.threads ≡ suc (length a.threads)
+      growth =
+          let t = at_node (root (next true)) cs in
+          rw (length-append (set a.threads id t) [ new_thread inv ], length-set a.threads id t) omega
+
+  abbrev Paid : Option ℕ → Type 0
+  Paid pick = (turn : Turn hang p a pick result) × (missed_writes (step hang p turn) ≡ [])
+
+  mod _ (m : Module) (imports : List Import) (x y : PoolState) where
+    pub record Linked : Type 0 where
+      pub move : Next m imports (free x) (free y)
+      pub link : Match none p hang m imports a result (free x) (free y) move
+      pub quiet : Quiet none p hang m imports a result (free x) (free y) move
+      pub fresh : missed_writes (step hang p link.turn) ≡ []
+
+    pub advance : (move : WorkerMove m imports x y) →
+        (worker move).child ≡ some child →
+        owner a.bind (worker move).actor ≡ some id →
+        Covered hang a → Free a child →
+        get_elem? a.threads id ≡ some (at_node (op (inl (spawn inv size)) next) cs) →
+        is_asleep a.world id ≡ false → Linked
+    advance move sends parent covers vacant at up =
+        let info = committed move sends in
+        let paid : Paid (some id) =
+            (work id _ at up (spawns {stack_size = size} inv next cs) (λ _ _ _. omega), refl) in
+        let chosen = subst Paid (sym parent) paid in
+        record {
+          move = keep move info.2;
+          link = record {
+            preserve = λ prior. record {
+              history = prior.history ∙ sym info.2;
+              bytes = rw info.3 prior.bytes
+            };
+            covers = covers;
+            change = subst (Update hang a result) (sym sends) (update vacant);
+            turn = chosen.0
+          };
+          quiet = record {
+            row = λ _. refl;
+            carries = λ _ prior. record { history = prior.history; bytes = rw info.3 prior.bytes }
+          };
+          fresh = chosen.1
+        }
+
+    -- A caller can use the same physical move in a longer trace.
+    pub sent-on : (move : WorkerMove m imports x y) →
+        (sends : (worker move).child ≡ some child) →
+        (parent : owner a.bind (worker move).actor ≡ some id) →
+        (covers : Covered hang a) (vacant : Free a child) →
+        (at : get_elem? a.threads id ≡ some (at_node (op (inl (spawn inv size)) next) cs)) →
+        (up : is_asleep a.world id ≡ false) →
+        (advance move sends parent covers vacant at up).move ≡ keep move (committed move sends).2
+    unfolding advance
+    sent-on _ _ _ _ _ _ _ = refl

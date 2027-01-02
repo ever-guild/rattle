@@ -911,6 +911,17 @@ impl<'a> Checking<'a, '_> {
             graph.mods[before].brought_items |=
                 DepGraph::has_brought((&self.table, self.runs_before), before, &self.globals)
                     || std::mem::take(&mut self.left_with_items);
+            // A cached child can re-export a row without using it in a term.
+            // Load its public rows before the report reads their assumptions.
+            if graph.public_files.contains(&graph.mods[before].text.name)
+                && (self.loader.is_some() || self.rack.is_some())
+            {
+                self.open_exports(graph, before)?;
+                if let Some(Ok(handed)) = &self.done[before] {
+                    let rows = super::admit::public_rows(handed, None);
+                    self.hands_on(graph, before, rows)?;
+                }
+            }
             // (a check that carries writes out what the tables denote that it hands on)
             if let Some(own) =
                 (self.opts.carry.as_ref()).filter(|_| self.loader.is_some() || self.rack.is_some())
@@ -918,28 +929,7 @@ impl<'a> Checking<'a, '_> {
                     (graph.shown_above.as_ref().ok()).and_then(|it| it.get(&before).cloned())
                 && (shown.is_some() || own.holds(&graph.mods[before].text.name))
             {
-                self.take_the_loader(graph);
-                if self.done[before].is_none() && self.reports_of_unopened.contains_key(&before) {
-                    // (as for one of its items, where it can be opened so: then the tables of what it imports are not wanted)
-                    self.open_what_it_reaches(graph, before, Opens::NOT_ITS_IMPORTS)?;
-                    let loaded = self.loader.as_mut().expect("just seen");
-                    if let Some(cache) = self
-                        .artifacts
-                        .filter(|_| self.opens_late && !loaded.is_late(before))
-                    {
-                        graph.leave_for_late(
-                            before,
-                            (cache, self.ranks.rank[before]),
-                            (&self.done, self.builtins),
-                            loaded,
-                            &mut self.table,
-                        );
-                    }
-                    self.enter_by_need(graph, before, Vec::new(), std::iter::once(before))?;
-                }
-                if self.done[before].is_none() && self.reports_of_unopened.contains_key(&before) {
-                    self.open_what_it_reaches(graph, before, Opens::ITSELF_ALONE)?;
-                }
+                self.open_exports(graph, before)?;
                 // (a module on the lines of an own file gets a part, whose imports go by the module's table)
                 let made = self.looked_at_when_written.get(&before).cloned();
                 let saw = made.unwrap_or_else(|| graph.saw(before).collect());
@@ -1821,10 +1811,12 @@ impl<'a> Checking<'a, '_> {
         // In a run that allows holes, of a module that states a hole or reaches one: what rests on which hole is worked out from the kernel's items, and is said of it as of a
         // module that is elaborated. So it is loaded, with what its items need, UNLESS it states no hole and its file's directory shows that none of its items can rest on
         // one: then there is nothing to say of it, and it is left like any other.
-        // (And an own module of a check that carries is loaded so: what it rests on is to be stated.)
-        let carries = (self.opts.carry.as_ref()).is_some_and(|own| own.holds(&m.text.name));
+        // A carried module and a public child both need a report of their assumptions.
+        // Over parts, load the references in the file's directory before its items.
+        let needs_items = graph.public_files.contains(&m.text.name)
+            || (self.opts.carry.as_ref()).is_some_and(|own| own.holds(&m.text.name));
         let asked_of_holes = asking.apart
-            && (states_holes || reaches_a_hole || carries)
+            && (states_holes || reaches_a_hole || needs_items)
             && !turn.printed_here
             && usable.is_ok();
         // (a directory that cannot be had says nothing)
@@ -1835,7 +1827,7 @@ impl<'a> Checking<'a, '_> {
             });
         let loaded_for_holes = asked_of_holes
             && (states_holes
-                || carries
+                || needs_items
                 || directory.as_ref().is_none_or(|directory| {
                     let marked = |module: &str, name: &str| {
                         (graph.index.get(module))
@@ -1846,7 +1838,7 @@ impl<'a> Checking<'a, '_> {
                 }));
         // (NOR is it loaded if its line in the record says what rests on which hole, of this very file and over the same holes beneath.)
         let as_said = (directory.as_ref().zip(usable.as_ref().ok()))
-            .filter(|_| loaded_for_holes && !carries && !graph.of_a_step(k))
+            .filter(|_| loaded_for_holes && !needs_items && !graph.of_a_step(k))
             .and_then(|(directory, (cached, _))| {
                 let line = graph.rests_as_said.get(&m.text.name)?;
                 let beneath = |of: &str| self.may_rest_on_a_hole.get(graph.index.get(of)?);
@@ -2403,7 +2395,7 @@ impl<'a> Checking<'a, '_> {
             handles: header.handles().to_vec(),
             rests_on: header.rests_on().to_vec(),
             asked_for: false,
-            forwarded_children: Vec::new(),
+            forwarded_children: Default::default(),
             not_accepted: Vec::new(),
         });
         // (what it shows is kept for its readers' reads, and the rest of the file let go: a graph holds thousands)
@@ -2668,7 +2660,7 @@ impl<'a> Checking<'a, '_> {
                         .map_or_else(Vec::new, |file| file.head().handles().to_vec()),
                     rests_on,
                     asked_for: false,
-                    forwarded_children: Vec::new(),
+                    forwarded_children: Default::default(),
                     not_accepted: Vec::new(),
                 });
                 // (not where a line was just written anew: the file no longer begins with the head that is held, so
@@ -2774,7 +2766,7 @@ impl<'a> Checking<'a, '_> {
                     handles: Vec::new(),
                     rests_on: Vec::new(),
                     asked_for: false,
-                    forwarded_children: Vec::new(),
+                    forwarded_children: Default::default(),
                     not_accepted: Vec::new(),
                 });
                 return Err(Stop::TheTurn);
@@ -3090,7 +3082,7 @@ impl<'a> Checking<'a, '_> {
                 handles: Vec::new(),
                 rests_on: Vec::new(),
                 asked_for: false,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             });
             return Err(Stop::TheTurn);
@@ -3126,7 +3118,7 @@ impl<'a> Checking<'a, '_> {
                 handles: Vec::new(),
                 rests_on: Vec::new(),
                 asked_for: false,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             });
             return Err(Stop::TheTurn);
@@ -3158,7 +3150,7 @@ impl<'a> Checking<'a, '_> {
                 handles: Vec::new(),
                 rests_on: Vec::new(),
                 asked_for: false,
-                forwarded_children: Vec::new(),
+                forwarded_children: Default::default(),
                 not_accepted: Vec::new(),
             });
             return Err(Stop::TheTurn);
@@ -4447,7 +4439,7 @@ impl<'a> Checking<'a, '_> {
             handles,
             rests_on,
             asked_for: false,
-            forwarded_children: Vec::new(),
+            forwarded_children: Default::default(),
             not_accepted: Vec::new(),
         });
         // (its file was read whole to be judged, and nothing more is asked of it here)
@@ -4741,7 +4733,7 @@ impl<'a> Checking<'a, '_> {
             opened_for_nothing,
             prim: Some(self.prim),
             packs_unwritten: self.packs_unwritten.take(),
-            ..LibraryChecked::over(globals, table)
+            ..LibraryChecked::over(globals, table, self.opts.axioms.mode())
         };
         // ---- what a later text could go by goes
         self.in_hand = None;
@@ -5031,6 +5023,34 @@ impl<'a> Checking<'a, '_> {
             )]
             let members = self.scope_globals.namespaces(std::iter::once(global));
             all.is_found(at, global, !members.is_empty());
+        }
+        Ok(())
+    }
+
+    // A cached module may have a report before it has an export table.
+    // Resolve the table before reading rows for a facade or a carried file.
+    fn open_exports(&mut self, graph: &mut DepGraph, k: usize) -> Goes<()> {
+        self.take_the_loader(graph);
+        if self.done[k].is_none() && self.reports_of_unopened.contains_key(&k) {
+            // (as for one of its items, where it can be opened so: then the tables of what it imports are not wanted)
+            self.open_what_it_reaches(graph, k, Opens::NOT_ITS_IMPORTS)?;
+            let loaded = self.loader.as_mut().expect("just seen");
+            if let Some(cache) = self
+                .artifacts
+                .filter(|_| self.opens_late && !loaded.is_late(k))
+            {
+                graph.leave_for_late(
+                    k,
+                    (cache, self.ranks.rank[k]),
+                    (&self.done, self.builtins),
+                    loaded,
+                    &mut self.table,
+                );
+            }
+            self.enter_by_need(graph, k, Vec::new(), std::iter::once(k))?;
+        }
+        if self.done[k].is_none() && self.reports_of_unopened.contains_key(&k) {
+            self.open_what_it_reaches(graph, k, Opens::ITSELF_ALONE)?;
         }
         Ok(())
     }

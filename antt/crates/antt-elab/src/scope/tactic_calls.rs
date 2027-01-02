@@ -5,6 +5,22 @@
 
 use super::*;
 
+/// What a tactic's declared set means at the call site. A failed external lookup must not be
+/// confused with a tactic that has no set or with a call in the tactic's own library.
+enum OwnSet {
+    None,
+    InOwnLibrary,
+    External(GlobalId),
+    Missing(MissingSet),
+}
+
+struct MissingSet {
+    module: String,
+    written: String,
+    covered: bool,
+    ambiguous: bool,
+}
+
 /// The items of a sequence read so far.
 pub(super) struct ReadSoFar {
     pub(super) items: Vec<SeqItem>,
@@ -57,7 +73,9 @@ impl<'a, 't> Scoper<'a, 't> {
             // (Where a `*` may lend names, what stands before may be an operator's part. The items after the name are then read by themselves, so that none is left unread.)
             true if let Some(why) = self.names_may_be_lent.clone() => {
                 // (the check reads the set's path, so a reading ahead has to)
-                _ = self.its_own_set(&tactic, head);
+                if let OwnSet::Missing(missing) = self.its_own_set(&tactic, head) {
+                    self.refuse_missing_set(&tactic, head, missing)?;
+                }
                 let unknown = grp!(self).refused(why);
                 return Ok(self.operand(unknown, head));
             }
@@ -190,25 +208,141 @@ impl<'a, 't> Scoper<'a, 't> {
             Some(Former::And | Former::Or | Former::Forall) => unreachable!("read above"),
             None => g.tactic_with(tactic.row, shape, head, args, options, span),
         };
-        let n = self.with_its_own_set(n, &tactic, head);
+        let n = self.with_its_own_set(n, &tactic, head)?;
         Ok(self.operand(n, span))
     }
 
     /// `call`, with [`Self::its_own_set`].
-    pub(super) fn with_its_own_set(&mut self, call: Node, tactic: &TacticAt, at: Span) -> Node {
+    pub(super) fn with_its_own_set(
+        &mut self,
+        call: Node,
+        tactic: &TacticAt,
+        at: Span,
+    ) -> SResult<Node> {
         match self.its_own_set(tactic, at) {
-            Some(set) => grp!(self).with_its_own_set(call, set, at),
-            None => call,
+            OwnSet::External(set) => Ok(grp!(self).with_its_own_set(call, set, at)),
+            OwnSet::Missing(missing) => {
+                self.refuse_missing_set(tactic, at, missing)?;
+                Ok(call)
+            }
+            OwnSet::None | OwnSet::InOwnLibrary => Ok(call),
+        }
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn refuse_missing_set(&self, tactic: &TacticAt, at: Span, missing: MissingSet) -> SResult<()> {
+        use crate::elab::forms;
+        use crate::matter::Matter;
+
+        if self.in_a_probe {
+            return Ok(());
+        }
+        let MissingSet {
+            module,
+            written,
+            covered,
+            ambiguous,
+        } = missing;
+        let native_kit = !covered
+            && !ambiguous
+            && self.globals.file_of(tactic.row) == crate::session::PRIM_FILE
+            && tactic.set == Some(forms::ARITH);
+        // A host can state Nat and leave Arith to the term's own imports.
+        // If the line is missing, submit rejects the call and supplies the line.
+        if native_kit
+            && self.mentioned.is_none()
+            && !self.available.contains_key(&module)
+            && module
+                .rsplit_once('.')
+                .is_some_and(|(parent, _)| self.available.get(parent).is_some_and(Result::is_ok))
+        {
+            return Ok(());
+        }
+        self.lacks_its_own_set(&module, &written, covered);
+
+        if native_kit && self.available.get(&module).is_none_or(Result::is_err) {
+            // A file already records the failed import. Its elaborator can still
+            // explain which hypothesis or earlier declaration the call needs.
+            if self.mentioned.is_some() {
+                return Ok(());
+            }
+            // A host receives a term immediately. Refuse it here with the same
+            // advice the built-in tactic gives when its native kit is absent.
+            let name = self.globals.get(tactic.row).name;
+            let finding = match name {
+                "omega" => Some(Matter::of_a_tactic(forms::omega::Finding::NoKit {
+                    add: forms::the_kits_line(),
+                })),
+                "grind" | "grind_qf" => {
+                    Some(Matter::of_a_tactic(forms::grind::told::Finding::NoKit {
+                        tactic: Self::tactic_as_called(name),
+                        add: forms::the_kits_line(),
+                    }))
+                }
+                _ => None,
+            };
+            if let Some(finding) = finding {
+                return self.err(at, crate::message::Message::of(finding));
+            }
+        }
+        self.finds_cold(at, |scoper| {
+            scoper.missing_set_finding(&module, &written, covered, ambiguous)
+        })
+    }
+
+    fn missing_set_finding(
+        &self,
+        module: &str,
+        written: &str,
+        covered: bool,
+        ambiguous: bool,
+    ) -> crate::matter::scope::Finding {
+        let set = crate::names::shown(written);
+        let route = if covered {
+            "the path leads into another library".to_string()
+        } else if ambiguous {
+            "the path names more than one declaration".to_string()
+        } else {
+            let above =
+                |path| std::iter::successors(Some(path), |it: &&str| Some(it.rsplit_once('.')?.0));
+            above(module)
+                .chain(above(written))
+                .find_map(|path| self.available.get(path))
+                .and_then(|it| it.as_ref().err())
+                .map_or_else(
+                    || {
+                        "the declared set could not be resolved through this module's imports"
+                            .into()
+                    },
+                    |why| why.words(),
+                )
+        };
+        crate::matter::scope::Finding::WentOnWithoutAModule {
+            module: Box::new(self.module_by_its_name(module)),
+            why: crate::session::said_by_the_loader(&format!(
+                "the tactic requires the set `{set}`, but {route}"
+            )),
         }
     }
 
     /// The set that `tactic` names ([`crate::tactic::Tactic::its_own_set`]), read as a whole path at `at`, or, in a term that a front end hands over, taken from an import that the front end states, if there is one. It is not read in the set's own library.
-    fn its_own_set(&mut self, tactic: &TacticAt, at: Span) -> Option<GlobalId> {
+    fn its_own_set(&mut self, tactic: &TacticAt, at: Span) -> OwnSet {
         use antt_text::show::first_name;
-        let (module, name) = tactic.set?.rsplit_once('.')?;
+        let Some(set) = tactic.set else {
+            return OwnSet::None;
+        };
+        let Some((module, name)) = set.rsplit_once('.') else {
+            return OwnSet::Missing(MissingSet {
+                module: set.to_string(),
+                written: set.to_string(),
+                covered: false,
+                ambiguous: false,
+            });
+        };
         let here = self.module_name.as_deref().map(first_name);
         if here == Some(first_name(module)) {
-            return None;
+            return OwnSet::InOwnLibrary;
         }
         let whole = format!("{module}.{name}");
         let asked = crate::session::tree::asked_to_write(&self.mounts, &whole);
@@ -219,31 +353,32 @@ impl<'a, 't> Scoper<'a, 't> {
         let found = stated.or_else(|| self.module_path_read(Dotted { names, rooted }, at));
         // (another library may be mounted at that path)
         let covered = !self.mounts.readings(names).any(|it| it == whole);
-        let found = found.filter(|_| !covered);
-        let rows = (found.as_ref()).map(|(table, rest)| self.asked.named(table, rest));
-        let Some([row]) = rows.as_deref() else {
-            self.lacks_its_own_set(module, names, covered);
-            return None;
+        let Some(found) = found.filter(|_| !covered) else {
+            return OwnSet::Missing(MissingSet {
+                module: module.to_string(),
+                written: names.to_string(),
+                covered,
+                ambiguous: false,
+            });
+        };
+        let rows = self.asked.named(&found.0, found.1);
+        let [row] = rows.as_slice() else {
+            return OwnSet::Missing(MissingSet {
+                module: module.to_string(),
+                written: names.to_string(),
+                covered,
+                ambiguous: rows.len() > 1,
+            });
         };
         self.notes_the_home_of(row.global, at);
-        Some(row.global)
+        OwnSet::External(row.global)
     }
 
-    /// A call goes on without a set of `module`, whose path this text writes `written`; `covered`: that leads into another library. That stops the module, unless the call stands in a probe, or in a term
-    /// whose front end states nothing of the set's library, or, if `module` is built in, does not state that.
+    /// Record the unavailable dependency for the set of `module`, whose path this text writes `written`; `covered`: that leads into another library.
     #[cold]
     fn lacks_its_own_set(&self, module: &str, written: &str, covered: bool) {
-        let from = match crate::session::is_builtin_module(module) {
-            true => module,
-            false => antt_text::show::first_name(module),
-        };
-        let stated = |path: &String, _: &Loaded| ModuleExports::seen_whole_from(from, path);
-        let wanted = covered
-            || self.mentioned.is_some()
-            || self.held(from).is_some()
-            || self.available.any(stated);
         // (a stop that is noted already is kept)
-        if !wanted || self.in_a_probe || self.asked.went_on_in_vain() {
+        if self.in_a_probe || self.asked.went_on_in_vain() {
             return;
         }
         let above =
@@ -252,8 +387,13 @@ impl<'a, 't> Scoper<'a, 't> {
             Some(Err(why)) => self.asked.cannot_use(module, why),
             _ => {
                 let set = crate::names::shown(&written);
+                let route = if covered {
+                    " because the path leads into another library"
+                } else {
+                    ""
+                };
                 let why = format!(
-                    "a tactic called here needs the set `{set}`, which cannot be named from here"
+                    "a tactic called here needs the set `{set}`, which cannot be named from here{route}"
                 );
                 self.asked.cannot_use(module, &WhyNot::whole(why))
             }

@@ -1,0 +1,107 @@
+-- A scheduler can give a worker a turn without executing a MIR operation.
+-- Count the remaining silent turns for that worker. Other workers can
+-- delay it, but only its own MIR step can replenish its allowance.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌<◌, ◌≤◌
+from RattleDenotation.Program use Program
+from RattleLanguage.Options use all
+from RattleMachine.Fairness use
+    Run, IsFair, MayHang, HasTurn, access_count, is_runnable, mover, missed_writes
+from RattleMachine.History use Message
+from RattleMachine.Thread use Thread
+from native.Bool use leb
+from std.Bool use Bool, false, true, false≢true
+from std.List use []
+from std.Logic use ◌⊎◌, inl, inr
+from std.Option use some
+from std.Path use refl, ◌≡◌, ap, sym, ◌∙◌
+
+-- An absent or blocked worker need never be selected. The delay can
+-- depend on both the worker and the starting point of the observation.
+abbrev pub Weak : (ℕ → ℕ → Type 0) → (ℕ → ℕ → Type 0) → Type 0
+Weak ready picked =
+    (id now : ℕ) → (delay : ℕ) × (ready id (now + delay) → picked id (now + delay))
+
+mod _ {p : Program} (hang : MayHang) (run : Run p)
+    (ready picked : ℕ → ℕ → Type 0) (credit : ℕ → ℕ → ℕ) where
+
+  abbrev Moved : ℕ → ℕ → Type 0
+  Moved id n = (thread : Thread) × (mover (run.step n) ≡ some (id, thread))
+
+  abbrev Spent : ℕ → ℕ → Type 0
+  Spent id n = (credit id (suc n) ≤ credit id n)
+      × (picked id n → credit id (suc n) < credit id n)
+
+  -- Check a single step. A runnable thread must remain available to
+  -- the target scheduler, even when the lowering needs more instructions.
+  pub record Local : Type 0 where
+    pub enabled : (id n : ℕ) → is_runnable hang (run.state n) id ≡ true → ready id n
+    pub tick : (id n : ℕ) → is_runnable hang (run.state n) id ≡ true →
+        Moved id n ⊎ Spent id n
+
+  mod _ (rules : Local) (schedule : Weak ready picked) (id : ℕ) where
+    abbrev Served : ℕ → Type 0
+    Served n = (k : ℕ) × (n ≤ k) × HasTurn hang run id k
+
+    inspect : (n : ℕ) → HasTurn hang run id n ⊎ (ready id n × Spent id n)
+    inspect n = by-ready (is_runnable hang (run.state n) id) refl
+      where
+        by-ready : (b : Bool) → b ≡ is_runnable hang (run.state n) id →
+            HasTurn hang run id n ⊎ (ready id n × Spent id n)
+        by-ready false h = inl (λ yes. absurd (false≢true (h ∙ yes)))
+        by-ready true h = elim (rules.tick id n (sym h)) [
+            | inl moved ↦ inl (λ _. moved)
+            | inr spent ↦ inr (rules.enabled id n (sym h), spent)
+          ]
+
+    -- A finite delay can contain a move or a change to a blocked state.
+    -- Otherwise the allowance at its end is at most the initial one.
+    wait : (n delay : ℕ) → Served n ⊎ (credit id (n + delay) ≤ credit id n)
+    wait n zero =
+        let same : n + 0 ≡ n = omega in
+        inr (rw same omega)
+    wait n (suc delay) = elim (inspect n) [
+        | inl hit ↦ inl (n, omega, hit)
+        | inr miss ↦ elim (wait (suc n) delay) [
+            | inl hit ↦ inl (hit.0, omega (hit.1), hit.2)
+            | inr bound ↦
+                let equal : n + suc delay ≡ suc n + delay = omega in
+                inr (rw equal (omega (miss.1.0, bound)))
+          ]
+      ]
+
+    turn : (n : ℕ) → Served n ⊎ ((k : ℕ) × (n ≤ k) × (credit id (suc k) < credit id n))
+    turn n =
+        let (delay, grant) = schedule id n in
+        let k = n + delay in
+        elim (wait n delay) [
+          | inl done ↦ inl done
+          | inr bound ↦ elim (inspect k) [
+              | inl hit ↦ inl (k, omega, hit)
+              | inr miss ↦
+                  let less = miss.1.1 (grant miss.0) in
+                  inr (k, omega, omega (less, bound))
+            ]
+        ]
+
+    first : (fuel n : ℕ) → credit id n ≤ fuel → Served n
+    first zero n small = elim (turn n) [
+        | inl done ↦ done
+        | inr miss ↦ absurd (omega (miss.2))
+      ]
+    first (suc fuel) n small = elim (turn n) [
+        | inl done ↦ done
+        | inr miss ↦
+            let later = first fuel (suc miss.0) (omega (miss.2)) in
+            (later.0, omega (miss.1, later.1), later.2)
+      ]
+
+    pub service : (now : ℕ) → (later : ℕ) × now ≤ later × HasTurn hang run id later
+    service now = first (credit id now) now omega
+
+  pub fair : Local → Weak ready picked →
+      ((n : ℕ) → missed_writes (run.step n) ≡ []) → IsFair hang run
+  fair rules schedule fresh = record {
+      to_threads = service rules schedule;
+      to_writes = λ now. (now, λ n _.
+        ap (all (λ (w : Message). leb (access_count (run.state now)) w.access)) (fresh n))
+    }

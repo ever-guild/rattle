@@ -9,6 +9,10 @@ import { list } from '../proofs/deposit.mjs'
 import { installedLibraries, unit } from '../proofs/libraries.mjs'
 import { bodies, checkEntry, obligation, verifyApplication, verifyTerm } from '../proofs/entry.mjs'
 
+test('Match every source function to its MIR record, including the resume entry', () => {
+    verifyTerm(readFileSync(new URL('./structured-link.antt', import.meta.url), 'utf8'))
+})
+
 function declarationIn(bytes, name) {
     let source
     const library = unit(bytes, (id, label) => {
@@ -131,6 +135,8 @@ memory m t c st k x run = (linked.5 m t c st k x run).1
     assert.throws(() => verifyTerm(claim(42, 43)), /TypeMismatch.*all-results/)
     assert.throws(() => verifyTerm(claim(42, 42, 'record st { memory = [] }')), /TypeMismatch.*memory/)
     // A thirteenth prediction would require a successor of a finished state.
+    assert.match(term, /covered = coverage entry\.3/)
+    assert.doesNotMatch(term, /decoded projection covered/)
     const extra = term.replace('covered : Coverage 12', 'covered : Coverage 13')
     assert.notEqual(extra, term)
     assert.throws(() => verifyTerm(extra), /TypeMismatch.*covered/)
@@ -145,6 +151,20 @@ test('Reject a changed MIR summand with the original module', (t) => {
     assert.throws(() => verifyTerm(term), /TypeMismatch.*packed/)
 })
 
+test('Reject a malformed compiler ID after the MIR lookup succeeds', (t) => {
+    const { bundle, source } = project(t, '42')
+    const mir = readFileSync(join(bundle, 'program.rtm'))
+    assert.match(mir.subarray(7, 23).toString(), /^[0-9a-f]{16}$/)
+    mir[7] = 'g'.charCodeAt(0)
+    const term = obligation([42], readFileSync(join(bundle, 'program.wasm')), mir, source)
+    const before = term.indexOf('pub formed : WellFormed')
+    assert.ok(before > 0)
+    const lookup = term.slice(0, before)
+    assert.match(lookup, /packed = refl/)
+    verifyTerm(lookup)
+    assert.throws(() => verifyTerm(term), /TypeMismatch.*formed/)
+})
+
 test('Resolve main by ID across the entire MIR table', (t) => {
     const { bundle, source } = project(t, '20 + 22')
     const mir = readFileSync(join(bundle, 'program.rtm'))
@@ -156,12 +176,20 @@ test('Resolve main by ID across the entire MIR table', (t) => {
     assert.equal(allocator.readBigUInt64LE(), 753638104249797872n)
     // The lookup follows the ID when the table moves. The old checksum belongs to the old order.
     const moved = Buffer.concat([mir.subarray(0, 59), allocator, main, mir.subarray(308)])
-    assert.throws(() => check(moved), /TypeMismatch.*lowering/)
+    assert.throws(() => check(moved), /TypeMismatch.*formed/)
     const reordered = obligation([20, 22], wasm, moved, source).replace(
         list(moved),
         `(${list(moved.subarray(0, -8))} ++ checksum ${list(moved.subarray(58, -8))})`
     )
     verifyTerm('from RattleWasmOutput.MirFile use checksum\n' + reordered)
+    // The full decoder accepts a long count. This profile requires the compiler's compact form.
+    assert.equal(mir[58], 5)
+    assert.equal(mir[67], 9)
+    for (const at of [58, 67]) {
+        const long = Buffer.from([255, mir[at], 0, 0, 0])
+        const extended = Buffer.concat([mir.subarray(0, at), long, mir.subarray(at + 1)])
+        assert.throws(() => check(extended), /TypeMismatch.*packed/)
+    }
     const duplicate = Buffer.from(mir)
     main.copy(duplicate, 140, 0, 8)
     assert.throws(() => check(duplicate), /TypeMismatch.*packed/)
@@ -207,6 +235,10 @@ test('Check operands against the original source even when the sum is unchanged'
     const { bundle, source } = project(t, '20 + 22')
     const wasm = readFileSync(join(bundle, 'program.wasm'))
     const mir = readFileSync(join(bundle, 'program.rtm'))
+    const term = obligation([20, 22], wasm, mir, source)
+    const sourceResult = 'entry-execution source-bytes (sum-rhs 20 22) 42 12'
+    assert.ok(term.includes(sourceResult))
+    assert.throws(() => verifyTerm(term.replace(sourceResult, sourceResult.replace('20 22', '21 21'))), /TypeMismatch.*entry/)
     const check = (text) => verifyTerm(obligation([20, 22], wasm, mir, Buffer.from(text)))
     check(' fn\tmain ( ) ->u8{20+22}\r\n')
     for (const edit of ['21 + 21', '42', '020 + 22', '20 + 22 + 0']) {
@@ -219,15 +251,24 @@ test('Require the final theorem for the exact source, MIR, module and result', (
     const wasm = readFileSync(join(bundle, 'program.wasm'))
     const mir = readFileSync(join(bundle, 'program.rtm'))
     const term = obligation([42], wasm, mir, source)
-    const omitted = term.replace('translation lowering', 'translation decoded-unit')
+    assert.ok(term.includes('entry-execution source-bytes (literal-rhs 42) 42 8'))
+    assert.match(term, /lowering = lower-entry .* parsed packed formed$/m)
+    assert.doesNotMatch(term, /decoded-unit|entry-unit mir-bytes/)
+    const omitted = term.replace('translation lowering', 'translation packed')
     assert.notEqual(omitted, term)
     assert.throws(() => verifyTerm(omitted), /TypeMismatch.*certificate/)
-    const missingLookup = term.replace('parsed decoded-unit', 'parsed')
+    const missingLookup = term.replace('parsed packed formed', 'parsed parsed formed')
     assert.notEqual(missingLookup, term)
     assert.throws(() => verifyTerm(missingLookup), /TypeMismatch.*lowering/)
-    const isolated = term.replace('linked, simulated, application', 'linked, simulated')
-    assert.notEqual(isolated, term)
-    assert.throws(() => verifyTerm(isolated), /TypeMismatch.*translation/)
+    assert.match(term, /translation = entry-translation source-bytes mir-bytes module-bytes/)
+    assert.match(term, /simulated = translation\.3/)
+    assert.match(term, /application = translation\.4/)
+    const noFile = term.replace('parsed packed formed entry.3', 'parsed packed lowering entry.3')
+    assert.notEqual(noFile, term)
+    assert.throws(() => verifyTerm(noFile), /TypeMismatch.*translation/)
+    const noBody = term.replace('parsed packed formed entry.3', 'parsed packed formed')
+    assert.notEqual(noBody, term)
+    assert.throws(() => verifyTerm(noBody), /ExpectedRecord: in `translation`.*Encoding/)
     const noStart = term.replace('(startup mir-bytes none (tt, λ _. refl))', '')
     assert.notEqual(noStart, term)
     assert.throws(() => verifyTerm(noStart), /TypeMismatch.*certificate/)
@@ -372,6 +413,8 @@ from RattleWasmOutput.Layout use project
 from RattleWasmOutput.Must use initial
 from RattleWasmOutput.Trace use program, entry as main-call
 from RattleWasmOutput.StructuredSource use entry-sfunc, lower-func
+from RattleWasmOutput.StructuredLink use Selected
+from RattleWasmOutput.Source use main-source
 from RattleWasmOutput.Entry use mir as entry-mir
 from RattleWasmOutput.EntrySimulation use
     EntryRules, EntryMatch, entry-ending, entry-no-divergence, empty
@@ -379,6 +422,9 @@ from std.Path use ◌≡◌
 ${term}
 pub lowered-entry : lower-func (entry-sfunc (sum-rhs 20 22)) ≡ entry-mir (sum-rhs 20 22)
 lowered-entry = lowering.2.0
+
+pub selected-entry : Selected mir-bytes (main-source (sum-rhs 20 22))
+selected-entry = lowering.5
 
 pub sim-rules : (m : Module) (t : ℕ → Signature) (c : ℕ → Code) (st : Store)
     → EntryRules (program (sum-rhs 20 22)) (empty (sum-rhs 20 22)) ${result} (addition [ 20 ] [ 22 ]) m t c st (translation.3 m t c st).0

@@ -91,7 +91,7 @@ def antt_library(name, deps = [], axioms = [], jobs = 1, folder = None, project 
     Args:
       name: the target's name, which need not be the library's.
       deps: the libraries that the project file mounts, but for antt's std, native, text, collections and seplogic.
-      axioms: those that its project file or one below it lists, but for excluded middle and choice.
+      axioms: the exact pins from this project and its dependencies. Omit the built-in choice and excluded middle.
       jobs: how many modules antt checks at a time.
       folder: where other projects mount it, if it's in another repository.
       project: the project file.

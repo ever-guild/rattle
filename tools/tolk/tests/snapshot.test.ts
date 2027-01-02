@@ -943,6 +943,7 @@ if (process.env.RATTLE_TOLK_RULE_TEST === '1') {
         assert.equal(report.properties[0].outcome, 'UNKNOWN')
         assert.equal(report.properties[1].outcome, 'PROVED')
         assert.equal(report.ruleEvidence.callSite, 'main.rt:8')
+        assert.equal(report.ruleEvidence.evidenceSource, 'checked-build')
         assert.equal(report.ruleEvidence.inputs.spec, sha(readFileSync(join(root, 'Spec.antt'))))
         assert.equal(report.ruleEvidence.executable, report.model.executable)
         assert.deepEqual(report.coverage.counter.observations[1].ruleCall, {
@@ -951,7 +952,24 @@ if (process.env.RATTLE_TOLK_RULE_TEST === '1') {
             result: '14'
         })
         const replay = ['replay', report.bundle, '--case', 'counter', '--bundle-sha256', report.bundleSha256]
-        assert.deepEqual(run(replay).properties, report.properties)
+        const replayed = run(replay)
+        assert.equal(replayed.modelProof, 'unproved')
+        assert.equal(replayed.tolkEquivalence, 'not-proved')
+        assert.deepEqual(replayed.checkedProperties, report.checkedProperties)
+        assert.equal(replayed.properties[0].outcome, report.properties[0].outcome)
+        assert.equal(replayed.properties[1].outcome, 'PROVED')
+        const { evidenceSource: _replayedSource, ...replayedEvidence } = replayed.properties[1].evidence
+        const { evidenceSource: _buildSource, ...buildEvidence } = report.properties[1].evidence
+        assert.deepEqual(replayedEvidence, buildEvidence)
+        assert.equal(replayed.ruleEvidence.evidenceSource, 'replayed-receipt')
+        assert.equal(replayed.properties[1].evidence.evidenceSource, 'replayed-receipt')
+        assert.equal(validReport(replayed), true, JSON.stringify(validReport.errors))
+        const noReceipt = structuredClone(replayed)
+        delete noReceipt.ruleEvidence.evidenceSource
+        assert.equal(validReport(noReceipt), false)
+        const unverified = structuredClone(report)
+        unverified.properties[1].evidence.evidenceSource = 'unverified-build'
+        assert.equal(validReport(unverified), false)
         const spec = join(cwd, ruleCheck.spec)
         const original = readFileSync(spec, 'utf8')
         writeFileSync(spec, original.replace('x + y', 'x + x'))
@@ -962,6 +980,13 @@ if (process.env.RATTLE_TOLK_RULE_TEST === '1') {
         const inline = run(args)
         assert.equal(inline.traceCheck, 'matched')
         assert.equal(inline.ruleEvidence.connection, 'unknown')
+        assert.equal(inline.ruleEvidence.evidenceSource, 'unverified-build')
+        assert.equal(validReport(inline), true, JSON.stringify(validReport.errors))
+        const reused = run(['replay', inline.bundle, '--case', 'counter', '--bundle-sha256', inline.bundleSha256])
+        assert.equal(reused.ruleEvidence.evidenceSource, 'replayed-receipt')
+        assert.equal(reused.ruleEvidence.connection, 'unknown')
+        assert.equal(reused.properties[1].outcome, 'UNKNOWN')
+        assert.deepEqual(reused.checkedProperties, [])
         assert.deepEqual(inline.checkedProperties, [])
         assert.equal(inline.properties[1].outcome, 'UNKNOWN')
         assert.equal(inline.model.rule, report.model.rule)

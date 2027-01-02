@@ -1,0 +1,147 @@
+-- Recover both origins from program locations alone. The procedure
+-- takes no debug names, function IDs, type arguments or table entries.
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Program use Program
+from RattleLanguage.Value use Callee, Pointer
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.CounterLinks use Library
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.MirInstalled use Certified
+from RattleWasmOutput.MirInstance use Site as SourceSite, sites, chase, recover
+from RattleWasmOutput.MirLink use Environment, program
+from RattleWasmOutput.MirPackage use Link, image
+from RattleWasmOutput.MirSubset use Rows
+from RattleWasmOutput.Sections use WorkerImage, ◌>>=◌
+from RattleWasmOutput.Trace use main-id
+from RattleWasmOutput.WorkerCall use Mapped
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation, bind
+from RattleWasmOutput.WorkerInstances use
+    Task, Pair, plain, start, target, job, Source, first, again, calls,
+    Target, Certificate, linked
+from RattleWasmOutput.WorkerSites use
+    Point, Labels, source, main, positions, follows, walk, slot-at, selected
+from RattleWasmOutput.WorkerTable use table, determined, lookup
+from native.Bool use eqb, eqb-eq-true_iff
+from native.List use length
+from std.Bool use cond
+from std.List use List, []
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, sym
+
+pub record Places : Type 0 where
+  pub initial : List SourceSite
+  pub retry : List SourceSite
+  pub calls : List SourceSite
+  pub prefix : List ℕ
+  pub first : ℕ
+  pub again : ℕ
+  pub body : List ℕ
+
+abbrev pub erase : Task → Places
+erase t = record {
+    initial = sites (start t t.initial); retry = sites (start t t.retry);
+    calls = sites (source t.calls); prefix = positions t.prepare;
+    first = t.initial.instruction; again = t.retry.instruction; body = positions t.calls
+  }
+
+pub record Found : Type 0 where
+  pub first : Callee
+  pub again : Callee
+  pub initial : ℕ
+  pub retry : ℕ
+  pub index : ℕ
+  pub next : Callee
+  pub closure : ℕ
+
+abbrev pub result : Task → Found
+result t = record {
+    first = t.instance; again = t.instance; initial = t.slot; retry = t.slot;
+    index = t.index; next = plain t.closure; closure = t.closure.index
+  }
+
+abbrev pub read : Program → WorkerImage → Places → Callee → ℕ → Option Found
+read p h loc caller index =
+    chase p (λ _. none) caller loc.initial >>= λ first.
+    chase p (λ _. none) caller loc.retry >>= λ again.
+    chase p (λ _. none) first loc.calls >>= λ next.
+    walk h.guest index loc.prefix >>= λ sender.
+    slot-at h.guest sender loc.first >>= λ a.
+    slot-at h.guest sender loc.again >>= λ b.
+    lookup h a >>= λ code.
+    walk h.guest code loc.body >>= λ end.
+    some (record { first = first; again = again; initial = a; retry = b;
+                   index = code; next = next; closure = end })
+
+abbrev pub scan : Program → WorkerImage → Places → Places → Option (Found × Found)
+scan p h a b =
+    main h.guest >>= λ root.
+    read p h a (record { id = main-id; generic_args = [] }) root >>= λ outer.
+    read p h b outer.next outer.closure >>= λ inner.
+    some (outer, inner)
+
+abbrev pub origins : Program → WorkerImage → Places → Places → ℕ → Option Callee
+origins p h a b i = scan p h a b >>= λ pair.
+    cond (eqb i pair.0.index) (some pair.0.first)
+      (cond (eqb i pair.1.index) (some pair.1.first) none)
+
+mod _ (rows : Rows) (file : Image) (site : Site) (pair : Pair) where
+  pub recover-one : (p : Program) (h : WorkerImage) (labels : Labels) (caller : Point) (t : Task) →
+      Source p caller t → Target rows file site pair labels caller t h →
+      lookup h t.slot ≡ some t.index →
+      read p h (erase t) (plain caller) caller.index ≡ some (result t)
+  recover-one p h labels caller t source-ok binary hit =
+      rw (recover p (λ _. none) (first p caller t source-ok (λ _. none)),
+          recover p (λ _. none) (again p caller t source-ok (λ _. none)),
+          recover p (λ _. none) (calls p caller t source-ok (λ _. none)),
+          follows rows labels h.guest caller t.prepare t.sender binary.prepare,
+          selected h.guest t.sender.index t.initial t.slot pair.helper binary.first,
+          selected h.guest t.sender.index t.retry t.slot pair.helper binary.again,
+          hit, follows rows labels h.guest (target t) t.calls t.closure binary.body) refl
+
+  mod _ {app : Bytes} {xs : List Library}
+      (installed : Certified app xs none) (joined : Link app xs)
+      (outer : Path file site pair.outer.slot pair.outer.index)
+      (inner : Path file site pair.inner.slot pair.inner.index)
+      (cert : Certificate rows file site pair installed joined outer inner)
+      (env : Environment) where
+    abbrev p : Program
+    p = program env (image xs joined.application)
+
+    pub recover-both :
+        scan p outer.image (erase pair.outer) (erase pair.inner)
+        ≡ some (result pair.outer, result pair.inner)
+    recover-both =
+        let h = outer.image in
+        let same = determined file h outer.decoded inner.image inner.decoded in
+        let both = linked rows file site pair installed joined outer inner cert env in
+        let root = recover-one p h cert.binary.labels pair.root pair.outer
+                     both.0 cert.binary.root outer.route.selected in
+        let nested = recover-one p h cert.binary.labels pair.outer.closure pair.inner
+                     both.1 cert.binary.nested (rw same inner.route.selected) in
+        rw (cert.binary.entry, sym cert.binary.start-id, root, nested) refl
+
+    abbrev by-site : ℕ → Option Callee
+    by-site = origins p outer.image (erase pair.outer) (erase pair.inner)
+
+    abbrev pub Maps : (t : Task) → Path file site t.slot t.index → Type 0
+    Maps t path = (ptr : Pointer) (size : ℕ) →
+        Mapped path.image.guest (length path.image.imports) (table file path.image path.decoded)
+            by-site (job t ptr size) t.index (implementation path.image t.index)
+
+    map : (t : Task) (path : Path file site t.slot t.index) →
+        by-site t.index ≡ some t.instance → Maps t path
+    map t path bound ptr size =
+        bind file path.image path.decoded site t.slot t.index (implementation path.image t.index)
+            path.route by-site (job t ptr size) refl bound
+
+    abbrev pub Both : Type 0
+    Both = Maps pair.outer outer × Maps pair.inner inner
+
+    pub callbacks : Both
+    callbacks = (
+        map pair.outer outer
+          (rw (recover-both, (eqb-eq-true_iff pair.outer.index pair.outer.index).1 refl) refl),
+        map pair.inner inner
+          (rw (recover-both, cert.binary.different,
+               (eqb-eq-true_iff pair.inner.index pair.inner.index).1 refl) refl)
+      )

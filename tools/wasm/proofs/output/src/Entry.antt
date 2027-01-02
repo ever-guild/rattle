@@ -108,11 +108,31 @@ literal-rhs n = operand (constant (int u8) n)
 abbrev pub sum-rhs : ℕ → ℕ → Rvalue
 sum-rhs a b = binary (add strict) (int u8) (constant (int u8) a) (constant (int u8) b)
 
+-- Strict addition must return in MIR. The final mask implements the u8 representation
+abbrev pub suffix : List ℕ
+suffix = [ 33, 2, 32, 2, 12, 0, 0, 11, 11 ]
+
+abbrev pub addition : List ℕ → List ℕ → List ℕ
+addition left right = left ++ (65 ∷ (right ++ [ 106, 65, 255, 1, 113 ]))
+
+-- Run.halt accepts spare fuel. Keep the exact encoding used by the
+-- constructor so that a caller cannot choose a padded forecast.
+pub data Encoding : Rvalue → ℕ → List ℕ → Type 0 where
+    constant-body : {n : ℕ} {imm : List ℕ} →
+        Signed32 5 (imm ++ suffix) n suffix → Encoding (literal-rhs n) 8 imm
+    sum-body : {a b : ℕ} {left right : List ℕ} →
+        Signed32 5 (addition left right ++ suffix) a
+          (65 ∷ (right ++ [ 106, 65, 255, 1, 113 ] ++ suffix)) →
+        Signed32 5 (right ++ [ 106, 65, 255, 1, 113 ] ++ suffix) b
+          ([ 106, 65, 255, 1, 113 ] ++ suffix) →
+        Encoding (sum-rhs a b) 12 (addition left right)
+
 abbrev pub Checked : Rvalue → ℕ → ℕ → List ℕ → List ℕ → List ℕ → Type 0
 Checked rhs n budget imm wrapper body =
     (run_function source (mir rhs) [] ≡ pure (Value.int u8 (pos n)))
     × Locals wrapper [] start.code
     × Locals body locals (main imm).code
+    × Encoding rhs budget imm
     × ((m : Module) (st : Store)
        → Exported m.exports name 13
        → Callee m 13 signature start
@@ -137,15 +157,8 @@ pub checked : (n : ℕ) (imm : List ℕ)
     → Checked (literal-rhs n) n 8 imm [ 0, 16, 14, 11 ] (entry-bytes imm)
 checked n imm result enc =
     (result, declared (byte omega) none-left,
-      main-locals imm,
+      main-locals imm, constant-body enc,
       executes n imm enc)
-
--- Strict addition must return in MIR. The final mask implements the u8 representation
-abbrev suffix : List ℕ
-suffix = [ 33, 2, 32, 2, 12, 0, 0, 11, 11 ]
-
-abbrev pub addition : List ℕ → List ℕ → List ℕ
-addition left right = left ++ (65 ∷ (right ++ [ 106, 65, 255, 1, 113 ]))
 
 mod _ (a b n : ℕ) (left right : List ℕ)
     (first : Signed32 5 (addition left right ++ suffix) a
@@ -170,6 +183,7 @@ mod _ (a b n : ℕ) (left right : List ℕ)
           (entry-bytes (addition left right))
   added result =
       (result, declared (byte omega) none-left, main-locals (addition left right),
+        sum-body {left = left} {right = right} first second,
         λ m st exported wrapper body.
           invocation exported wrapper refl (
             step (call (byte omega) body omega) (

@@ -1,0 +1,62 @@
+-- Trap at the worker call before entering a callback. Keep the memory
+-- and all four globals as they were when the instruction ran.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌, ◌^◌
+from RattleWasm.Binary use byte
+from RattleWasm.Machine use
+    Config, Step, faulted, indirect-missing, indirect-mismatch, callee
+from RattleWasm.Typing use Signature
+from RattleWasmOutput.CoreLookup use Declared
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.MemoryStep use unsigned
+from RattleWasmOutput.Predict use Exact, exact
+from RattleWasmOutput.SignatureMatch use apart
+from RattleWasmOutput.WorkerCall use signature
+from RattleWasmOutput.WorkerDispatch use Site, Path, implementation
+from RattleWasmOutput.Sections use WorkerImage
+from RattleWasmOutput.WorkerEntry use point
+from RattleWasmOutput.WorkerTable use lookup, read
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev Words : Type 0
+Words = List ℕ
+
+abbrev pub Empty : ℕ → Option WorkerImage → Type 0
+Empty _ none = ⊥
+Empty slot (some h) = lookup h slot ≡ none
+
+abbrev pub Filled : ℕ → ℕ → Signature → Option WorkerImage → Type 0
+Filled _ _ _ none = ⊥
+Filled slot i s (some h) = (lookup h slot ≡ some i) × Declared h.guest i s (implementation h i)
+
+mod _ (file : Image) (site : Site) (entry target : ℕ) (p : Path file site entry target)
+    (slot address base bytes : ℕ) (ram : Words) (heap : ℕ) where
+  abbrev at : Config
+  at = point slot address base bytes ram heap site.room site.ty
+
+  abbrev stopped : Config
+  stopped = faulted (record {
+      globals = [ (base + bytes) % 2 ^ 32, heap, (base + site.room) % 2 ^ 32, base ];
+      memory = ram
+    })
+
+  abbrev pub Trap : Type 0
+  Trap = Exact p.image.guest at stopped
+
+  pub missing : Empty slot (read file) → Trap
+  missing empty =
+      let absent : lookup p.image slot ≡ none = rw p.decoded.same at empty in
+      let move : Step p.image.guest at stopped =
+          indirect-missing site.operand (byte omega) p.route.expected absent in
+      exact move (rw absent refl)
+
+  pub mismatch : (i : ℕ) (s : Signature) → Filled slot i s (read file) →
+      (signature ≡ s → ⊥) → Trap
+  mismatch i s found bad =
+      let h : Filled slot i s (some p.image) = rw p.decoded.same at found in
+      let move : Step p.image.guest at stopped =
+          indirect-mismatch site.operand (byte omega) p.route.expected h.0
+            (callee h.1.0 h.1.1 h.1.2) bad in
+      exact move (rw (unsigned site.operand) (rw h.0 (rw p.route.expected (rw h.1.0
+        (rw h.1.1 (rw h.1.2 (rw (apart signature s bad) refl)))))))

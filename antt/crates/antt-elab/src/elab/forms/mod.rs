@@ -449,7 +449,7 @@ impl Tactic for Reify {
 }
 
 /// The set that lists the kit.
-const ARITH: &str = "Prim.Native.Nat.Arith.arith";
+pub(crate) const ARITH: &str = "Prim.Native.Nat.Arith.arith";
 
 /// The `use` line that brings [`ARITH`].
 pub(crate) fn the_kits_line() -> Box<Import> {

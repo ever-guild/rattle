@@ -2,10 +2,19 @@ import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { branchReference, checkBranch, codeBocHex } from '../lib/branch-reference.ts'
-import { controls, fragment, identify, locate, type Origin } from '../lib/fragment.ts'
+import { controls, defaultFragmentEvidence, fragment, identify, locate, type Origin } from '../lib/fragment.ts'
 import { model, read } from '../lib/data.ts'
 
 const unknown = codeBocHex.replace('c02a', 'ff2a')
+
+test('Generate the branch proof from every byte of the release fixture', () => {
+    const source = defaultFragmentEvidence()
+    assert.ok(source.includes('input = ' + [...Buffer.from(codeBocHex, 'hex'), '[]'].join(' ∷ ')))
+    for (const root of ['valid-input', 'checked-prefix', 'checked-link', 'checked-hit', 'checked-miss', 'checked-transition'])
+        assert.ok(source.includes('pub ' + root + ' :'), root)
+    assert.ok(source.includes('translate (payload input) ≡ accepted (branch 8 top 42 one zero)'))
+})
+
 test('Stop before an unknown compare and keep the two verified instruction locations', () => {
     const full = locate(codeBocHex),
         partial = locate(unknown)

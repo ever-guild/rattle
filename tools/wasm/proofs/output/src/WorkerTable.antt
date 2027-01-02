@@ -1,0 +1,57 @@
+-- A null table entry has no function index. Every other slot in the
+-- initial table comes from the same active element segment.
+from Prim.Native.Nat use ℕ, suc, zero, ◌≤◌, ◌<◌, ◌-◌
+from RattleWasm.Machine use Callee, element
+from RattleWasm.Module use Code
+from RattleWasmOutput.CoreLookup use Declared, resolve
+from RattleWasmOutput.CounterImage use Image, size
+from RattleWasmOutput.FfiSimulation use CallbackTable
+from RattleWasmOutput.Sections use WorkerImage, worker-image
+from RattleWasmOutput.WorkerCall use signature
+from native.Bool use ltb, ltb-eq-true_iff
+from native.List use get_elem?, length
+from std.Bool use Bool, true, ◌&&◌, and-eq-true_iff
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some
+from std.Path use ◌≡◌
+
+abbrev pub read : Image → Option WorkerImage
+read file = worker-image file.header file.bodies (size file.bodies)
+
+abbrev pub lookup : WorkerImage → ℕ → Option ℕ
+lookup h = element h.guest
+
+abbrev pub above : ℕ → List ℕ → Bool
+above _ [] = true
+above lo (x ∷ xs) = ltb lo (suc x) && above lo xs
+
+pub local-slot : (lo : ℕ) (xs : List ℕ) → above lo xs ≡ true → (i j : ℕ) →
+    get_elem? xs i ≡ some j → lo ≤ j
+local-slot _ [] _ _ _ impossible = absurd (cc impossible)
+local-slot lo (x ∷ xs) ok zero j hit =
+    let same : x ≡ j = cc hit in
+    let fits = (ltb-eq-true_iff lo (suc x)).0
+      ((and-eq-true_iff (ltb lo (suc x)) (above lo xs)).0 ok).0 in
+    omega (same, fits)
+local-slot lo (x ∷ xs) ok (suc i) j hit =
+    local-slot lo xs ((and-eq-true_iff (ltb lo (suc x)) (above lo xs)).0 ok).1 i j hit
+
+pub record Decoded (file : Image) (h : WorkerImage) : Type 0 where
+  pub same : read file ≡ some h
+  pub bound : above (length h.imports) h.guest.callbacks ≡ true
+
+mod _ (file : Image) (h : WorkerImage) (d : Decoded file h) where
+  abbrev pub table : CallbackTable h.guest (length h.imports)
+  table = record { slots = h.guest.callbacks; local-only = local-slot (length h.imports) h.guest.callbacks d.bound }
+
+  pub determined : (other : WorkerImage) → Decoded file other → h ≡ other
+  determined _ another = cc (d.same, another.same)
+
+  pub resolve-slot : (slot index : ℕ) (body : Code) →
+      lookup h slot ≡ some index → Declared h.guest index signature body →
+      (0 < slot) × (get_elem? table.slots (slot - 1) ≡ some index)
+        × (length h.imports ≤ index) × Callee h.guest index signature body
+  resolve-slot zero _ _ impossible _ = absurd (cc impossible)
+  resolve-slot (suc i) index body same entry =
+      let adjusted : suc i - 1 ≡ i = omega in
+      (omega, rw adjusted same, table.local-only i index same, resolve h.guest index signature body entry)

@@ -794,6 +794,54 @@ fn a_part_passes_on_a_child_of_an_extensions_module() {
     );
 }
 
+/// A public child enters for its assumptions even if the caller uses no
+/// item from it. Its binary can name a type from an unopened library.
+#[test]
+fn a_public_child_loads_its_binary_references_over_parts() {
+    let room = Room::new("public-child-references");
+    AS_TEXTS.set(&["Core"]);
+    let core = vec![(
+        "Core.Bool",
+        "pub data Bool : Type 0 where\n  no : Bool\n  yes : Bool\n".to_string(),
+    )];
+    let aa = vec![
+        (
+            "Aa.Inner",
+            "from Core.Bool use Bool, yes\n\nabbrev pub T : Type 0\nT = Bool\n\npub value : T\nvalue = yes\n"
+                .to_string(),
+        ),
+        ("Aa.Container", "pub mod Kid\n".to_string()),
+        (
+            "Aa.Container.Kid",
+            "from Aa.Inner use T, value\n\npub flag : T\nflag = value\n".to_string(),
+        ),
+    ];
+    let a = step(
+        &room,
+        "Aa",
+        &["Aa.Inner", "Aa.Container", "Aa.Container.Kid"],
+        vec![("Core", core.clone()), ("Aa", aa.clone())],
+        &[],
+    );
+    assert!(a.accepted(), "{}", brief(&a));
+    let bb = vec![("Bb.Top", "pub use Aa.Container as Family\n".to_string())];
+    let handed = vec![("Core", core), ("Aa", aa), ("Bb", bb)];
+    for _ in 0..2 {
+        let b = step(&room, "Bb", &["Bb.Top"], handed.clone(), &["Aa"]);
+        assert!(b.accepted() && b.first_attempt.is_none(), "{}", brief(&b));
+        // Falling back to the source can hide a refused file.
+        for module in ["Aa.Inner", "Aa.Container.Kid"] {
+            let item = b.module(module).expect("a public child and its import");
+            assert!(
+                item.origin.taken_from_its_file().is_some(),
+                "{module}: {:?}",
+                item.checked_file
+            );
+        }
+    }
+    AS_TEXTS.set(&[]);
+}
+
 /// What the top step rests on is listed alike over parts, cold and warm, and with every library at hand; and each item that came without its body is listed as on trust.
 #[test]
 fn the_lists_of_what_is_trusted_do_not_go_by_the_road() {

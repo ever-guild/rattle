@@ -19,7 +19,7 @@ from RattleTrees.Proofs.Tree use pure-bind, root-node
 from RattleTrees.Tree use pure, root, node
 from std.Logic use inr
 from RattleWasmOutput.Entry use Checked, entry-bytes, mir, source
-from RattleWasmOutput.Must use Safety, Coverage, Returns, progress, safety, returns as all-returns
+from RattleWasmOutput.Must use Safety, coverage, Returns, progress, safety, returns as all-returns
 from RattleWasmOutput.Layout use Layout, Executes, invoke
 from RattleWasmOutput.Sections use Entry as Decoded, Projection
 from native.Nat use zero-lt-suc
@@ -107,11 +107,11 @@ Agreement rhs n budget imm bytes helpers names =
 pub agree : {rhs : Rvalue} {n budget : ℕ} {imm bytes : List ℕ} {helpers : List (List ℕ)} {names : List ℕ}
     → Checked rhs n budget imm [ 0, 16, 14, 11 ] (entry-bytes imm)
     → Layout bytes helpers names (entry-bytes imm)
-    → Decoded bytes imm → Projection bytes imm → Coverage budget imm
+    → Decoded bytes imm → Projection bytes imm
     → Agreement rhs n budget imm bytes helpers names
-agree {rhs} {n} check layout decoded projection coverage =
+agree {rhs} {n} check layout decoded projection =
     let run = invoke check in
-    let forced = progress run coverage in
+    let forced = progress run (coverage check.3) in
     let ended = result rhs n check.0 in
     (layout, ended, run, decoded, projection, safety forced, all-returns forced,
       (ended.0, halted (returned (Value.int u8 (pos n))) [], ended.1, ended.2, refl))

@@ -1,0 +1,221 @@
+-- Once the helper has a region, load the four operands in order and call spawn
+-- On success, the child reaches its first instruction before the parent resumes
+from Prim.Native.Nat use ℕ, suc, ◌<◌, ◌≤◌
+from RattleWasm.Binary use Unsigned, byte, positive
+from RattleWasm.Execution use get-local, literal
+from RattleWasm.Machine use
+    Config, Store, Frame, Callee, Run, active, finished, frame, halt, next, plain, if-taken, back, by-return
+from RattleWasm.Module use Code, Module
+from RattleWasm.Numeric use i32, i64
+from RattleWasm.Typing use
+    Signature, Context, Expression, next as step, end, const, leave
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, spawn-import, project, WorkerPath, resting, slot-path, SupervisorStop
+from RattleWasmOutput.CoreLookup use Declared, resolve
+from RattleWasmOutput.CounterImage use Image
+from RattleWasmOutput.Host use Import, Site as Caller, Calls, Fits, calling, returned-to
+from RattleWasmOutput.Sections use Registers, WorkerImage
+from RattleWasmOutput.WorkerTable use read
+from RattleWasmOutput.WorkerDispatch use Site, Path
+from RattleWasmOutput.WorkerSteps use lift
+from RattleWasmOutput.WorkerTurn use Shared
+use RattleWasmOutput.WorkerDelivery
+use RattleWasmOutput.WorkerHandoff
+from RattleWasmOutput.WorkerScan use append, clear, present, pool, around, followed, full
+from native.List use get_elem?, set, length, length-append, length-set, set_comm
+from std.Bool use true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev Words : Type 0
+Words = List ℕ
+
+abbrev pub signature : Signature
+signature = record { parameters = [ i32, i64, i64 ]; results = [ i32 ] }
+
+abbrev context : Context
+context = record { functions = []; locals = [ i32, i64, i64, i32, i32 ];
+    results = [ i32 ]; globals = []; memory = true }
+
+abbrev reply : Words → Words
+reply cleanup = 4 ∷ 64 ∷ 65 ∷ 1 ∷ 15 ∷ 11 ∷ cleanup
+
+abbrev pub operands : Words → Words
+operands operand = 32 ∷ 0 ∷ 32 ∷ 1 ∷ 32 ∷ 3 ∷ 32 ∷ 4 ∷ 16 ∷ operand
+
+abbrev pub helper : Words → Words → Code
+helper setup operand = record { locals = [ i32, i32 ]; code = setup ++ operands operand }
+
+-- Returning here keeps the region allocated for the child
+success : (cleanup : Words) →
+    Expression context [ [], [ i32 ] ] 11 (65 ∷ 1 ∷ 15 ∷ 11 ∷ cleanup) [] [] cleanup
+success cleanup = step (const (positive omega omega (λ _. omega))) (step (leave {before = []}) end)
+
+abbrev returned : Frame → Frame
+returned (frame r code stack locals labels) = frame r code (1 ∷ stack) locals labels
+
+pub record Match (h : WorkerImage) (args : Words) (port index : ℕ)
+    (setup operand cleanup : Words) : Type 0 where
+  pub function : Declared h.guest index signature (helper setup operand)
+  pub instruction : Unsigned 5 operand port (reply cleanup)
+  pub binding : get_elem? h.imports port ≡ some spawn-import
+  pub fits : Fits spawn-import.sig.parameters args
+
+abbrev pub found : Words → ℕ → ℕ → Words → Words → Words → Option WorkerImage → Type 0
+found _ _ _ _ _ _ none = ⊥
+found args port index setup operand cleanup (some h) = Match h args port index setup operand cleanup
+
+mod _ (file : Image) (site : Site) (slot target : ℕ) (route : Path file site slot target)
+    (address request base bytes : ℕ) (parent : Frame) (cs : List Frame) (gs : Words) (sh : Shared)
+    (port index : ℕ) (setup operand cleanup : Words) where
+  abbrev guest : Module
+  guest = route.image.guest
+  abbrev imports : List Import
+  imports = route.image.imports
+  abbrev args : Words
+  args = [ slot, address, base, bytes ]
+  abbrev store : Store
+  store = record { globals = gs; memory = sh.memory }
+  abbrev ls : Words
+  ls = [ slot, address, request, base, bytes ]
+  abbrev pub caller : Caller
+  caller = record {
+      arity = 1; bytes = operand; tail = reply cleanup; stack = []; locals = ls;
+      labels = []; callers = parent ∷ cs; store = store
+    }
+
+  abbrev Checked : Type 0
+  Checked = Match route.image args port index setup operand cleanup
+
+  abbrev pub Check : Type 0
+  Check = found args port index setup operand cleanup (read file)
+
+  pub inspect : Check → Checked
+  inspect accepted = rw route.decoded.same at accepted
+
+  pub call : Checked → Calls imports caller spawn-import args
+  call h = (port, h.instruction, h.binding, h.fits)
+
+  abbrev begin : Config
+  begin = active (frame 1 (operands operand) [] ls []) (parent ∷ cs) store
+
+  abbrev answer : Config
+  answer = active (returned parent) cs store
+
+  pub push : Run guest 4 begin (calling caller args)
+  push =
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (get-local (byte omega) refl)) (
+      next (plain (get-local (byte omega) refl)) halt)))
+
+  pop : Run guest 3 (returned-to caller [ 1 ] sh.memory) answer
+  pop = resume parent
+    where
+      resume : (p : Frame) →
+          Run guest 3 (returned-to (record caller { callers = p ∷ cs }) [ 1 ] sh.memory)
+            (active (returned p) cs store)
+      resume (frame _ _ _ _ _) =
+          next (if-taken (success cleanup) omega) (
+          next (plain (literal (positive omega omega (λ _. omega)))) (
+          next (back by-return) halt))
+
+  -- The state at the import identifies the caller even when another child is running
+  abbrev pub offer : Config
+  offer = calling caller args
+
+  abbrev replied : Config
+  replied = returned-to caller [ 1 ] sh.memory
+
+  abbrev child : ℕ → Config
+  child = WorkerDelivery.inside file site slot target route address base bytes sh.memory
+
+  abbrev pub pending : List Config → ℕ → WorkerSystem
+  pending ws id = pool sh (set ws id begin)
+
+  enter : (ws : List Config) (id : ℕ) → get_elem? ws id ≡ some offer →
+      WorkerPath guest imports (resting (pending ws id)) (resting (pool sh ws))
+  enter ws id here =
+      let at = present ws id offer here in
+      let path = around {m = guest} {imports = imports} sh ws id begin offer at.0
+            (λ left right. slot-path guest imports left right (lift sh push)) in
+      rw at.1 at path
+
+  pub record Delivery (ws : List Config) (id : ℕ) (next-pool : List Config) : Type 0 where
+    pub sender : Callee guest index signature (helper setup operand)
+    pub path : WorkerPath guest imports (resting (pending ws id))
+        (resting (pool sh (set next-pool id answer)))
+
+  resume : Checked → (ws : List Config) (id : ℕ) → get_elem? ws id ≡ some offer →
+      (next-pool : List Config) → id < length next-pool →
+      WorkerPath guest imports (resting (pool sh ws)) (resting (pool sh (set next-pool id replied))) →
+      Delivery ws id next-pool
+  resume h ws id here next-pool bound delivered =
+      let returned = around {m = guest} {imports = imports} sh next-pool id replied answer bound
+            (λ left right. slot-path guest imports left right (lift sh pop)) in
+      record {
+        sender = resolve guest index signature (helper setup operand) h.function;
+        path = append (enter ws id here) (append delivered returned)
+      }
+
+  pub grow : Checked → (ws : List Config) (id count : ℕ) → get_elem? ws id ≡ some offer →
+      length ws ≡ suc count → count < 16 → clear ws 16 ≡ true →
+      Delivery ws id (ws ++ [ child route.image.initial.heap ])
+  grow h ws id count here size room ok =
+      let added = child route.image.initial.heap in
+      let valid = (present ws id offer here).0 in
+      let delivered = WorkerHandoff.fresh-at file site slot target route address base bytes caller sh
+            ws id count here (call h) size room ok in
+      resume h ws id here (ws ++ [ added ]) (omega (valid, length-append ws [ added ]))
+        (rw (followed ws id replied added valid) at delivered)
+
+  pub wake : Checked → (ws : List Config) (id misses : ℕ) → get_elem? ws id ≡ some offer →
+      length ws ≤ 17 → clear ws misses ≡ true → (old : Store) (regs : Registers old.globals) →
+      get_elem? ws (suc misses) ≡ some (finished [] old) →
+      Delivery ws id (set ws (suc misses) (child regs.heap))
+  wake h ws id misses here size ok old regs found =
+      let started = child regs.heap in
+      let valid = (present ws id offer here).0 in
+      let diff : id ≡ suc misses → ⊥ = λ same. cc (here, found, same) in
+      let delivered = WorkerHandoff.reuse-at file site slot target route address base bytes caller sh
+            ws id misses here (call h) size ok old regs found in
+      resume h ws id here (set ws (suc misses) started)
+        (omega (valid, length-set ws (suc misses) started))
+        (rw (set_comm ws id (suc misses) replied started diff) at delivered)
+
+  -- A full pool stops the supervisor at the import before the guest receives a reply
+  pub record Exhausted (ws : List Config) (id : ℕ) : Type 0 where
+    pub sender : Callee guest index signature (helper setup operand)
+    pub path : WorkerPath guest imports (resting (pending ws id)) (resting (pool sh ws))
+    pub stop : SupervisorStop guest imports (pool sh ws) (pool sh ws)
+
+  pub exhausted : Checked → (ws : List Config) (id : ℕ) → get_elem? ws id ≡ some offer →
+      length ws ≡ 17 → clear ws 16 ≡ true → Exhausted ws id
+  exhausted h ws id here size ok = record {
+      sender = resolve guest index signature (helper setup operand) h.function;
+      path = enter ws id here;
+      stop = full (pool sh ws) id caller args here (call h) size ok
+    }
+
+  abbrev pub before : List Config → WorkerSystem
+  before rest = project [] rest sh begin
+
+  abbrev pub after : ℕ → WorkerSystem
+  after heap = project [] [ WorkerDelivery.inside file site slot target route
+      address base bytes sh.memory heap ] sh answer
+
+  pub record Execution (rest : List Config) (heap : ℕ) : Type 0 where
+    pub sender : Callee guest index signature (helper setup operand)
+    pub path : WorkerPath guest imports (resting (before rest)) (resting (after heap))
+
+  pub fresh : Checked → Execution [] route.image.initial.heap
+  fresh h =
+      let step = grow h [ offer ] 0 0 refl refl omega refl in
+      record { sender = step.sender; path = step.path }
+
+  pub reuse : Checked → (old : Store) (regs : Registers old.globals) →
+      Execution [ finished [] old ] regs.heap
+  reuse h old regs =
+      let step = wake h [ offer, finished [] old ] 0 0 refl omega refl old regs refl in
+      record { sender = step.sender; path = step.path }

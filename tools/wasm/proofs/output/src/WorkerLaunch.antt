@@ -1,0 +1,101 @@
+-- A successful post chooses the new MIR thread. The index and argument
+-- come from that post, even when two parents send jobs in reverse order.
+from Prim.Native.Nat use ℕ, ◌<◌, ◌≤◌, ◌+◌
+from RattleDenotation.Context use Context, performs
+from RattleDenotation.Intrinsics use intrinsic_action
+from RattleDenotation.Operations use spawn
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Intrinsic, spawn
+from RattleLanguage.Value use Callee, bool
+from RattleMachine.Fairness use MayHang
+from RattleMachine.Machine use is_asleep
+from RattleMachine.Thread use Caller, Computation, Thread, at_node, new_thread
+from RattleTrees.Node use op
+from RattleTrees.Tree use root
+from RattleWasm.Machine use Callee as Target
+from RattleWasm.Module use Module, Code
+from RattleWasmOutput.ConcurrencySimulation use PoolState, WorkerMove, Enabled, system, spawn-import
+from RattleWasmOutput.EffectProgress use Covered
+from RattleWasmOutput.EffectStep use Snapshot, Free
+from RattleWasmOutput.FfiSimulation use CallbackTable
+from RattleWasmOutput.Host use Import, Site, Calls
+from RattleWasmOutput.SlotService use owner
+from RattleWasmOutput.SlotTurn use worker, keep, committed
+from RattleWasmOutput.SpawnAdvance use advance, result, bound, Linked, sent-on
+from RattleWasmOutput.WorkerCall use
+    Input, arguments, invocation, words, signature, capacity, Mapped, target, action
+from RattleWasmOutput.WorkerPacket use posted, sender
+from native.List use set, length, length-set, get_elem?
+from std.Bool use Bool, true, false
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl
+from std.Option use Option, some
+from std.Path use refl, ◌≡◌
+
+last : (ts : List Thread) (t : Thread) → get_elem? (ts ++ [ t ]) (length ts) ≡ some t
+last [] t = refl
+last (_ ∷ ts) t = last ts t
+
+mod _ (p : Program) (hang : MayHang) (a : Snapshot) (id child : ℕ)
+    (job : Input) (next : Bool → Computation) (cs : List Caller) where
+  abbrev pub after : Snapshot
+  after = result p hang a id child (invocation job) job.request next cs
+
+  pub started : get_elem? after.threads (length a.threads) ≡ some (new_thread (invocation job))
+  started =
+      let resumed = at_node (root (next true)) cs in
+      rw (length-set a.threads id resumed) at
+        (last (set a.threads id resumed) (new_thread (invocation job)))
+
+  mod _ (m : Module) (imports : List Import) (x y : PoolState)
+      (move : WorkerMove m imports x y) (tls default base : ℕ)
+      (table : CallbackTable m (length imports)) (names : ℕ → Option Callee) (index : ℕ) (body : Code) where
+    abbrev packet : List ℕ
+    packet = words job tls default base
+
+    pub record Ready : Type 0 where
+      pub entry : Mapped m (length imports) table names job index body
+      pub stack : job.request ≤ 1073741824
+      pub allocated : 0 < base
+      pub space : 0 < capacity tls default job.request
+      pub fits : base + capacity tls default job.request ≤ 4294967296
+      pub sent : posted move ≡ some packet
+      pub slot : (worker move).child ≡ some child
+      pub parent : owner a.bind (worker move).actor ≡ some id
+      pub covers : Covered hang a
+      pub vacant : Free a child
+      pub at : get_elem? a.threads id ≡ some
+          (at_node (op (inl (spawn (invocation job) job.request)) next) cs)
+      pub awake : is_asleep a.world id ≡ false
+
+    pub record Launched : Type 0 where
+      pub issued : (parent : ℕ) × (site : Site)
+          × ((worker move).actor ≡ some parent) × Enabled (system x) parent site packet
+          × Calls imports site spawn-import packet
+      pub entry-fits : job.entry < 4294967296
+      pub address-fits : job.job.address < 18446744073709551616
+      pub action-of : (ctx : Context) → intrinsic_action ctx Intrinsic.spawn (arguments job) ≡
+          performs (spawn (invocation job) job.request) (λ ok. some (bool ok))
+      pub local-target : (length imports ≤ index) × Target m index signature body
+      pub link : Linked p hang a id child (invocation job) job.request next cs m imports x y
+      pub completed : (sent : (worker move).child ≡ some child)
+          × (link.move ≡ keep move (committed move sent).2)
+      pub assigned : after.bind child ≡ some (length a.threads)
+      pub first : get_elem? after.threads (length a.threads) ≡ some (new_thread (invocation job))
+
+    pub launch : Ready → Launched
+    launch r =
+        let sent = sender move packet r.sent in
+        record {
+          issued = (sent.0, sent.1, sent.3, sent.5, sent.6);
+          entry-fits = sent.6.3.0;
+          address-fits = sent.6.3.1.0;
+          action-of = λ ctx. action ctx job;
+          local-target = target m (length imports) table names job index body r.entry;
+          link = advance p hang a id child (invocation job) job.request next cs m imports x y
+              move r.slot r.parent r.covers r.vacant r.at r.awake;
+          completed = (r.slot, sent-on p hang a id child (invocation job) job.request next cs m imports x y
+              move r.slot r.parent r.covers r.vacant r.at r.awake);
+          assigned = bound a child;
+          first = started
+        }

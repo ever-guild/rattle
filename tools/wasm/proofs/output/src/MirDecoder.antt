@@ -3,10 +3,9 @@ from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌*◌
 from RattleLanguage.Syntax use Function, Rvalue
 pub from RattleWasmOutput.MirPayload use
     Bytes, little, encode-ty, encode-operand, encode-rvalue, encode-function
-from RattleWasmOutput.Entry use mir as entry-mir, literal-rhs, sum-rhs
+from RattleWasmOutput.Entry use mir as entry-mir
 from RattleWasmOutput.Trace use main-id
 from RattleWasmOutput.Deposit use credit-id, limit-id, mir as credit-mir, wrapper as limit-wrapper
-from RattleWasmOutput.Packed use payload as packed-payload
 from native.Bool use eqb, ltb
 from native.List use length, take, drop
 from std.Bool use Bool, cond, true, false, ◌&&◌
@@ -254,19 +253,6 @@ decode-unit-unique bs u ok =
     (read-records-unique split.nf [] split.fns u.functions split.next refl split.functions,
      read-records-unique split.nd [] split.decls u.declarations split.rest refl split.declarations)
 
--- The general encoder matches Packed.payload identically on the entry and credit functions.
-pub matches-entry-literal : (n : ℕ) → encode-function (entry-mir (literal-rhs n)) ≡ packed-payload (entry-mir (literal-rhs n))
-matches-entry-literal _ = refl
-
-pub matches-entry-sum : (a b : ℕ) → encode-function (entry-mir (sum-rhs a b)) ≡ packed-payload (entry-mir (sum-rhs a b))
-matches-entry-sum _ _ = refl
-
-pub matches-credit : encode-function credit-mir ≡ packed-payload credit-mir
-matches-credit = refl
-
-pub matches-wrapper : encode-function limit-wrapper ≡ packed-payload limit-wrapper
-matches-wrapper = refl
-
 -- A decoded MIR unit binds a function by unique ID and exact encoded payload.
 abbrev pub UnitHasFunction : Bytes → ℕ → Bytes → Function → Type 0
 UnitHasFunction file id name f =
@@ -296,10 +282,10 @@ found file id name f = prove (decode-unit file) refl
 abbrev pub main-name : Bytes
 main-name = [ 97, 112, 112, 58, 58, 109, 97, 105, 110 ]
 
-abbrev credit-name : Bytes
+abbrev pub credit-name : Bytes
 credit-name = [ 97, 112, 112, 58, 58, 99, 114, 101, 100, 105, 116 ]
 
-abbrev limit-name : Bytes
+abbrev pub limit-name : Bytes
 limit-name = [ 97, 112, 112, 58, 58, 108, 105, 109, 105, 116 ]
 
 abbrev pub EntryUnit : Bytes → Rvalue → Type 0

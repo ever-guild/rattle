@@ -92,6 +92,58 @@ The [load and store proofs](proofs/output/src/MemoryOps.antt) require a successf
 
 The [loop proof](proofs/output/src/LoopInstalled.antt) covers [two programs](tests/divergence.test.mjs). One has an empty loop. The other increments a word using [the installed method](proofs/output/src/WordMethod.antt). Both machines keep running with one thread and unchanged memory. The host can still cut execution short. The proof makes no timing claim
 
+The [worker proof](proofs/output/src/WorkerRoutes.antt) takes a reachable pool and one checked instruction sequence per worker. The scheduler must pick an awake worker on each turn and revisit every slot after a finite delay. Shared memory stays fixed throughout those sequences. The [test](tests/worker-routes.antt) checks two workers in the model. It does not show that either loop launches another worker
+
+The [progress proof for a changing pool](proofs/output/src/EffectProgress.antt) assumes a matching MIR step or a pause for every target turn. A pause on a runnable thread spends credit. The [scheduler](proofs/output/src/SlotService.antt) must revisit a continuously runnable slot. Each write may be skipped for a [finite time](proofs/output/src/Coherence.antt). The [installed loop proofs](proofs/output/src/EffectLoop.antt) discharge these conditions for one worker
+
+The [spawn proof](proofs/output/src/SpawnAdvance.antt) assigns the next MIR thread number on a successful send, publication or reuse. A previous owner must have returned. It takes the MIR call and its stack size as inputs. The [store proof](proofs/output/src/AtomicAdvance.antt) covers a successful aligned 32-bit store with age zero and disjoint MIR blocks. Both proofs keep the trace intact
+
+The [launch proof](proofs/output/src/WorkerLaunch.antt) follows a posted job back to its checked spawn import. It needs an awake caller, a free slot, the function table, the map to MIR functions and an allocation within the 32-bit address space. The stack request must fit the 1 GiB limit. With that table and map, the [four words](proofs/output/src/WorkerCall.antt) determine the function and job address. The original request and pointer provenance come from MIR
+
+The [host test](tests/worker-launch.antt) supplies the table and map. The [nested workers](tests/worker-dispatch.mjs) use the table, types and code in the emitted module. The engine validates the binary first
+
+Both workers have the same name and signature. The [test](tests/worker-instances.mjs) proposes call sites in the application and its libraries. AnTT [checks the selected MIR records](proofs/output/src/MirSubset.antt) against the linked program and [resolves the two closures](proofs/output/src/WorkerInstances.antt) with their type arguments and `FnOnce` implementations
+
+Starting from `main` and `_start`, AnTT [recovers both callbacks](proofs/output/src/WorkerRecovery.antt) from the call sites, instructions and table entries. Recovery uses neither the display names nor a supplied map
+
+For each initial request and retry, assume both callers have reached the selected sites with the same job address and stack size. AnTT runs the [MIR statements](proofs/output/src/WorkerSource.antt) and the [WASM instructions](proofs/output/src/WorkerOperands.antt) up to the [matching requests](proofs/output/src/WorkerTransfer.antt) before allocation
+
+For a job address that fits in 64 bits, AnTT [follows the helper](proofs/output/src/WorkerRegion.antt) into the allocator. A zero request tries to reuse a region for the default 2 MiB stack. A positive request up to 1 GiB [rounds up](proofs/output/src/WorkerStack.antt) to a whole page after adding 240 bytes of thread-local storage. Larger requests and failed page allocations return zero
+
+The [region list](proofs/output/src/WorkerTake.antt) needs a valid history and matching live slots. The proof assumes an awake caller, a free lock and enough memory for the allocator state. Other workers take no steps during the checked call. [Contention and wakeups](proofs/output/src/WorkerLock.antt) have separate step proofs
+
+The [page allocator](proofs/output/src/WorkerMap.antt) reads the shared cursor under the lock. For each [growth decision](proofs/output/src/WorkerMapRun.antt), AnTT checks the return value, cursor and memory size. An engine can refuse to grow memory below its maximum
+
+The [recording](tests/worker-observe.mjs) gives the base, capacity and next cursor for each job. The [two default requests](tests/worker-mapping.antt) assume an empty region list, no waiters, enough pages and an earlier cursor that rounds to the recorded base. Several requests can have the same capacity
+
+AnTT [executes the worker entry](proofs/output/src/WorkerDispatch.antt) through `call_indirect`. A null slot, an index past the table or a different result type [traps](proofs/output/src/WorkerFault.antt) before the callback runs
+
+The [delivery proof](proofs/output/src/WorkerDelivery.antt) follows a queued job into the callback while the table stays fixed
+
+After allocation, the [sender](proofs/output/src/WorkerPost.antt) reads the table slot, job address, region base and size from its locals
+
+The [recording host](tests/worker-observe.mjs) runs each callback synchronously in a fresh instance with shared memory
+
+AnTT checks [each call](tests/worker-dispatch.mjs) in a separate pool state
+
+The root requests table entry 4 and a child requests entry 5
+
+The model puts the root at index 0 and the first child at index 1
+
+With the pool held fixed during a [scan](proofs/output/src/WorkerScan.antt), a child skips its own busy slot and cannot pass an idle child
+
+- A [new child](proofs/output/src/WorkerHandoff.antt) starts with the module globals after 16 misses if the counter has room
+- Reuse keeps the idle child's heap pointer and reads current shared memory, even when the child precedes the caller
+- With 16 busy children the supervisor can stop at the import with `worker-limit`
+
+Each successful path returns 1 to the caller and puts the job address in the first local of the callback
+
+The [general launch proof](proofs/output/src/WorkerStart.antt) still assumes the mapping and a successful allocation. The nested example leaves the paths to the call sites, the initial allocator state, the callback bodies, cleanup and other schedules open
+
+A [worker write](proofs/output/src/WriteAdvance.antt) covers a nonempty, initialized buffer, a successful Linux write to stdout and a full reply within the output budget. The [trace](proofs/output/src/SlotTrace.antt) starts with the same events on both sides. Each new request takes the MIR thread assigned to the [physical writer](proofs/output/src/SlotWriter.antt) at that step. The reply keeps that thread even when two workers emit the same bytes. This leaves short writes, failures and the link from guest arguments to each MIR call open
+
+The [prefix check](proofs/output/src/EffectPrefix.antt) needs a match for each turn from the same starting state. Given a path to that state from program entry, it yields a MIR execution with the recorded trace. A silent store or spawn keeps the earlier thread labels. [Comparing the events](proofs/output/src/WorkerEvents.antt) without those labels still checks every request, reply and refusal in order
+
 For [four read-only programs](tests/statics.test.mjs), the [execution proof](proofs/output/src/StaticSimulation.antt) starts at the exported entry. It checks every read against the MIR in order and preserves the store at every prefix. The [pointer example](proofs/output/src/StaticInstalled.antt) also checks the seven installed libraries. The [lookup proof](proofs/output/src/StaticIndex.antt) skips a library block only when its ID cannot match the requested static. Other access paths, concurrent writes and arbitrary library data remain open
 
 The [Counter certificate](proofs/counter.mjs) checks the source, both application bodies, format strings and [linked functions](proofs/output/src/CounterLinks.antt). It compares the direct calls with the MIR. A matching name alone cannot establish what a library function does

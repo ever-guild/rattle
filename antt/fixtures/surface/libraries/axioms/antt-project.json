@@ -1,6 +1,11 @@
 {
   "name": "onaxioms",
   "src": "dependent-src",
-  "mounts": {"axioms": "src"},
-  "axioms": ["axioms.Given.given", "axioms.Given.within", "onaxioms.App.own"]
+  "mounts": {
+    "axioms": "src"
+  },
+  "axioms": [
+    "axioms.Given.given=sha256:d1b712f055071c59640f28426d58c2a964099be53c95979f57f7a6c599a2b254",
+    "onaxioms.App.own=sha256:274ac35192ffdc1a996d799906446caf71c0eaa81ed3af9f6653ae0b2de8b5b5"
+  ]
 }

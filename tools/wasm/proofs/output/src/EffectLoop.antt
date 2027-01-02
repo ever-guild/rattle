@@ -1,0 +1,113 @@
+-- Instantiate the progress proof with the entry route recovered from
+-- an installed program. Only the main worker can be selected here.
+from Prim.Native.Nat use ℕ, zero, suc, ◌≤◌
+from RattleDenotation.Program use Program
+from RattleMachine.Fairness use MayHang, missed_writes
+from RattleMachine.Machine use moves, no_steps
+from RattleMachine.Thread use Thread
+from RattleMemory.Memory use Memory
+from RattleWasm.Machine use Store, active, Instantiated
+from RattleWasm.Module use Module
+from RattleWasmOutput.CounterLinks use Library
+from RattleWasmOutput.LoopApplication use Profile, Certificate
+from RattleWasmOutput.MirBoot use code
+from RattleWasmOutput.MirDecoder use Bytes
+from RattleWasmOutput.MirStartup use Host
+from RattleWasmOutput.Coherence use immediate, missed
+from RattleWasmOutput.ConcurrencySimulation use WorkerSystem, resting, core-worker
+from RattleWasmOutput.EffectProgress use Covered, Match, physical, plan, run, Refinement, refine
+from RattleWasmOutput.EffectStep use Snapshot, Turn, work, silent, step, source, awake
+from RattleWasmOutput.Host use Import
+from RattleWasmOutput.InstalledMemory use With
+from RattleWasmOutput.LoopProgress use Turn as Local, serve, wait
+from RattleWasmOutput.LoopTrace use Route, beginning
+from RattleWasmOutput.MemorySimulation use BacksMemory
+from RattleWasmOutput.MirInitial use Loaded, world
+from RattleWasmOutput.SlotTurn use Cursor, free, Next, keep
+from RattleWasmOutput.Trace use entry
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none, none-ne-some
+from std.Logic use ◌≢◌
+from std.Path use refl, ◌≡◌
+
+abbrev bind : ℕ → Option ℕ
+bind zero = some 0
+bind (suc _) = none
+
+mod _ (p : Program) (l : Loaded p) (hang : MayHang) where
+  abbrev frame : Thread → ℕ → Snapshot
+  frame t credit = record {
+      threads = [ t ]; world = world l.memory; credit = λ _. credit; bind = bind
+    }
+
+  pub covers : (t : Thread) (n : ℕ) → Covered hang (frame t n)
+  covers t n zero _ = (0, refl)
+  covers t n (suc _) bad = absurd (cc bad)
+
+  abbrev Paid : Thread → ℕ → Thread → ℕ → Type 0
+  Paid t a u b = (act : Turn hang p (frame t a) (some 0) (frame u b)) ×
+      (missed_writes (step hang p act) ≡ [])
+
+  pub pay : {t u : Thread} {a b : ℕ} → Local p t a u b → Paid t a u b
+  pay {a} {b} (serve {t} hit) = (work 0 t refl refl (moves hit) other, refl)
+    where
+      other : (j : ℕ) → 0 ≢ j → awake hang (frame t a) j → b ≤ a
+      other zero bad _ = absurd (bad refl)
+      other (suc _) _ bad = absurd (cc bad)
+  pay (wait less) = (silent refl (λ _ _. (omega, λ _. less)), refl)
+
+  mod _ (libs : Memory) (m : Module) (st : Store) (r : Route p m st)
+      (imports : List Import) (bg : WorkerSystem) where
+    abbrev snap : ℕ → Snapshot
+    snap n = frame (r.thread n) (r.credit n)
+
+    abbrev system : ℕ → WorkerSystem
+    system n = record bg {
+        workers = [ active (r.top n) (r.stack n) st ];
+        shared-memory = st.memory;
+        trace = []
+      }
+
+    abbrev pool : ℕ → Cursor m imports
+    pool n = free (resting (system n))
+
+    abbrev ticks : (n : ℕ) → Next m imports (pool n) (pool (suc n))
+    ticks n = keep (core-worker {sys = system n} 0 refl (r.exact n).0) refl
+
+    abbrev links : (n : ℕ) →
+        Match (some libs) p hang m imports (snap n) (snap (suc n)) (pool n) (pool (suc n)) (ticks n)
+    links n = record {
+        preserve = λ prior. record { history = refl; bytes = prior.bytes };
+        covers = covers (r.thread n) (r.credit n);
+        change = record { same = λ _ _. refl; spawn = λ i bad. absurd (none-ne-some i bad) };
+        turn = (pay (r.turns n)).0
+      }
+
+    schedule : plan (some libs) p hang m imports pool snap ticks
+    schedule zero n = (0, λ _. refl)
+    schedule (suc _) n = (0, λ slot. absurd (cc slot.1))
+
+    abbrev pub Checked : Type 0
+    Checked = Refinement (some libs) p hang m imports pool snap ticks physical links entry (source (snap 0))
+
+    pub verify : With libs BacksMemory st.memory l.memory → Checked
+    verify initial =
+        let execution = run (some libs) p hang m imports pool snap ticks physical links in
+        refine (some libs) p hang m imports pool snap ticks physical links entry (source (snap 0))
+            schedule (immediate (missed execution) (λ n. (pay (r.turns n)).1))
+            (beginning p l m st r) (no_steps _) (record { history = refl; bytes = initial })
+
+-- Use the certificate's actual module, library prefix, loaded memory
+-- and deterministic route. No service or retirement proof is an input.
+mod _ (profile : Profile) {src b file : Bytes} {xs : List Library}
+    (app : Certificate profile src b file xs) (h : Host) (st : Store)
+    (loaded : Instantiated app.application.guest.core st) (hang : MayHang)
+    (imports : List Import) (bg : WorkerSystem) where
+
+  pub installed : Checked (code xs app.joined.application h) (app.init.loaded h) hang
+      (app.init.libraries h) app.application.guest.core st (app.every h st loaded).route imports bg
+  installed =
+      let checked = app.every h st loaded in
+      verify (code xs app.joined.application h) (app.init.loaded h) hang
+          (app.init.libraries h) app.application.guest.core st checked.route imports bg
+          (checked.observations 0).1

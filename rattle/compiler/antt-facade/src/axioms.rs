@@ -3,15 +3,21 @@
 
 //! The axioms that a check accepts.
 
+use std::collections::BTreeMap;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
+use antt_elab::session::BUILT_IN_AXIOMS;
+use antt_elab::session::LibraryChecked;
 use antt_elab::session::RestedOn;
+use antt_elab::session::axiom_statement;
+use antt_elab::session::parse_axiom_spec;
 use antt_terms::StackBudget;
 use antt_terms::globals::Globals;
 use antt_terms::globals::ItemRef;
 use antt_text::session::print_items;
 
+use crate::check::NATIVE_EXTENSIONS;
 use crate::check::load;
 use crate::check::report_of;
 use crate::project::Project;
@@ -22,18 +28,89 @@ use crate::report::Report;
 /// The one module of antt's own that declares axioms. Every session holds it.
 const CLASSICAL: &str = "Prim.Axiom";
 
+#[derive(Clone)]
+pub(crate) struct Grant {
+    place: String,
+    pins: BTreeSet<String>,
+}
+
 impl Project {
-    /// Lets the check rest on an axiom that is built into antt, or is in a folder that was added. No other
-    /// library's names begin as those do, by [`Project::find_shadowing_folder`].
-    pub fn accept_axiom(&mut self, whole_name: &str) {
+    /// Pass a reviewed user axiom as `NAME=sha256:HEX`. Repeat it for each
+    /// approved plugin profile. A bare name can describe an axiom or accept
+    /// one of AnTT's built-in axioms.
+    pub fn accept_axiom(&mut self, spec: &str) {
+        let (whole_name, pin) = match parse_axiom_spec(spec) {
+            Ok(parsed) => parsed,
+            Err(message) => {
+                self.problems.push(message);
+                return;
+            }
+        };
         if let Some((module, name)) = whole_name.rsplit_once('.')
             && let Some(place) = self.place_of(module)
         {
             let (module, name) = (module.to_string(), name.to_string());
-            self.axioms.insert(RestedOn { module, name }, place);
+            let axiom = RestedOn { module, name };
+            let pin = pin.map(str::to_ascii_lowercase);
+            if let Some(grant) = self.axioms.get_mut(&axiom) {
+                if pin.is_none() != grant.pins.is_empty() {
+                    self.problems.push(format!("mixed name and pin for axiom `{whole_name}`"));
+                } else {
+                    grant.pins.extend(pin);
+                }
+            } else {
+                self.axioms.insert(axiom, Grant { place, pins: pin.into_iter().collect() });
+            }
         } else {
             self.problems.push(undeclared(whole_name));
         }
+    }
+
+    pub(crate) fn unpinned_axiom(&self) -> Option<String> {
+        self.axioms.iter().find_map(|(axiom, grant)| {
+            let name = axiom.whole_name();
+            (grant.pins.is_empty() && !BUILT_IN_AXIOMS.contains(&name.as_str())).then_some(name)
+        })
+    }
+
+    pub(crate) fn axiom_specs(&self) -> Vec<String> {
+        let mut specs = Vec::new();
+        for (axiom, grant) in &self.axioms {
+            let name = axiom.whole_name();
+            if grant.pins.is_empty() {
+                specs.push(name);
+            } else {
+                specs.extend(grant.pins.iter().map(|pin| format!("{name}=sha256:{pin}")));
+            }
+        }
+        specs
+    }
+
+    /// Show what the rejected check saw. Only the caller can approve a pin.
+    pub(crate) fn refused_pins<'a>(
+        &self,
+        checked: &LibraryChecked,
+        plugins: impl Iterator<Item = &'a str>,
+        stack: StackBudget,
+    ) -> BTreeMap<RestedOn, String> {
+        let refused = checked.modules.iter().flat_map(|it| &it.not_accepted);
+        let plugins = plugins.collect::<Vec<_>>();
+        let mut notes = BTreeMap::new();
+        for axiom in refused {
+            if !self.axioms.contains_key(axiom) || notes.contains_key(axiom) {
+                continue;
+            }
+            let name = axiom.whole_name();
+            let text = match axiom_statement(&checked.globals, &name, &NATIVE_EXTENSIONS, &plugins, stack) {
+                Some((hex, statement)) => format!(
+                    "\n  No approved pin matches the observed sha256:{hex}\n  Type {}\n  Native extensions {:?}\n  Plugin roots {:?}",
+                    statement.canonical_type, statement.native_extensions, statement.plugins
+                ),
+                None => "\n  Cannot check the pin without the complete statement and its dependencies".to_string(),
+            };
+            notes.insert(axiom.clone(), text);
+        }
+        notes
     }
 
     /// Gives [`Report::axioms`], or fails if an accepted name isn't an axiom's. It checks no proof.
@@ -78,7 +155,7 @@ fn describe(
     let loaded = load(project, &Vec::from_iter(modules), cache, threads, stack)?;
 
     let mut descriptions = Vec::new();
-    for (axiom, place) in &axioms {
+    for (axiom, Grant { place, .. }) in &axioms {
         let name = axiom.whole_name();
         let statement = statement_of(&loaded.globals, &name, stack)?;
         let lines = statement.trim_end().replace('\n', "\n    ");

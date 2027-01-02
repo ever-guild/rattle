@@ -304,7 +304,17 @@ The [join proof](proofs/output/src/WorkerJoin.antt) assumes the child publishes 
 
 Workers take a ticket for each nonempty stdout write. They publish complete writes in ticket order. If a worker stops halfway through a copy, the reader still sees the previous [complete prefix](proofs/output/src/Output.antt)
 
-Each idle worker can run the next job, including jobs started by another worker
+A worker can start another worker
+
+In the [nested example](tests/workers.mjs), the first child starts a second child and waits for it to return 42
+
+Both workers appear as `std::thread::run` in the module. AnTT [resolves the static calls](proofs/output/src/WorkerRecovery.antt) from `main` to both closures. It checks which table entry each caller uses on the first attempt and on retry
+
+When the pool stays fixed during the [scan](proofs/output/src/WorkerScan.antt), the caller reuses the first idle worker
+
+AnTT [checks the stack size](proofs/output/src/WorkerStack.antt) for each request. With 240 bytes of thread-local storage, 65,296 bytes fit in one page. One more byte needs two pages
+
+The [worker test](tests/worker-dispatch.mjs) checks which stack the guest reuses. When a new stack needs more memory, the guest can retry with fewer pages or return zero. The [proof](SECURITY.md#check-the-evidence) assumes that no other worker runs during allocation
 
 The engine has its own call stack limit, Chromium exhausted it at 6,000 nested calls in the [thread diagnostic](vendor/diagnostic/threads/main.rs)
 
@@ -510,15 +520,19 @@ WABT assembles [this fixture](proofs/constant.wat) separately from the installed
 
 The [entry check](proofs/entry.mjs) reads the actual `_start` and `main` bodies from a Node.js bundle, rebuilds the module and compares the MIR, bytes and execution results
 
-For a `u8` literal or a sum up to 255, [AnTT](proofs/output/src/Entry.antt) checks the MIR result against the Core execution. The [progress proof](proofs/output/src/Must.antt) covers every reachable state. The only possible return is the same byte. No execution can trap or run forever in the model
+For a `u8` literal or a sum up to 255, [AnTT](proofs/output/src/Source.antt) derives the result from the source bytes. The [lowering proof](proofs/output/src/StructuredSource.antt) carries that result to MIR. The [progress proof](proofs/output/src/Must.antt) derives eight steps for a literal and twelve for a sum from the encoded operands. Every run returns the same byte and leaves the store unchanged. No execution can trap or run forever in the model
 
-Changing `20 + 22` to `21 + 21` preserves 42 but breaks the proof for the original MIR. AnTT checks both operands from the source bytes
+For `20 + 22`, the module adds two 32-bit integers and keeps the low byte. [AnTT](proofs/output/src/Source.antt) proves that neither step changes the source result. The same proof covers the entry on its own and after linking
+
+Changing `20 + 22` to `21 + 21` preserves 42 but breaks the proof for the original MIR. The [test](tests/entry.test.mjs) also changes the encoded operands and drops the evidence for the body. AnTT rejects each change
 
 For `20 + 22`, the [MIR machine](proofs/output/src/Trace.antt) starts with empty memory and returns 42 without a system call. The [test](tests/entry.test.mjs) asks AnTT to use the same execution as evidence for 43 and checks that it refuses
 
 The [layout check](proofs/output/src/Layout.antt) matches the full byte string against the fixed section layout. It counts three imports and ten helpers before `_start` and checks both calls against type 11. The Core proof works for arbitrary code in the unused slots
 
-[AnTT](proofs/output/src/Packed.antt) reads the function and declaration tables in `program.rtm` and finds `app::main` by ID. For credit it checks both the deposit rule and the limit wrapper. Changing 20 to 21 in MIR breaks the entry proof even if the WASM module still returns 42
+AnTT [reads both MIR tables](proofs/output/src/MirDecoder.antt) in `program.rtm`. Changing 20 to 21 in MIR breaks the entry proof even if the WASM module still returns 42
+
+The [entry and credit proofs](proofs/output/src/Packed.antt) check the file and its function IDs. [AnTT shows](proofs/output/src/MirTogether.antt) that linking selects the same functions, even when the linker reverses the order of the rows. For credit it also shows that the call to the host stays external
 
 The [section reader](proofs/output/src/Sections.antt) checks the callback table and the initial stack and heap addresses, follows `_start` from its export to its signature and body, and builds the Core projection
 
@@ -548,9 +562,17 @@ In the [pointer test](tests/static-pointer.antt) the seven libraries occupy the 
 
 The [store test](tests/guarded-store.antt) writes 65534 at offset one. The signed 16-bit read returns −2. The next block keeps its original byte. This proof starts with the address on the stack. The path from the entry point to the store remains open
 
-[StructuredSource](proofs/output/src/StructuredSource.antt) checks that the parsed entry and credit operations lower to the functions in those records. The [host examples](../../spec/wasm.spec.md#host-calls-in-the-final-module) keep `proof: unchecked`. The [memory](proofs/output/src/MemorySimulation.antt), [worker](proofs/output/src/ConcurrencySimulation.antt), [WASI](proofs/output/src/WasiSimulation.antt) and [FFI](proofs/output/src/FfiSimulation.antt) models still need proofs that each generated step preserves the source behavior and that execution makes progress
+[StructuredSource](proofs/output/src/StructuredSource.antt) checks that the parsed entry and credit operations lower to the functions in those records
 
-For `credit`, AnTT reads the local declarations and instructions of both functions from the module and starts the [progress proof](proofs/output/src/Progress.antt) from those frames, so redirecting the limit call to `rattle_map` breaks the proof even though the engine accepts both signatures
+[StructuredLink](proofs/output/src/StructuredLink.antt) takes a list of functions in link order. It checks each ID, name, body and entry mode against the MIR files. A resumed function reads the saved tag before it chooses a label. [Swap the operands](tests/structured-link.antt) in `19 + 23` and the result is still 42, but the body no longer matches
+
+Given a matching list and an accepted execution plan, [AnTT checks each prefix](proofs/output/src/FiniteTranslation.antt) up to the supplied step limit. The list starts at structured syntax. The general proof from source text to a running module remains open
+
+The [host examples](../../spec/wasm.spec.md#host-calls-in-the-final-module) keep `proof: unchecked`. The [memory](proofs/output/src/MemorySimulation.antt), [worker](proofs/output/src/ConcurrencySimulation.antt), [WASI](proofs/output/src/WasiSimulation.antt) and [FFI](proofs/output/src/FfiSimulation.antt) models still need proofs that each generated step preserves the source behavior and that execution makes progress
+
+For `entry` and `credit`, AnTT [finds the function by ID](proofs/output/src/MirTogether.antt) in the checked MIR file. It checks the table entries and reads the selected body back from its encoding. The [tests](tests/entry.test.mjs) change `20 + 22` to `21 + 21`. Both sums give 42. The original MIR no longer matches the source
+
+For `credit`, AnTT [reads the export and its limit wrapper](proofs/output/src/Sections.antt) from one module. The [translation proof](proofs/output/src/Source.antt) uses those instructions for both the standalone run and the run with linked libraries. Redirect the limit call to `rattle_map` and the proof fails even though the engine accepts both signatures
 
 The entry, credit and Echo certificates rely on the compiler front end, symbol IDs and engine validation. AnTT checks that the IDs of `app::limit` and `app::echo` stay free in their respective programs. The host supplies the credit limit or echoes the argument. The [pure export proof](proofs/output/src/PureCall.antt) reads each symbol ID from the application MIR. Its functions never call a linked library. The [Counter certificate](proofs/counter.mjs) checks the names, signatures and linked bodies before matching each guest path with MIR
 

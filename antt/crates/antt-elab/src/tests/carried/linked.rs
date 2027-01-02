@@ -4,6 +4,8 @@
 //! A host's steps hand on interfaces, and the last check links them ([`crate::interface`], A HOST).
 
 mod generation;
+#[cfg(unix)]
+mod retirement;
 
 use super::by_need::Library;
 use super::*;

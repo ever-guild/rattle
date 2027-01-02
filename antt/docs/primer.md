@@ -60,7 +60,7 @@ What you may look for, coming from Lean, Agda or Rocq, and what AnTT has:
 
 - `sorry`, `admit`: write a hole, `?`, and check with `--allow-holes` (§2.2).
 - `postulate`: write `axiom f : A`, a name with a type and no definition. It is not proved.
-  A check refuses it until its whole name is in the list `"axioms"` of `antt-project.json`, or behind `--allow-axioms`; the verdict is then `accepted:with-axioms`.
+  [Review the statement](tooling.md#--allow-axioms-and-the-key-axioms-as-built) and pin it as `NAME=sha256:HEX` in the project’s `"axioms"` list or with `--allow-axioms`. An accepted proof that uses it has verdict `accepted:with-axioms`.
   What a few declarations assume is better a section's parameter (§4.7); excluded middle and choice are axioms of `Prim.Axiom` (§4.8).
   A signature with no definition is refused.
 - `by`, `by simp`, a proof script: there is none; `rw`, `simp`, `search`, `grw`, `cc`, `omega`, `grind`, `grind_qf`, `hlevel`, `assumption`, `reify`, `first_of` name calls, which are terms (§4.9).

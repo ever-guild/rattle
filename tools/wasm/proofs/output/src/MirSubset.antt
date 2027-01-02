@@ -1,0 +1,105 @@
+-- Cache a finite set of MIR lookups without changing the linked program.
+-- The compact registry has to agree on the name, ID and complete payload
+-- of every function and every trait implementation used by a call.
+from Prim.Native.Nat use ℕ
+from RattleDenotation.Program use Program
+from RattleLanguage.Syntax use Function, Impl
+from RattleWasmOutput.CounterLinks use Library, marked
+from RattleWasmOutput.MirDecoder use Bytes, Record, ◌>>=◌
+from RattleWasmOutput.MirDeclaration use decode-declaration
+from RattleWasmOutput.MirExpanded use wire
+from RattleWasmOutput.MirIdentity use identify, valid
+from RattleWasmOutput.MirIndex use lookup
+from RattleWasmOutput.MirInstalled use Certified
+from RattleWasmOutput.MirLibraries use registry, Tables
+from RattleWasmOutput.MirLink use
+    Environment, Image, declarations, files-of, program, link, linked, as-impl
+from RattleWasmOutput.MirLookup use declaration, label
+from RattleWasmOutput.MirPayload use octets, meaning
+from RattleWasmOutput.MirRead use decode-function
+from RattleWasmOutput.MirSelected use Query, select
+from native.Bool use eqb, eqb-eq-true_iff
+from std.Bool use Bool, cond, true, false
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, sym, ◌∙◌, fun_ext
+
+abbrev item : Option Tables → Record → Type 0
+item none _ = ⊥
+item (some tables) r =
+    (octets r.name ≡ true) × (octets r.body ≡ true) ×
+    (lookup r.id tables.linked.labels ≡ some (marked r.name)) ×
+    (lookup r.id tables.linked.declarations ≡ some (marked r.body))
+
+abbrev all : (Record → Type 0) → List Record → Type 0
+all _ [] = Unit {0}
+all check (x ∷ xs) = check x × all check xs
+
+pub record Rows : Type 0 where
+  pub functions : List Record
+  pub implementations : List Record
+
+abbrev pub Checked : Bytes → List Library → Rows → Type 0
+Checked app xs rows =
+    all (λ r. Query app xs r.name r.id r.body) rows.functions ×
+    all (item (registry app xs)) rows.implementations
+
+abbrev body : Record → Option Function
+body r = decode-function r.body >>= λ d. some (meaning d)
+
+abbrev implementation : Record → Option Impl
+implementation r = decode-declaration r.body >>= as-impl
+
+mod _ {A : Type 0} (read : Record → Option A) (source : ℕ → Option A) where
+  abbrev overlay : List Record → ℕ → Option A
+  overlay [] id = source id
+  overlay (r ∷ rs) id = cond (eqb id r.id) (read r) (overlay rs id)
+
+  agrees : (test : Record → Type 0) → ((r : Record) → test r → read r ≡ source r.id) →
+      (rs : List Record) → all test rs → overlay rs ≡ source
+  agrees test proof [] _ = refl
+  agrees test proof (r ∷ rs) ok = fun_ext (λ id. choose (agrees test proof rs ok.1) id (eqb id r.id) refl)
+    where
+      choose : overlay rs ≡ source → (id : ℕ) (b : Bool) → eqb id r.id ≡ b →
+          cond b (read r) (overlay rs id) ≡ source id
+      choose _ id true e = rw ((eqb-eq-true_iff id r.id).0 e) (proof r ok.0)
+      choose ih id false _ = rw ih refl
+
+abbrev pub use-rows : Program → Rows → Program
+use-rows p rows = record p {
+    functions = overlay body p.functions rows.functions;
+    declarations = record p.declarations {
+        impls = overlay implementation p.declarations.impls rows.implementations
+    }
+  }
+
+mod _ {app : Bytes} {xs : List Library} {host : Option ℕ}
+    (c : Certified app xs host) (i : Image) (read : link (wire xs app) ≡ some i) (env : Environment) where
+  function-row : (r : Record) → Query app xs r.name r.id r.body →
+      body r ≡ (program env i).functions r.id
+  function-row r ok =
+      let exact = select c i read r.name r.id r.body ok in
+      rw exact.found refl
+
+  impl-row : (r : Record) → item (registry app xs) r →
+      implementation r ≡ (program env i).declarations.impls r.id
+  impl-row r ok =
+      let hits : item (some c.installed.tables) r = rw c.installed.read at ok in
+      let queries = (c.program i read).queries in
+      let bounds = valid (wire xs app) (files-of i) (linked (wire xs app) i read).parsed in
+      let found = identify (declarations i) r bounds.1 hits.0 hits.1
+            (sym (queries label r.id) ∙ hits.2)
+            (sym (queries declaration r.id) ∙ hits.3) in
+      rw found refl
+
+  pub unchanged : (rows : Rows) → Checked app xs rows →
+      use-rows (program env i) rows ≡ program env i
+  unchanged rows ok =
+      let fs = agrees body (program env i).functions
+            (λ r. Query app xs r.name r.id r.body) function-row rows.functions ok.0 in
+      let ds = agrees implementation (program env i).declarations.impls
+            (item (registry app xs)) impl-row rows.implementations ok.1 in
+      λ t. record (program env i) {
+          functions = fs t;
+          declarations = record (program env i).declarations { impls = ds t }
+      }

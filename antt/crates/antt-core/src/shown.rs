@@ -3,7 +3,7 @@
 
 //! What is printed of the kernel's items, as core text.
 
-use crate::direct::All;
+use crate::direct::{All, Here};
 use crate::{counted, is_under_prim};
 use antt_terms::globals::{DataName, DefBody, ItemRef};
 use antt_terms::native::ExtIx;
@@ -11,7 +11,7 @@ use antt_terms::prelude::BUILT_IN;
 use antt_terms::syntax::{DefId, Tm, TmId};
 use antt_terms::{Globals, StackBudget};
 use antt_text::digest::{Hashed, hash_term};
-use antt_text::names::{one_line, text_name};
+use antt_text::names::{one_line, pieces, text_name};
 use antt_text::session;
 use std::collections::BTreeSet;
 
@@ -74,6 +74,8 @@ fn is_large(g: &Globals, d: DefId, body: TmId) -> bool {
 pub struct How<'a> {
     /// by their content hashes alone
     pub hashes: bool,
+    /// emit a versioned per-root dependency graph, in addition to the legacy hash listing
+    pub root_hashes_v1: bool,
     /// the definitions whose large bodies no other check used
     pub unused: &'a BTreeSet<ItemRef>,
     pub stack: StackBudget,
@@ -170,19 +172,20 @@ fn type_of_literals(g: &Globals, ext: ExtIx) -> Option<ItemRef> {
     }
 }
 
-/// The statement of `shown`, all that it mentions, directly or not, and what `shown` with its body rests on.
-/// `here`: its id in `g`. `there`: the ids of the definitions below it that have no body in the proved kernel's own tables. `cut`: as for [`or_hashes`].
+/// The statement and dependencies of `shown`, and whether the complete proof uses no axioms.
+/// `shown_here`: the root's id in `g`. `there`: the ids of the definitions below it that have no body in the proved kernel's own tables. `cut`: as for [`or_hashes`].
 pub fn show(
     (g, held): (&Globals, &All),
-    [shown, here]: [ItemRef; 2],
+    lookup: &Here,
+    [shown, shown_here]: [ItemRef; 2],
     there: &[u32],
     how: &How,
     cut: &mut BTreeSet<ItemRef>,
-) -> String {
-    let ItemRef::Def(d) = here else {
-        unreachable!("a definition")
+) -> Option<(String, bool)> {
+    let ItemRef::Def(d) = shown_here else {
+        return None;
     };
-    let (def, ts) = (g.def(d).expect("looked up"), g.terms());
+    let (def, ts) = (g.def(d)?, g.terms());
     // (of a sealed `A [ψ ↦ u]`: `A`, the type of a reference)
     let stated = match (def.body, ts.get(def.ty)) {
         (DefBody::Sealed, Tm::SubTy(a, _, _)) => a,
@@ -219,11 +222,52 @@ pub fn show(
     let mut axioms = Vec::from_iter(axioms.map(|&it| held.name(it)));
     let there = there.iter().map(|&d| held.name(ItemRef::Def(DefId(d))));
     axioms.extend(Vec::from_iter(there.filter(|it| !axioms.contains(it))));
+    let unconditional = axioms.is_empty();
     let native = all.iter().filter(|&&it| held.took_a_native_answer(it));
-    format!(
+    let mut output = format!(
         "{text}{stated}-- it rests on {}; items that took an answer from native code: {}; axioms: {}",
         counted(all.len().saturating_sub(1), "other item"),
         native.count(),
         listed(axioms)
-    )
+    );
+    if how.root_hashes_v1 {
+        let closure = &all;
+        if !closure.contains(&shown) {
+            return None;
+        }
+        output.push_str(&format!(
+            "\n-- root-hashes-v1 \"{}\" {}",
+            pieces(held.name(shown)),
+            closure.len()
+        ));
+        for it in closure {
+            let actual = held.here(lookup, *it)?;
+            match (*it, actual) {
+                (ItemRef::Def(_), ItemRef::Def(d)) => {
+                    if matches!(&g.def(d)?.body, DefBody::Withheld) {
+                        return None;
+                    }
+                    output.push_str(&format!(
+                        "\n-- def \"{}\" {} {}",
+                        pieces(held.name(*it)),
+                        g.iface_hash(d)?.to_hex(),
+                        g.body_hash(d)?.to_hex()
+                    ));
+                }
+                (ItemRef::Data(_), ItemRef::Data(x)) => output.push_str(&format!(
+                    "\n-- data \"{}\" {}",
+                    pieces(held.name(*it)),
+                    g.data_hash(x)?.to_hex()
+                )),
+                (ItemRef::Record(_), ItemRef::Record(r)) => output.push_str(&format!(
+                    "\n-- record \"{}\" {}",
+                    pieces(held.name(*it)),
+                    g.record_hash(r)?.to_hex()
+                )),
+                _ => return None,
+            }
+        }
+        output.push_str("\n-- end-root-hashes-v1");
+    }
+    Some((output, unconditional))
 }

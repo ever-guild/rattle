@@ -1,1 +1,8 @@
-{"name": "axioms", "src": ".", "axioms": ["axioms.Given.given", "axioms.Given.within"]}
+{
+  "name": "axioms",
+  "src": ".",
+  "axioms": [
+    "axioms.Given.given=sha256:d1b712f055071c59640f28426d58c2a964099be53c95979f57f7a6c599a2b254",
+    "axioms.Given.within=sha256:19f85684027196db1b0c2b587fdae8b77204a71c97e2e178078420c2e5ed470b"
+  ]
+}

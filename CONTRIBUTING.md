@@ -118,7 +118,22 @@ To retry packaging within two days, set `stage1_run` to an earlier Release run I
 
 Use a patch for compatible fixes, a minor version for compatible additions and a major version for breaking changes to the language or CLI
 
-Move the release notes from Unreleased to the version heading before publishing
+## Release notes
+
+Move the release notes from [Unreleased](CHANGELOG.md#unreleased) to the version heading before publishing
+
+Start with what a user can do and link to a working example, the checks and the known limits
+
+The [release workflow](.github/workflows/release.yml) uses the previous Latest tag and the tested revision to [collect contributors](.github/scripts/release-credits.mjs) before it creates a tag
+
+- Include the authors of all commits in that range, including the original parents of imports and the people named in `Co-authored-by` trailers
+- Credit each GitHub account once and leave out bots and people whose work only appeared in earlier releases
+- Keep the comparison link for the full history and leave GitHub’s automatic PR list off
+- If an identity is missing, check the reported commit before publishing
+
+Use the same range for a manual release and compare the published credits with the generated list
+
+Update the [roadmap](https://github.com/orgs/ever-guild/projects/4) after publication and when setting or revising the scope of the current release
 
 ## Upstream
 

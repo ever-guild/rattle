@@ -1,0 +1,68 @@
+-- A later spawn can reuse a finished worker. Follow the MIR thread
+-- that owns the slot at this turn, even before the host collects it.
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌
+from RattleWasmOutput.Scheduler use Weak
+from std.Bool use Bool, true, false
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub owner : (ℕ → Option ℕ) → Option ℕ → Option ℕ
+owner _ none = none
+owner bind (some slot) = bind slot
+
+mod _ (active : ℕ → ℕ → Bool) (bind : ℕ → ℕ → Option ℕ) where
+  abbrev pub awake : ℕ → ℕ → Type 0
+  awake id n = active n id ≡ true
+
+  abbrev pub assigned : ℕ → ℕ → Type 0
+  assigned slot n = (id : ℕ) × (bind n slot ≡ some id) × awake id n
+
+  pub record Assignment : Type 0 where
+    pub covers : (id n : ℕ) → awake id n → (slot : ℕ) × (bind n slot ≡ some id)
+    pub keeps : (slot id n : ℕ) → bind n slot ≡ some id → awake id n →
+        bind (suc n) slot ≡ some id
+
+  mod _ (pick : ℕ → Option ℕ) where
+    abbrev pub selected : ℕ → ℕ → Type 0
+    selected slot n = pick n ≡ some slot
+
+    abbrev pub served : ℕ → ℕ → Type 0
+    served id n = owner (bind n) (pick n) ≡ some id
+
+    mod _ (work : Assignment) (plan : Weak assigned selected) (id : ℕ) where
+      abbrev Goal : ℕ → Type 0
+      Goal start = (d : ℕ) × (awake id (start + d) → served id (start + d))
+
+      rests : (start : ℕ) → active start id ≡ false → Goal start
+      rests start off =
+          let eq : start + 0 ≡ start = omega in
+          (0, λ on. absurd (cc (eq, off, on)))
+
+      -- Either the thread rests during the wait, or the slot still
+      -- belongs to this thread when its turn arrives.
+      wait : (slot start d : ℕ) → bind start slot ≡ some id →
+          (assigned slot (start + d) → selected slot (start + d)) → Goal start
+      wait slot start zero at turn =
+          let eq : start + 0 ≡ start = omega in
+          let here : bind (start + 0) slot ≡ some id = rw eq at in
+          (0, λ on. rw (turn (id, here, on)) here)
+      wait slot start (suc d) at turn =
+          decide (active start id) refl (λ on.
+              let later : start + suc d ≡ suc start + d = omega in
+              let next = wait slot (suc start) d (work.keeps slot id start at on) (rw later at turn) in
+              let shift : start + suc next.0 ≡ suc start + next.0 = omega in
+              (suc next.0, rw shift next.1))
+        where
+          decide : (b : Bool) → active start id ≡ b → (awake id start → Goal start) → Goal start
+          decide false off _ = rests start off
+          decide true on next = next on
+
+      pub service : (start : ℕ) → Goal start
+      service start = decide (active start id) refl
+        where
+          decide : (b : Bool) → active start id ≡ b → Goal start
+          decide false off = rests start off
+          decide true on =
+              let found = work.covers id start on in
+              let due = plan found.0 start in
+              wait found.0 start due.0 found.1 due.1

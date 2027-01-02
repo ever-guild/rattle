@@ -76,7 +76,7 @@ impl Project {
             common::write(dir.join(format!("src/{file}.antt")), text).expect("a file");
         }
         let p = Project(dir);
-        let filled = p.antt(&["check", "--allow-holes", "-j", "1", "."]);
+        let filled = p.antt(&["check", "--allow-holes", "--dev-axioms", "-j", "1", "."]);
         // (`Wrong` is refused, and gets a mark in place of a file)
         assert_eq!(filled.code, Some(1), "{}", filled.stderr);
         p
@@ -315,7 +315,7 @@ fn a_folder_gives_a_line_for_each_checked_file() {
 fn the_lines_say_what_a_run_that_loads_the_files_says() {
     let p = Project::new("loader");
     let lines = p.antt(&["print", "--json", "cache"]).lines();
-    let report = p.antt(&["report", "--allow-holes", "src/Top.antt"]);
+    let report = p.antt(&["report", "--dev-axioms", "--allow-holes", "src/Top.antt"]);
     let report: Value = serde_json::from_str(&report.stdout).expect("JSON");
     let mut loaded = 0;
     for m in list(&report["modules"]) {
@@ -379,7 +379,7 @@ fn the_lines_say_what_a_run_that_loads_the_files_says() {
                 let _ = std::fs::remove_file(p.0.join("cache").join(record));
             }
         }
-        let check = p.antt(&["check", "--allow-holes", "-j", "1", "."]);
+        let check = p.antt(&["check", "--allow-holes", "--dev-axioms", "-j", "1", "."]);
         let mut counted = 0;
         for line in lines.iter().filter(|l| l["kind"] == "module") {
             let name = line["module"].as_str().expect("a name");

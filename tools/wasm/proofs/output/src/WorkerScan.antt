@@ -1,0 +1,104 @@
+-- The model puts the root at index 0 and host slot i at index i + 1
+-- With no competing updates the caller checks each child once before the counter
+from Prim.Native.Nat use ℕ, zero, suc, ◌≤◌, ◌<◌
+from RattleWasm.Machine use Config, Store, active, finished, faulted
+from RattleWasm.Module use Module
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, Enabled, Probe, miss, unallocated, History, ticket, begin-scan, probe-slot,
+    PoolState, WorkerPath, project, resting, moving, stationary, spawn-import, SupervisorStop, worker-limit, fetch-add
+from RattleWasmOutput.Host use Import, Site, Calls
+from RattleWasmOutput.WorkerTurn use Shared
+from native.Decide use dec_lt
+from native.List use get_elem?, length, set, take, drop, set-eq-take-append-cons-drop
+from std.Bool use Bool, false, true, ◌&&◌, and-eq-true_iff
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, some, none
+from std.Path use refl, ap, ◌≡◌
+
+pub append : {m : Module} {imports : List Import} {x y z : PoolState} →
+    WorkerPath m imports x y → WorkerPath m imports y z → WorkerPath m imports x z
+append stationary rest = rest
+append (moving step tail) rest = moving step (append tail rest)
+
+abbrev skip : Option Config → Bool
+skip none = true
+skip (some (active _ _ _)) = true
+skip (some (finished _ _)) = false
+skip (some (faulted _)) = false
+
+abbrev pub clear : List Config → ℕ → Bool
+clear _ zero = true
+clear ws (suc n) = clear ws n && skip (get_elem? ws (suc n))
+
+-- Every earlier child must have been busy or absent
+pub no-idle-before : (ws : List Config) (n i : ℕ) → clear ws n ≡ true → i < n →
+    (old : Store) → get_elem? ws (suc i) ≡ some (finished [] old) → ⊥
+no-idle-before _ zero _ _ bound _ _ = omega
+no-idle-before ws (suc n) i ok bound old hit =
+    let both = (and-eq-true_iff (clear ws n) (skip (get_elem? ws (suc n)))).0 ok in
+    elim (dec_lt i n) [
+      | yes earlier ↦ no-idle-before ws n i both.0 earlier old hit
+      | no last ↦
+          let same : i ≡ n = omega in
+          let slot : get_elem? ws (suc n) ≡ some (finished [] old) = rw same at hit in
+          cc (both.1, ap skip slot)
+    ]
+
+mod _ {m : Module} {imports : List Import} (sys : WorkerSystem) where
+  abbrev ws : List Config
+  ws = sys.workers
+
+  probe : (i : ℕ) (slot : Option Config) → get_elem? ws i ≡ slot → skip slot ≡ true →
+      Probe m sys.shared-memory ws i ws (suc i)
+  probe i none at _ = unallocated ws i at
+  probe i (some (active fr cs st)) at _ = miss ws i fr cs st at
+  probe i (some (finished _ _)) _ bad = absurd (cc bad)
+  probe i (some (faulted _)) _ bad = absurd (cc bad)
+
+  mod _ (id : ℕ) (s : Site) (args : List ℕ)
+      (here : Enabled sys id s args) (calls : Calls imports s spawn-import args) where
+    pub reach : length ws ≤ 17 → (n : ℕ) → n ≤ 16 → clear ws n ≡ true →
+        History m imports sys sys [ ticket id s args (suc n) ] []
+    reach bound zero _ _ = begin-scan id s args here calls bound
+    reach bound (suc n) fits ok =
+        let both = (and-eq-true_iff (clear ws n) (skip (get_elem? ws (suc n)))).0 ok in
+        let prior = reach bound n omega both.0 in
+        let step = probe (suc n) (get_elem? ws (suc n)) refl both.1 in
+        probe-slot sys [] [] id s args (suc n) (suc (suc n)) ws tt prior fits step
+
+    pub full : length ws ≡ 17 → clear ws 16 ≡ true → SupervisorStop m imports sys sys
+    full size ok =
+        worker-limit sys [] [] id s args 16 17 (reach omega 16 omega ok) here
+            (fetch-add ws [] 16 omega) omega
+
+-- Keep the output, memory, trace and waiting threads when replacing a slot
+abbrev pub pool : Shared → List Config → WorkerSystem
+pool sh ws = record { workers = ws; shared-memory = sh.memory;
+    out = sh.out; trace = sh.trace; sleepers = sh.sleepers }
+
+pub present : (ws : List Config) (i : ℕ) (c : Config) → get_elem? ws i ≡ some c →
+    (i < length ws) × (set ws i c ≡ ws)
+present [] _ _ h = absurd (cc h)
+present (x ∷ xs) zero c h =
+    let same : c ≡ x = cc h in
+    (omega, ap (λ y. y ∷ xs) same)
+present (x ∷ xs) (suc i) c h =
+    let rest = present xs i c h in
+    (omega rest.0, ap (λ ys. x ∷ ys) rest.1)
+
+pub around : {m : Module} {imports : List Import} (sh : Shared) (ws : List Config) (i : ℕ)
+    (a b : Config) → i < length ws →
+    ((before after : List Config) → WorkerPath m imports
+        (resting (project before after sh a)) (resting (project before after sh b))) →
+    WorkerPath m imports (resting (pool sh (set ws i a))) (resting (pool sh (set ws i b)))
+around sh ws i a b bound path =
+    rw (set-eq-take-append-cons-drop ws i a bound, set-eq-take-append-cons-drop ws i b bound)
+      (path (take i ws) (drop (suc i) ws))
+
+-- Appending a child leaves every earlier slot at its original index
+pub followed : (ws : List Config) (i : ℕ) (sender child : Config) → i < length ws →
+    set ws i sender ++ [ child ] ≡ set (ws ++ [ child ]) i sender
+followed [] _ _ _ bad = absurd (omega)
+followed (x ∷ xs) zero _ _ _ = refl
+followed (x ∷ xs) (suc i) sender child valid =
+    ap (λ rest. x ∷ rest) (followed xs i sender child omega)

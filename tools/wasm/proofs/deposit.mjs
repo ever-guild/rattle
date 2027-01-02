@@ -77,20 +77,19 @@ export function depositTerm(bytes, mir, source) {
         cursor += size
     }
     assert.equal(cursor, 1102, 'Unexpected credit function offset')
-    return `from wasm.Deposit use Checked, theorem, refines, Run, body, args
+    return `from wasm.Deposit use Layout, theorem, Run, body, args
 from wasm.Credit use policy
-from RattleWasmOutput.Sections use Credit as DecodedCredit, Instructions
-from RattleWasmOutput.CreditSimulation use CreditSimulated, simulate-credit, InFiles, linked-credit
+from RattleWasmOutput.Sections use Credit as DecodedCredit, credit-instructions
 from RattleWasmOutput.History use Repeated, repeated
+from RattleWasmOutput.MirTogether use WellFormed
 from RattleWasmOutput.Packed use CreditRecords
 from RattleWasmOutput.MirStartup use startup
 from RattleWasmOutput.CreditLaunch use launch
 from RattleWasmOutput.GuestStartup use start as instantiate
 from std.Bool use true
 from std.Option use some, none
-from RattleWasmOutput.MirDecoder use CreditUnit, credit-unit
-from RattleWasmOutput.Source use CreditLowering, lower-credit, Credit as SourceCredit, Deposit, CreditEvidence, credit-terms, queries, operations, checked-credit, corresponds, progress
-from RattleWasmOutput.Deposit use Trace, Agrees, agrees, Settlement, settle, foreign-id
+from RattleWasmOutput.Source use CreditLowering, lower-credit, Credit as SourceCredit, Deposit, CreditEvidence, credit-terms, queries, operations, checked-credit, credit-translation
+from RattleWasmOutput.Deposit use Trace, foreign-id
 from RattleTrees.Proofs.Tree use pure-bind, node-bind, trigger-bind
 from Prim.Native.Nat use ℕ
 from std.List use List, [], ◌∷◌, ◌++◌
@@ -109,17 +108,14 @@ parsed = refl
 pub packed : CreditRecords mir-bytes
 packed = (refl, refl, refl)
 
-pub decoded-unit : CreditUnit mir-bytes
-decoded-unit = credit-unit mir-bytes refl refl
+pub formed : WellFormed mir-bytes
+formed = refl
 
 pub lowering : CreditLowering source-bytes mir-bytes
-lowering = lower-credit source-bytes mir-bytes parsed decoded-unit refl refl
+lowering = lower-credit source-bytes mir-bytes parsed packed formed
 
 abbrev module-bytes : List ℕ
 module-bytes = ${list(bytes)}
-
-pub instructions : Instructions module-bytes
-instructions = refl
 
 pub decoded : DecodedCredit module-bytes
 decoded = (refl, refl)
@@ -130,21 +126,16 @@ runtime = [ ${runtime.join(',\n      ')} ]
 abbrev names : List ℕ
 names = ${list(bytes.subarray(-nameBytes))}
 
-pub result : Checked module-bytes runtime names × Agrees × Settlement × DecodedCredit module-bytes
+pub layout : Layout module-bytes runtime names
 unfolding dec_lt dec_le
-result = ((refl, refl, refl, theorem, refines), agrees, settle, decoded)
-
-pub simulated : CreditSimulated module-bytes
-simulated = simulate-credit module-bytes instructions
-
-pub application : InFiles mir-bytes module-bytes
-application = linked-credit mir-bytes module-bytes instructions lowering.4 lowering.5 refl refl
+layout = (refl, refl, refl)
 
 pub translation : Deposit source-bytes mir-bytes module-bytes runtime names
-translation = (parsed, packed, result.0, decoded, result.1, result.2, corresponds source-bytes parsed, progress source-bytes module-bytes parsed instructions, simulated, application)
+translation = credit-translation source-bytes mir-bytes module-bytes runtime names
+    parsed packed formed layout decoded
 
 pub history-proof : Repeated module-bytes
-history-proof = repeated module-bytes instructions
+history-proof = repeated module-bytes (credit-instructions module-bytes decoded)
 
 pub certificate : CreditEvidence credit-terms queries operations source-bytes mir-bytes module-bytes
 certificate = checked-credit runtime names translation history-proof lowering
@@ -153,7 +144,7 @@ certificate = checked-credit runtime names translation history-proof lowering
        (instantiate true none module-bytes ((refl, refl, refl), tt))
        (λ _. ((refl, refl, refl, refl, refl, refl, refl),
               (refl, refl, refl, refl, refl, refl, refl), refl, refl))
-       refl application)
+       refl translation.9)
 ${traces()}
 `
 }

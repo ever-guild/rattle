@@ -60,6 +60,13 @@ use crate::token::{TokKind, lex};
 use antt_text::digest::Hashed as _;
 use std::sync::Arc;
 
+/// A plug-in supplied term keeps the identity of the external set required by its tactic, and
+/// refuses the term when that route is unavailable or changes through a mount.
+#[test]
+fn a_host_term_keeps_its_tactics_required_set() {
+    super::tactics::of_a_plugin::a_call_without_its_tactics_own_set_stops_the_module();
+}
+
 const NAT: &str = "pub data ℕ : Type 0 where\n  zero : ℕ\n  suc : ℕ → ℕ\n\ninfixl 6 ◌+◌\nabbrev pub ◌+◌ : ℕ → ℕ → ℕ\nzero + n = n\nsuc m + n = suc (m + n)\n";
 
 const ARITH: &str =
@@ -6142,6 +6149,144 @@ impl Plugin for Filler {
         *self.refused.borrow_mut() = out.refused.map(|e| e.message.finding());
         Ok(())
     }
+}
+
+const HIDDEN_SCOPE_OPS: &str = "abbrev pub U : Type 0\nU = Unit {0}\n\ninfixl 6 ◌⊗◌\nabbrev pub ◌⊗◌ : Type 0 → Type 0 → Type 0\nA ⊗ B = ⊥\n\ninfixl 30 ◌!\nabbrev pub ◌! : Type 0 → Type 0\nA ! = A\n\ninfixl 6 ◌⊗◌!\nabbrev pub ◌⊗◌! : Type 0 → Type 0 → Type 0\nA ⊗ B ! = A\n";
+const HIDDEN_SCOPE_TEXT: &str = "short U ⊗ U\ndenied U ⊗ U !\nqualified U Ops.⊗ U Ops.!\n";
+
+/// Refusing the long operator leaves both explicit short readings available.
+#[test]
+fn a_plugin_fill_refuses_the_hidden_operator_and_keeps_an_allowed_axiom_control() {
+    struct ScopeFiller;
+    impl Plugin for ScopeFiller {
+        fn root(&self) -> &str {
+            "Sample"
+        }
+        fn describe(&self) -> String {
+            "a test plug-in that reads terms under a host scope".into()
+        }
+        fn children(&self, name: &str) -> Option<Vec<crate::session::Child>> {
+            Some(crate::session::Child::among(
+                ["Sample.Ops", "Sample.Checked"],
+                name,
+            ))
+        }
+        fn module(&self, name: &str) -> Result<PluginModule, String> {
+            let built = match name {
+                "Sample.Ops" => None,
+                "Sample.Checked" => Some(BuiltModule {
+                    stretches: vec![crate::plugin::Stretch::at_the_margin(
+                        HIDDEN_SCOPE_TEXT,
+                        crate::span::Handle(0),
+                    )],
+                    imports: vec![crate::plugin::BuiltImport {
+                        module: "Sample.Ops".into(),
+                        at: crate::span::Handle(1).into(),
+                    }],
+                    ..BuiltModule::default()
+                }),
+                _ => return Err(format!("no module {name}")),
+            };
+            Ok(PluginModule::new(built, Vec::new(), "same-sign-scope-test"))
+        }
+        fn build(&self, _: &Bracket<'_>, _: &mut Scope<'_, '_, '_>) -> Result<Node, Refusal> {
+            unreachable!("the plug-in exports no syntax")
+        }
+        fn format(&self, _: &Bracket<'_>, _: &mut FmtScope<'_>) -> Result<String, Refusal> {
+            unreachable!("the plug-in exports no syntax")
+        }
+        fn fill<'t>(
+            &self,
+            name: &str,
+            mut m: crate::plugin::Filling<'_, 't>,
+            mut names: crate::names::NameTable<'_, 't>,
+        ) -> Result<(), Refusal> {
+            if name != "Sample.Checked" {
+                return Ok(());
+            }
+            use crate::matter::scope::{Finding, Unbound};
+            use crate::session::entry::{GuestScope, Lent, LentPath};
+
+            let src = m.written(0);
+            let scope = GuestScope {
+                uses: super::leaves(&["Sample.Ops as Ops", "Sample.Ops.{U, ◌⊗◌, ◌!, ◌⊗◌!}"]),
+                paths: vec![LentPath {
+                    behind: None,
+                    names: vec![nm("◌⊗◌!")],
+                    means: Lent::Refused(280),
+                    fields: Vec::new(),
+                }],
+                ..GuestScope::default()
+            };
+
+            let denied_at = place(src, "U ⊗ U !");
+            let mut denied_group = m.builder().group(&[], &[]);
+            let denied = m
+                .term(&mut names, &mut denied_group, denied_at, &scope)
+                .expect_err("the host-refused longer operator must stop the shorter parse");
+            let Some(crate::matter::Matter::Scope(finding)) = denied.message.matter() else {
+                panic!("{}", denied.message);
+            };
+            let Finding::NotInScope { what } = &**finding else {
+                panic!("{}", denied.message);
+            };
+            assert!(matches!(
+                what.why,
+                Unbound::RefusedByTheHost { reason: 280 }
+            ));
+            assert!(what.also.is_none());
+
+            let short_at = place(src, "U ⊗ U");
+            let mut short_group = m.builder().group(&[], &[]);
+            let short_type = m
+                .term(&mut names, &mut short_group, short_at, &scope)
+                .expect("the shorter operator still denotes its imported declaration");
+            let short_name = names.name(&nm("short"), place(src, "short"))?;
+            let short = short_group.axiom(short_name, short_type).expect("closes");
+            let short = m.submit(&names, &short);
+            assert!(short.refused.is_none(), "{:?}", short.refused);
+
+            let qualified_at = place(src, "U Ops.⊗ U Ops.!");
+            let mut axiom_group = m.builder().group(&[], &[]);
+            let axiom_type = m.term(&mut names, &mut axiom_group, qualified_at, &scope)?;
+            let axiom_name = names.name(&nm("qualified"), place(src, "qualified"))?;
+            let axiom = axiom_group.axiom(axiom_name, axiom_type).expect("closes");
+            let axiom = m.submit(&names, &axiom);
+            assert!(axiom.refused.is_none(), "{:?}", axiom.refused);
+            Ok(())
+        }
+    }
+
+    antt_terms::with_large_stack(move |stack| {
+        let plugins = Plugins::new(vec![Arc::new(ScopeFiller) as Arc<dyn Plugin>]).expect("one");
+        let files = Map::from_iter([
+            ("Lib".to_string(), "from Sample.Checked use short, qualified\n\none : ⊥\none = short\n\ntwo : ⊥\ntwo = qualified\n".to_string()),
+            ("Sample.Ops".to_string(), HIDDEN_SCOPE_OPS.to_string()),
+        ]);
+        let mut resolve = WithPlugins::new(behind(files), plugins).expect("each root is a library");
+        let opts = CheckOptions {
+            axioms: crate::session::AcceptedAxioms::Only(vec![
+                "Sample.Checked.short".into(),
+                "Sample.Checked.qualified".into(),
+            ])
+            .for_development(),
+            ..CheckOptions::on(stack)
+        };
+        let c = check_modules(&["Lib".to_string()], &mut resolve, opts).expect("the session opens");
+        assert_eq!(
+            crate::session::Verdict::of_file(&[], None, &c.modules),
+            crate::session::Verdict::AcceptedWithAxioms,
+            "{:?}",
+            c.modules
+        );
+        let user = c.module("Lib").expect("the client was checked");
+        assert_eq!(user.decls.len(), 2);
+        assert_eq!(user.decls[0].depends_on_axioms, ["Sample.Checked.short"]);
+        assert_eq!(
+            user.decls[1].depends_on_axioms,
+            ["Sample.Checked.qualified"]
+        );
+    });
 }
 
 /// A file imports what such a module declares as it imports from any module. The module is reported

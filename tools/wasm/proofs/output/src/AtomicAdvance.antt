@@ -1,0 +1,102 @@
+-- Match i32.atomic.store against a successful MIR write of age zero.
+-- The slot can belong to a different MIR thread on the next job.
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌
+from RattleDenotation.Operations use Request, atomic, atomic_store, on_world
+from RattleDenotation.Platform use Event
+from RattleDenotation.Program use Program
+from RattleLanguage.Bytes use digits
+from RattleLanguage.Syntax use Ordering
+from RattleLanguage.Value use Pointer, Provenance
+from RattleMachine.Fairness use MayHang, missed_writes
+from RattleMachine.Machine use performs, is_asleep
+from RattleMachine.Thread use Caller, Computation, at_node
+from RattleMachine.World use World, perform
+from RattleMemory.Proofs.Memory use Disjoint
+from RattleMemory.Result use done
+from RattleTrees.Node use op
+from RattleTrees.Tree use root
+from RattleWasm.Machine use active, frame
+from RattleWasm.Module use Module
+from RattleWasmOutput.AtomicStore use written
+from RattleWasmOutput.ConcurrencySimulation use
+    WorkerSystem, shared, resting, running-pool, run-worker, host-worker, atomic-age0-no-missed
+from RattleWasmOutput.EffectPrefix use Quiet
+from RattleWasmOutput.EffectProgress use At, Covered, Match
+from RattleWasmOutput.EffectStep use Snapshot, source, Turn, work, step
+from RattleWasmOutput.Host use Import, Site, returned-to
+from RattleWasmOutput.MemoryWrite use transfer, update
+from RattleWasmOutput.SlotTurn use free, Next, keep
+from RattleWasmOutput.WorkerTurn use store, silent
+from native.List use set, get_elem?
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Logic use inl
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌, sym, subst, ◌∙◌
+
+mod _ (p : Program) (hang : MayHang) (m : Module) (imports : List Import)
+    (a : Snapshot) (sys : WorkerSystem) (id slot : ℕ) (s : Site)
+    (order : Ordering) (ptr : Pointer) (v : ℕ) (pr : Provenance)
+    (next : Unit {0} → Computation) (cs : List Caller) (after : World) where
+
+  abbrev request : Request
+  request = atomic order (atomic_store (digits v pr)) ptr 4
+
+  abbrev pub result : Snapshot
+  result = record a {
+      threads = set a.threads id (at_node (root (next tt)) cs);
+      world = after
+    }
+
+  abbrev bytes : List ℕ
+  bytes = update sys.shared-memory ptr.address 4 v
+
+  abbrev pub changed : WorkerSystem
+  changed = record sys {
+      workers = set sys.workers slot (returned-to s [] bytes);
+      shared-memory = bytes
+    }
+
+  abbrev Paid : Option ℕ → Type 0
+  Paid pick = (turn : Turn hang p a pick result) × (missed_writes (step hang p turn) ≡ [])
+
+  pub record Linked : Type 0 where
+    pub move : Next m imports (free (resting sys)) (free (resting changed))
+    pub link : Match none p hang m imports a result (free (resting sys)) (free (resting changed)) move
+    pub quiet : Quiet none p hang m imports a result (free (resting sys)) (free (resting changed)) move
+    pub fresh : missed_writes (step hang p link.turn) ≡ []
+    pub separate : Disjoint after.memory
+
+  pub advance : {seen : List Event} → Covered hang a → a.bind slot ≡ some id →
+      get_elem? a.threads id ≡ some (at_node (op (inl (on_world request)) next) cs) →
+      is_asleep a.world id ≡ false →
+      perform p.declarations.target id request 0 a.world ≡ done (tt, after) →
+      get_elem? sys.workers slot ≡ some (active
+        (frame s.arity (254 ∷ 23 ∷ 2 ∷ 0 ∷ s.tail) (v ∷ ptr.address ∷ s.stack) s.locals s.labels)
+        s.callers s.store) →
+      ptr.address % 4 ≡ 0 → v < 4294967296 →
+      Disjoint a.world.memory → At none (source a) (running-pool (resting sys)) seen → Linked
+  advance covers bound at up ok current aligned small separate before =
+      let effect = written p.declarations.target id ptr 4 (digits v pr) a.world after order ok in
+      let saved = transfer a.world.memory after.memory sys.shared-memory ptr 4 4 v pr
+          before.bytes separate (omega) effect.0 in
+      let paid : Paid (some id) =
+          (work id _ at up (performs request next cs 0 tt after ok) (λ _ _ _. omega),
+           atomic-age0-no-missed {p = p} at up ok) in
+      let chosen = subst Paid (sym bound) paid in
+      record {
+        move = keep (host-worker (run-worker sys slot current
+            (store (shared sys) s ptr.address v bytes aligned small saved.changed)) silent) refl;
+        link = record {
+          preserve = λ prior. record { history = effect.1 ∙ prior.history; bytes = saved.backs };
+          covers = covers;
+          change = record { same = λ _ _. refl; spawn = λ _ bad. absurd (cc bad) };
+          turn = chosen.0
+        };
+        quiet = record {
+          row = λ _. refl;
+          carries = λ _ prior. record { history = effect.1 ∙ prior.history; bytes = saved.backs }
+        };
+        fresh = chosen.1;
+        separate = saved.disjoint
+      }

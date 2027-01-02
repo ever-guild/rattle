@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("//tests:defs.bzl", "program_test")
+load("//tests/prover/axioms:pins.bzl", "CLASSICAL")
 
 program_test(
     name = "classical",
-    axioms = [
-        "Postulates.digit",
+    axioms = CLASSICAL + [
         "Prim.Axiom.ac",
         "Prim.Axiom.lem",
     ],

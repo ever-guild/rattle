@@ -2,7 +2,7 @@
 BEGIN {
     FS = " [|] "
     kinds = "FSNQ-"
-    kind["-"] = "No kind assigned in the record"
+    kind["-"] = "Unclassified"
     kind["F"] = "AnTT accepted a false statement or missed an assumption"
     kind["S"] = "The result was stale or the text had another meaning"
     kind["N"] = "AnTT missed a rule"
@@ -37,7 +37,9 @@ END {
     for (i = 1; i <= length(kinds); i++) {
         key = substr(kinds, i, 1)
         if (!count[key]) continue
-        printf "\n- **%s** (%d) %s\n\n  %s\n", key, count[key], kind[key], ids[key]
+        if (key == "-") printf "\n### %s (%d)\n", kind[key], count[key]
+        else printf "\n### %s (%d) – %s\n", key, count[key], kind[key]
+        printf "\n%s\n", ids[key]
     }
     print "\n</details>"
 }

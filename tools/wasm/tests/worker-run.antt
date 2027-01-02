@@ -1,11 +1,18 @@
 -- The external callers use spawn. The child imports only sys.write.
 -- Bind the entire worker.wat binary, including the shared memory limits.
-from Prim.Native.Nat use ℕ, suc, ◌<◌, ◌≤◌, ◌+◌
-from RattleDenotation.Operations use Invocation
+from Prim.Native.Nat use ℕ, zero, suc, ◌<◌, ◌≤◌, ◌+◌
+from RattleDenotation.Operations use Invocation, spawn
 from RattleDenotation.Platform use Event
 from RattleDenotation.Program use Program
 from RattleLanguage.Value use Value
 from RattleMachine.Machine use State
+from RattleMachine.Thread use Computation, at_node
+from RattleTrees.Node use op, ret
+from RattleWasmOutput.EffectProgress use Covered, Agrees
+from RattleWasmOutput.EffectStep use Snapshot, source, Free
+from RattleWasmOutput.MirInitial use world
+from RattleWasmOutput.SlotTurn use dispatch
+use RattleWasmOutput.SpawnAdvance
 from RattleWasmOutput.Simulation use Path
 from RattleWasm.Binary use terminal, positive, positive64
 from RattleWasm.Execution use literal, get-local, discard
@@ -21,6 +28,7 @@ from RattleWasmOutput.ConcurrencySimulation use
     start-child, run-slot, claim-slot, collect, capacity, dispatched, Crossed, run-worker, SupervisorStop, worker-limit,
     take-slot, updating, publish-slot, published as ready, wake-slot
 from RattleWasmOutput.Host use Site, calling, returned-to
+from RattleWasmOutput.WorkerPacket use posted
 from RattleWasmOutput.WorkerHistory use Extension, same, later, AtStop, queued
 from RattleWasmOutput.WorkerProgress use Pending, Inspect, stopped
 from RattleWasmOutput.WorkerWait use Notify, choose, parked, selected, empty as nobody, skip, other, none-left
@@ -28,9 +36,12 @@ from RattleWasmOutput.WorkerJoin use storing, published, fail, collected-read
 from RattleWasmOutput.Output use start, snapshot, exchange
 from RattleWasmOutput.WorkerTurn use Effect, silent, printed, Shared, Turns, core, store, write, continue, pause, emit, payload,
     waiting, reading, park, notify, receive, expire, mismatch
+from native.Bool use eqb
+from std.Bool use Bool, cond, false
+from std.Logic use inl
 from native.List use set, take, drop, length, get_elem?
 from std.List use List, [], ◌∷◌, ◌++◌
-from std.Option use Option, some
+from std.Option use Option, some, none
 from std.Path use ◌≡◌, refl
 
 abbrev Bytes : Type 0
@@ -50,7 +61,7 @@ abbrev guest : Module
 guest = record {
     types = [ stdout-import.sig, record { parameters = spawn-import.sig.parameters; results = [] } ];
     functions = [ 0, 1 ]; memory = some (record { minimum = 1; maximum = 1 });
-    globals = []; segments = [];
+    globals = []; callbacks = []; segments = [];
     exports = [ record { name = [ 114, 97, 116, 116, 108, 101, 95, 116, 104, 114, 101, 97, 100 ]; target = function 1 } ];
     codes = [ record { code = []; locals = [] }, body ];
 }
@@ -491,3 +502,70 @@ crashed = record asleep { workers = [ sleeper, faulted empty ] }
 
 pub interrupted-join : SupervisorStop guest [] crashed crashed
 interrupted-join = (fail {m = guest} {imports = []} crashed 1 empty omega refl).0
+
+-- D reuses B's worker. The caller runs in physical slot 3 as MIR
+-- thread 0. Physical slot 16 belongs to finished thread 1 until D
+-- publishes its arguments and Rattle appends thread 2.
+mod _ (p : Program) (inv : Invocation) (k : Bool → Computation) (value : Value) where
+  abbrev previous : ℕ → Option ℕ
+  previous i = cond (eqb i 3) (some 0) (cond (eqb i 16) (some 1) none)
+
+  abbrev old : Snapshot
+  old = record {
+      threads = [ at_node (op (inl (spawn inv 128)) k) [], at_node (ret value) [] ];
+      world = record (world []) { trace = second.trace };
+      credit = λ _. 0;
+      bind = previous
+    }
+
+  free-D : Free old 16
+  free-D id hit =
+      let equal : id ≡ 1 = cc hit in
+      rw equal (at_node (ret value) [], refl, refl, refl)
+
+  covered : Covered (λ _. false) old
+  covered zero _ = (3, refl)
+  covered (suc zero) bad = absurd (cc bad)
+  covered (suc (suc _)) bad = absurd (cc bad)
+
+  abbrev src-D : Snapshot
+  src-D = SpawnAdvance.result p (λ _. false) old 0 16 inv 128 k []
+
+  pub bound-D : src-D.bind 16 ≡ some 2
+  bound-D = refl
+
+  pub no-stale-D : src-D.bind 16 ≡ some 1 → ⊥
+  no-stale-D stale = absurd (cc stale)
+
+  pub reuse-D : SpawnAdvance.Linked p (λ _. false) old 0 16 inv 128 k [] guest
+      [ stdout-import, spawn-import ] (dispatching (point taken-D)) (dispatching (point posted-D))
+  unfolding posted-D
+  reuse-D = SpawnAdvance.advance p (λ _. false) old 0 16 inv 128 k [] guest
+      [ stdout-import, spawn-import ] (dispatching (point taken-D)) (dispatching (point posted-D))
+      (advance posted-D) refl refl covered free-D refl refl
+
+  pub preserved-D : Agrees none (source src-D) (running-pool (dispatching (point posted-D)))
+  preserved-D = reuse-D.link.preserve (record {
+      history = refl; bytes = λ _ _ bad. absurd (cc bad)
+    })
+
+  pub no-second-spawn : (dispatch won-D).child ≡ none
+  unfolding won-D
+  no-second-spawn = refl
+
+-- B posts first even though A reserved first. D later takes the slot
+-- without posting a second job when the sleeping worker wakes.
+pub posting-B : posted (advance sent-B) ≡ some B
+unfolding sent-B
+posting-B = refl
+
+pub posting-D : posted (advance posted-D) ≡ some D
+unfolding posted-D
+posting-D = refl
+
+pub no-wake-post : posted (advance won-D) ≡ none
+unfolding won-D
+no-wake-post = refl
+
+pub no-stale-job : posted (advance posted-D) ≡ some B → ⊥
+no-stale-job bad = absurd (cc (posting-D, bad))

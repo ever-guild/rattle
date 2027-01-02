@@ -61,6 +61,18 @@ reading s ptr =
     active (frame s.arity (254 ∷ 16 ∷ 2 ∷ 0 ∷ s.tail) (ptr ∷ s.stack) s.locals s.labels) s.callers
       s.store
 
+abbrev pub comparing : Site → ℕ → ℕ → ℕ → Config
+comparing s ptr expected value =
+    active (frame s.arity (254 ∷ 72 ∷ 2 ∷ 0 ∷ s.tail)
+              (value ∷ expected ∷ ptr ∷ s.stack) s.locals s.labels) s.callers s.store
+
+-- Compare and write in the same turn. Both outcomes return the old word.
+pub data Compare (sh : Shared) (ptr expected value : ℕ) : Words → Type 0 where
+  changed : {memory : Words} →
+      word sh ptr ≡ expected → Stored sh.memory ptr (bytes-of 4 value) true memory →
+      Compare sh ptr expected value memory
+  unchanged : (word sh ptr ≡ expected → ⊥) → Compare sh ptr expected value sh.memory
+
 pub data Turn (m : Module) (imports : List Import) (id : ℕ)
     : Shared → Config → Shared → Config → Type 0 where
   core : {fr : Frame} {cs : List Frame} {st : Store} {next : Config} (sh : Shared)
@@ -76,6 +88,16 @@ pub data Turn (m : Module) (imports : List Import) (id : ℕ)
             s.callers s.store)
           (record sh { memory = memory })
           (returned-to s [] memory)
+  compare-exchange : (sh : Shared) (s : Site) (ptr expected value : ℕ) (memory : Words)
+      → Awake id sh.sleepers
+      → ptr % 4 ≡ 0
+      → ptr + 4 ≤ length sh.memory
+      → expected < 4294967296
+      → value < 4294967296
+      → word sh ptr < 4294967296
+      → Compare sh ptr expected value memory
+      → Turn m imports id sh (comparing s ptr expected value)
+          (record sh { memory = memory }) (returned-to s [ word sh ptr ] memory)
   write : (sh : Shared) (s : Site) (ptr n : ℕ)
       → Calls imports s output-import [ 1, ptr, n ]
       → 0 < n
@@ -168,6 +190,7 @@ pub effect : {m : Module} {imports : List Import} {id : ℕ} {a b : Shared} {x y
     → Effect a.trace b.trace
 effect (core _ _) = silent
 effect (store _ _ _ _ _ _ _ _) = silent
+effect (compare-exchange _ _ _ _ _ _ _ _ _ _ _ _ _) = silent
 effect {id = id} (write sh _ ptr n _ _ _ _ _) = printed (payload sh id ptr n)
 effect (load _ _ _ _ _) = silent
 effect (mismatch _ _ _ _ _ _ _ _ _ _ _) = silent

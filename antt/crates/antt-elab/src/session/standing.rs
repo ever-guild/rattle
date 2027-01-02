@@ -54,21 +54,6 @@ fn plain_mark(mark: &str) -> Digest {
     h.finish()
 }
 
-pub(super) fn plain_plugins(opts: &CheckOptions) -> impl FnMut(&str, &str) -> bool + use<> {
-    let dir = opts.cache.as_ref().map(|cache| cache.dir.clone());
-    let of = if opts.allow_holes {
-        Of::WithHoles
-    } else {
-        Of::Plain
-    };
-    let mut previous = None;
-    move |name, mark| {
-        let Some(dir) = &dir else { return false };
-        let record = previous.get_or_insert_with(|| Record::read_of(dir, of));
-        record.number(name).and_then(|k| record.mark(k)) == Some(plain_mark(mark))
-    }
-}
-
 /// A content hash as a line keeps it.
 pub(super) fn content_as_kept(content: &str) -> Digest {
     kept_as(true, content)
@@ -326,6 +311,7 @@ impl Now {
         };
         let lacks = below.is_some() && listed().is_some_and(|it| it.lacks(name));
         below::met_first((!lacks).then_some(cache), below, name)
+            .map(|(at, len)| (at.in_output(cache, &self.places.1), len))
     }
 
     /// For each module above `name` in the tree of modules, the [`crate::judged::shape`] that it would have with no child but the one on the way down to `name`.
@@ -1121,6 +1107,66 @@ impl Front {
                 |it: &std::sync::Arc<Record>| Some(it.rest(it.number(name)?)?.unread.is_some());
             !none && records.iter().any(|it| line(it) == Some(true))
         }
+    }
+
+    // Only a root that has already stood on this run can speak for its
+    // public rows. A root waiting above an edit must be read again.
+    fn standing_root(&self, name: &str) -> Option<(usize, &Source, u32)> {
+        self.sources.iter().enumerate().find_map(|(index, source)| {
+            let k = source.record.number(name)?;
+            (source.is_root[k as usize]
+                && source.at.contains_key(&k)
+                && source.standing.contains(&k)
+                && (index != 0 || !self.above.held.contains_key(&k)))
+            .then_some((index, source, k))
+        })
+    }
+
+    /// The recorded view can be opened late only if it passes on no module.
+    pub(super) fn stands_without_module_rows(&self, name: &str) -> bool {
+        let Some((index, source, k)) = self.standing_root(name) else {
+            return false;
+        };
+        let Some(line) = source.record.rest(k).and_then(|it| it.unread) else {
+            return false;
+        };
+        let at = source.at.get(&k).cloned().flatten();
+        Unread::read(line, at, (index, k)).is_some_and(|unread| {
+            unread.waits
+                && !unread
+                    .passes
+                    .iter()
+                    .any(|row| row.public && matches!(row.denotes, Denotes::Module(_)))
+        })
+    }
+
+    /// A checked leaf with no imports and no assumptions cannot expose
+    /// an axiom. Any dependency or partial report needs the ordinary walk.
+    pub(super) fn stands_without_assumptions(&self, name: &str) -> bool {
+        let Some((index, source, k)) = self.standing_root(name) else {
+            return false;
+        };
+        if source.record.edges(k).next().is_some() {
+            return false;
+        }
+        let Some(line) = source.record.rest(k).and_then(|it| it.unread) else {
+            return false;
+        };
+        let at = source.at.get(&k).cloned().flatten();
+        let Some(unread) = Unread::read(line, at, (index, k)) else {
+            return false;
+        };
+        // A silent module has no saved report. Ask the matching file head
+        // itself whether it declares or uses an assumption.
+        let Some(file) = unread.file(name) else {
+            return false;
+        };
+        let head = file.head();
+        head.content() == unread.content
+            && matches!(
+                crate::artifact::said_by(head, file.bytes(), false, false, String::new()),
+                Some(None)
+            )
     }
 
     /// The whole names of the roots that stand, or wait above an edit.

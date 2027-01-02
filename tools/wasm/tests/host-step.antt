@@ -43,7 +43,7 @@ code = record { locals = []; code = [ 66, 0, 11 ] }
 
 abbrev m : Module
 m = record { types = [ record { parameters = [ i64 ]; results = [ i64 ] } ];
-    functions = [ 0 ]; memory = none; globals = []; exports = []; codes = [ code ]; segments = [] }
+    functions = [ 0 ]; memory = none; globals = []; exports = []; codes = [ code ]; callbacks = []; segments = [] }
 
 pub abort-step : MemHost m [ abort-import ]
     (mem-core (calling site [ 0 ]) []) (mem-aborted user_abort st [])

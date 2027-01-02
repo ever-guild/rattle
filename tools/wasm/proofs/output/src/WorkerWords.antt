@@ -1,0 +1,66 @@
+-- A four-byte write changes just one word of the shared allocator.
+-- The lock, page cursor and region count occupy adjacent words.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌≤◌, ◌<◌
+from RattleWasm.Machine use little, bytes-of
+from RattleWasm.Memory use Store as Stored, outside
+from RattleWasmOutput.WorkerTurn use Shared, word
+from native.List use
+    length, take, drop, length-take_of_le, length-drop, length-append, drop_left,
+    drop-append_of_le, drop-drop, drop-take, take-take
+from std.Bool use true
+from std.List use List, ◌++◌
+from std.Path use refl, ap, sym, ◌∙◌, ◌≡◌
+
+mod _ (cell : ℕ) where
+  abbrev pub put : Shared → ℕ → Shared
+  put sh value = record sh {
+      memory = (take cell sh.memory ++ bytes-of 4 value) ++ drop (cell + 4) sh.memory
+    }
+
+  pub record Written (sh : Shared) (value : ℕ) : Type 0 where
+    pub old : Stored sh.memory cell (bytes-of 4 value) true (put sh value).memory
+    pub same : length (put sh value).memory ≡ length sh.memory
+    pub load : take 4 (drop cell (put sh value).memory) ≡ bytes-of 4 value
+
+  pub written : (sh : Shared) (value : ℕ) → cell + 4 ≤ length sh.memory → Written sh value
+  written sh value room =
+      let prefix = take cell sh.memory in
+      let bytes = bytes-of 4 value in
+      let rest = drop (cell + 4) sh.memory in
+      let left = length-take_of_le cell sh.memory omega in
+      let size = length-append prefix bytes in
+      let cut : drop cell (prefix ++ bytes) ≡ bytes =
+            ap (λ n. drop n (prefix ++ bytes)) (sym left) ∙ drop_left prefix bytes in
+      record {
+        old = (room, refl);
+        same = rw (length-append (prefix ++ bytes) rest, size, left, length-drop (cell + 4) sh.memory) omega;
+        load = rw (drop-append_of_le cell (prefix ++ bytes) rest (omega (size, left)), cut) refl
+      }
+
+  pub read : (sh : Shared) (value : ℕ) → cell + 4 ≤ length sh.memory → value < 4294967296 →
+      word (put sh value) cell ≡ value
+  read sh value room fits =
+      ap little (written sh value room).load ∙ (omega (fits))
+
+  pub above : (sh : Shared) (value offset : ℕ) → cell + 4 ≤ length sh.memory → cell + 4 ≤ offset →
+      word (put sh value) offset ≡ word sh offset
+  above sh value offset room far =
+      let end = cell + 4 in
+      let rest = offset - end in
+      let at : end + rest ≡ offset = omega in
+      let suffix = (outside (written sh value room).old).1 in
+      let cut : (bytes : List ℕ) → drop rest (drop end bytes) ≡ drop offset bytes =
+            λ bytes. drop-drop rest end bytes ∙ ap (λ k. drop k bytes) at in
+      ap (λ bytes. little (take 4 bytes))
+         (sym (cut (put sh value).memory) ∙ ap (drop rest) suffix ∙ cut sh.memory)
+
+  pub below : (sh : Shared) (value offset : ℕ) → cell + 4 ≤ length sh.memory → offset + 4 ≤ cell →
+      word (put sh value) offset ≡ word sh offset
+  below sh value offset room far =
+      let prefix = (outside (written sh value room).old).0 in
+      let cut : (bytes : List ℕ) → take 4 (drop offset (take cell bytes)) ≡ take 4 (drop offset bytes) =
+          λ bytes. ap (take 4) (drop-take offset cell bytes)
+          ∙ take-take 4 (cell - offset) (drop offset bytes)
+          ∙ ap (λ k. take k (drop offset bytes)) {y = 4} (omega (far)) in
+      ap little (sym (cut (put sh value).memory)
+          ∙ ap (λ bytes. take 4 (drop offset bytes)) prefix ∙ cut sh.memory)

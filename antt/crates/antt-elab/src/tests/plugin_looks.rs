@@ -912,7 +912,8 @@ fn observe(dir: Option<&std::path::Path>, files: &[(String, String)], edited: bo
             axioms: crate::session::AcceptedAxioms::Only(vec![
                 "User.y".to_string(),
                 "Ask.C117.x".to_string(),
-            ]),
+            ])
+            .for_development(),
             session_wanted: true,
             ..CheckOptions::on(stack)
         };
@@ -3258,7 +3259,8 @@ fn c117_entry_preserves_fallback_axiom_across_lent_path() {
         let options = CheckOptions {
             axioms: crate::session::AcceptedAxioms::Only(
                 ["Host.regular", "Host.lent"].map(str::to_string).to_vec(),
-            ),
+            )
+            .for_development(),
             ..CheckOptions::on(antt_terms::StackBudget::UNLIMITED)
         };
         let imports = [

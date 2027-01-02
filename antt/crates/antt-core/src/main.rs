@@ -6,6 +6,14 @@
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
-fn main() {
+fn main() -> std::io::Result<()> {
+    use std::io::Write;
+    if std::env::args_os().skip(1).eq(["--version"]) {
+        return writeln!(
+            std::io::stdout().lock(),
+            "antt-core {}",
+            env!("CARGO_PKG_VERSION")
+        );
+    }
     antt_core::run(&[])
 }
