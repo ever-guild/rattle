@@ -667,9 +667,11 @@ axiom ax : ◌by◌ (Unit {0}) (Unit {0})
 boom : ⊥
 boom = ax.f
 "#;
-    let application = text.replace("F by A by B", "F (by) A (by) B");
-    let errors = findings(&application, "Test", &[]);
-    assert!(errors.is_empty(), "{errors:?}");
+    for call in ["F (by) A (by) B", "F A A B by"] {
+        let application = text.replace("F by A by B", call);
+        let errors = findings(&application, "Test", &[]);
+        assert!(errors.is_empty(), "{call}: {errors:?}");
+    }
     refused_at(text, &[], text.find("by A by B").unwrap(), |why| {
         matches!(
             why,

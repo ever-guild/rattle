@@ -392,9 +392,13 @@ impl<'a, 't> Scoper<'a, 't> {
             let Part(first) = &pattern[usize::from(led)] else {
                 unreachable!()
             };
-            if !(usize::from(led)..items.len())
-                .any(|i| part_at(i).is_some_and(|(text, _)| text == first))
-            {
+            // Reserve at least one item for each hole. In `E x` the
+            // argument cannot start `◌x◌`, even if a later line brings it.
+            let mut positions = 0..items.len();
+            if !pattern.iter().all(|element| match element {
+                Hole => positions.next().is_some(),
+                Part(word) => positions.any(|i| part_at(i).is_some_and(|(text, _)| text == word)),
+            }) {
                 continue;
             }
 
