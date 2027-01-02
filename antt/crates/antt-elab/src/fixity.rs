@@ -62,17 +62,11 @@ pub trait Operators {
 }
 
 /// A closed operator can be an argument only if no prefix, infix or
-/// postfix competes for its first sign. A scope probe also considers
-/// the spelling hidden at the call site.
-pub(crate) fn closed_argument<'a>(
-    ops: &'a impl Operators,
-    part: &str,
-    hidden: Option<&'a [PatElem]>,
-) -> bool {
+/// postfix competes for its first sign.
+fn closed_argument(ops: &impl Operators, part: &str) -> bool {
     let mut starts = ops
         .starting_with(false, part)
         .map(|op| ops.pattern(op))
-        .chain(hidden)
         .peekable();
     starts.peek().is_some()
         && starts.all(|pat| matches!(pat.last(), Some(PatElem::Part(_))))
@@ -336,21 +330,17 @@ fn reader<'a, O: Operators>(
     }
 }
 
-/// Read each internal hole up to its own next part, just as in
-/// `match_pattern`. A part inside another operator belongs to that operator.
-/// Probe in a separate arena so a hidden name never contributes a term.
-pub(crate) fn hidden_parts<O: Operators>(
-    ops: &O,
+/// Resolve the whole sequence with one more candidate. Only its first
+/// written part can escape this arena, never the term built for it.
+pub(crate) fn hidden_use(
+    ops: &impl Operators,
     mut items: Vec<SeqItem>,
-    starts: &[(usize, Span, usize)],
-    rest: &[PatElem],
+    hidden: OpId,
+    span: Span,
     stack: StackBudget,
 ) -> Result<Option<Span>, FixityError> {
-    let Some(&(_, at, _)) = starts.last() else {
-        return Ok(None);
-    };
     let mut scratch = Ast::default();
-    let blank = scratch.push(at, Tm::Tuple(Vec::new()));
+    let blank = scratch.push(span, Tm::Tuple(Vec::new()));
     for item in &mut items {
         match item {
             SeqItem::Operand(tm) | SeqItem::Named(_, tm, _) => *tm = blank,
@@ -362,54 +352,16 @@ pub(crate) fn hidden_parts<O: Operators>(
             _ => {}
         }
     }
-    let mut r = reader(&mut scratch, ops, &items, at, stack);
-    let mut from = 0;
-    'start: for &(first, span, end) in starts.iter().rev() {
-        // A memo entry is valid only within the same enclosing hole.
-        // Leave earlier siblings out of the next search for closing parts.
-        if from + r.items.len() != end {
-            from = first;
-            r.items = &items[from..end];
-            r.memo.clear();
-            r.last_at.take();
-        }
-        r.pos = first + 1 - from;
-        for elem in rest {
-            let PatElem::Part(part) = elem else { continue };
-            if !r.still_to_come(std::slice::from_ref(part)) {
-                continue 'start;
-            }
-            r.stops.push(vec![part.clone()]);
-            let read = r.expr(MIN, None);
-            r.stops.pop();
-            if let Some(e) = r.gave_out {
-                return Err((*e).clone());
-            }
-            if read.is_err() || r.peek_part() != Some(part.as_str()) {
-                continue 'start;
-            }
-            r.pos += 1;
-        }
-        if matches!(rest.last(), Some(PatElem::Hole)) {
-            if !r.next_starts_operand(MIN) {
-                continue;
-            }
-            // A postfix may also have a prefix spelling. That prefix
-            // needs an operand of its own before the enclosing part.
-            if matches!(
-                r.peek(),
-                Some(SeqItem::Part { .. } | SeqItem::Section { .. })
-            ) && r.operand(MIN).is_err()
-            {
-                if let Some(e) = r.gave_out {
-                    return Err((*e).clone());
-                }
-                continue;
-            }
-        }
-        return Ok(Some(span));
+    match resolve_in(&mut scratch, ops, &items, span, stack) {
+        Ok(read) => Ok(read
+            .uses
+            .iter()
+            .filter(|(op, _)| *op == hidden)
+            .filter_map(|(_, parts)| parts.first().copied())
+            .min_by_key(|at| at.start)),
+        Err(e) if e.kind == ScopeErrorKind::Scope => Ok(None),
+        Err(e) => Err(e),
     }
-    Ok(None)
 }
 
 /// The start offsets, sorted, of the parts that end a closed operator when `items` are resolved, `None` standing for an operand at `at`.
@@ -1260,7 +1212,7 @@ impl<O: Operators> Resolver<'_, O> {
                     };
                 }
                 SeqItem::Part { text, .. } => {
-                    if closed_argument(self.t, text, None) {
+                    if closed_argument(self.t, text) {
                         let (arg, _) = self.nud(MIN)?;
                         let span = self.ast.span(head).join(self.ast.span(arg));
                         head = self.ast.push(span, Tm::App(head, Arg::Explicit(arg)));

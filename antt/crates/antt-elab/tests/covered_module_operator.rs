@@ -514,6 +514,147 @@ infix 8 -◌
     }
 }
 
+// Without the import the axiom gives bottom. Below the import the
+// same text admits tt. Check both readings before combining them.
+fn check_later_import(header: &str, ops: &str, name: &str, ty: &str, part: &str) {
+    use antt_elab::matter::scope::Unbound;
+    let modules = [("p", "pub mod Ops\n"), ("p.Ops", ops)];
+    let before = format!("{header}  axiom ax : {ty}\n  boom : ⊥\n  boom = ax\n");
+    let after = format!("  from p.Ops use {name}\n  ok : {ty}\n  ok = tt\n");
+    for text in [&before, &format!("{header}{after}")] {
+        let errors = findings(text, "Test", &modules);
+        assert!(errors.is_empty(), "{text}: {errors:?}");
+    }
+    refused_at(
+        &format!("{before}{after}"),
+        &modules,
+        before.rfind(part).unwrap(),
+        |why| matches!(why, Unbound::OpenedFurtherDown { .. }),
+    );
+}
+
+#[test]
+fn a_hidden_prefix_can_follow_a_sign_that_also_has_a_postfix_reading() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+infixl 6 ◌-◌
+abbrev ◌-◌ : Type 0 → Type 0 → Type 0
+A - B = A
+infixl 6 ◌-
+abbrev ◌- : Type 0 → Type 0
+A - = ⊥
+mod _ where
+  binary : Type 0
+  binary = U - U
+  explicit : Type 0
+  explicit = (U -) - U
+"#;
+    let ops = r#"infix 12 -◌
+abbrev pub -◌ : Type 0 → Type 0
+- A = A
+"#;
+    check_later_import(header, ops, "-◌", "U - - U", "- U");
+}
+
+#[test]
+fn a_hidden_infix_can_take_the_outer_operators_middle_word() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+infixl 7 ◌⊗◌
+abbrev ◌⊗◌ : Type 0 → Type 0 → Type 0
+A ⊗ B = ⊥
+infixl 6 ◌⊢◌
+abbrev ◌⊢◌ : Type 0 → Type 0 → Type 0
+A ⊢ B = B
+infixl 6 ◌⊢◌of◌
+abbrev ◌⊢◌of◌ : Type 0 → Type 0 → Type 0 → Type 0
+A ⊢ B of C = ⊥
+mod _ where
+"#;
+    let ops = r#"infixl 7 ◌⊗◌of◌
+abbrev pub ◌⊗◌of◌ : Type 0 → Type 0 → Type 0 → Type 0
+A ⊗ B of C = Unit {0}
+"#;
+    check_later_import(header, ops, "◌⊗◌of◌", "U ⊢ U ⊗ U of U", "⊗");
+}
+
+#[test]
+fn a_hidden_infix_can_take_the_middle_bar_of_an_enclosing_pair() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+infixl 7 ◌⊗◌
+abbrev ◌⊗◌ : Type 0 → Type 0 → Type 0
+A ⊗ B = ⊥
+abbrev ∣◌∣ : Type 0 → Type 0
+∣ A ∣ = A
+abbrev ∣◌∣◌∣ : Type 0 → Type 0 → Type 0
+∣ A ∣ B ∣ = ⊥
+mod _ where
+"#;
+    let ops = r#"infixl 7 ◌⊗◌∣◌
+abbrev pub ◌⊗◌∣◌ : Type 0 → Type 0 → Type 0 → Type 0
+A ⊗ B ∣ C = Unit {0}
+"#;
+    check_later_import(header, ops, "◌⊗◌∣◌", "∣ U ⊗ U ∣ ⊥ ∣", "⊗");
+}
+
+#[test]
+fn the_longer_visible_operator_keeps_its_middle_word() {
+    let source = r#"data N : Type 0 where
+  z : N
+infixl 5 ◌of◌
+◌of◌ : N → N → N
+x of y = x
+infixl 5 ◌of◌of◌
+◌of◌of◌ : N → N → N → N
+x of y of w = x
+infixl 7 ◌!◌
+◌!◌ : N → N → N
+x ! y = x
+infixl 5 ◌of◌!
+◌of◌! : N → N → N
+x of y ! = go x
+  where
+    go : N → N
+    go y = y of z of y ! z
+"#;
+    let errors = findings(source, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn a_hidden_infix_needs_a_prefix_that_binds_in_its_right_operand() {
+    use antt_elab::matter::scope::Unbound;
+    let loose = r#"data N : Type 0 where
+  z : N
+
+infixl 9 ◌!
+◌! : N → N
+x ! = x
+
+infixl 6 ◌-◌
+◌-◌ : N → N → N
+x - y = x
+
+infix 4 -◌
+-◌ : N → N
+- x = x
+
+infixl 9 ◌!◌
+◌!◌ : N → N → N
+x ! y = go x
+  where
+    go : N → N
+    go y = z ! - y
+"#;
+    let errors = findings(loose, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+    let tight = loose.replace("infix 4", "infix 12");
+    refused_at(&tight, &[], tight.find("! - y").unwrap(), |why| {
+        matches!(why, Unbound::InAWhereBlock { .. })
+    });
+}
+
 #[test]
 fn a_hidden_postfix_leaves_infix_uses_in_scope() {
     use antt_elab::matter::scope::Unbound;

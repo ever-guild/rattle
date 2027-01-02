@@ -314,6 +314,55 @@ fn approved_axiom_identity_survives_formatting_and_detects_operator_dependency_c
 }
 
 #[test]
+fn nested_brackets_with_a_later_import_of_a_long_operator_are_checked() {
+    let work = Work::new();
+    let project = work.0.join("project");
+    std::fs::write(project.join("antt-project.json"), r#"{"name":"p"}"#).expect("project config");
+    std::fs::write(project.join("src/Lib.antt"), "pub mod Ops\npub mod Main\n")
+        .expect("project root");
+    std::fs::write(
+        project.join("src/Ops.antt"),
+        "pub data K : Type 0 where\n  k : K\npub -◌of : K → K\n- x of = x\n",
+    )
+    .expect("long operator module");
+
+    let depth = 2_000;
+    let expression = format!("{} y of u {}", "- ⟦ ".repeat(depth), " ⟧".repeat(depth));
+    let source = format!(
+        r#"data N : Type 0 where
+  z : N
+⟦◌⟧ : N → N
+⟦ x ⟧ = x
+infix 8 -◌
+-◌ : N → N
+- x = x
+infixl 7 ◌of◌
+◌of◌ : N → N → N
+x of y = x
+mod _ where
+  go : N → N → N
+  go y u = {expression}
+  from p.Ops use -◌of
+"#
+    );
+    std::fs::write(project.join("src/Main.antt"), source).expect("deep nested source");
+
+    let out = Command::new(common::antt_program())
+        .current_dir(&project)
+        .env("ANTT_CACHE_DIR", work.0.join("cache"))
+        .env_remove("ANTT_CACHE_DEBUG")
+        .args(["check", "--no-cache", "src/Main.antt"])
+        .output()
+        .expect("antt runs");
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "depth {depth}: {}",
+        output(&out)
+    );
+}
+
+#[test]
 fn hidden_long_operator_preempts_shorter_readings_and_keeps_valid_notation() {
     let work = Work::new();
     let shorter = "infixl 20 ◌⊗◌\nabbrev ◌⊗◌ : Type 0 → Type 0 → Type 0\nA ⊗ B = ⊥\n\ninfixl 30 ◌!\nabbrev ◌! : Type 0 → Type 0\nA ! = A\n\n";
