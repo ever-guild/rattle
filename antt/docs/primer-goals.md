@@ -616,7 +616,7 @@ Also read upward to the `open` lines of those sections.
   - Text that AnTT read, checked and left out of the term is not in the print: a λ binder's annotation in a declared type, an entry of a `simp` list that was not used.
   `antt print --standalone FILE [NAME]` also prints, first, everything that those items mention, directly or indirectly, in an order that turns on names and mentions alone.
   That text is a core file that checks with no elaborator: save it as `X.core.antt` and run `antt check X.core.antt`.
-  An axiom in it wants `--allow-axioms` on that check, also where the project file accepts it.
+  For a user axiom in a standalone core text, pass the approved `NAME=sha256:HEX` with `--allow-axioms`. The check ignores project grants.
   It is accepted by its name alone, a built-in one's too: read what it states, or use `antt-core`.
   A native literal is printed as `\nat 5`, `\string "x"`: a backslash, the extension's name, and the literal as the extension writes it.
   By itself `"x"` would be the name `x` in core text, and `0` an end of the interval.

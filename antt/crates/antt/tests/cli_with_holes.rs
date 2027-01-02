@@ -50,7 +50,7 @@ impl Project {
     fn antt(&self, sub: &str, cache: Option<&str>) -> (Option<i32>, String, String) {
         let mut command = Command::new(common::antt_program());
         command
-            .args([sub, ".", "-j", "1", "--allow-holes"])
+            .args([sub, ".", "-j", "1", "--allow-holes", "--dev-axioms"])
             .current_dir(&self.0)
             .env_remove("ANTT_CACHE_DEBUG");
         match cache {
@@ -134,6 +134,9 @@ fn told_by(doc: &Value) -> Value {
 }
 
 fn speaks_of_trust(line: &str) -> bool {
+    if line.contains("--dev-axioms") {
+        return false;
+    }
     let line = line.to_lowercase();
     [
         "hole",

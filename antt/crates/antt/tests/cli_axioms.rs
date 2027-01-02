@@ -58,7 +58,7 @@ impl Work {
         }
     }
 
-    fn antt(&self, args: &[&str]) -> Output {
+    fn run(&self, args: &[&str]) -> Output {
         Command::new(common::antt_program())
             .current_dir(self.0.join("project"))
             .env("ANTT_CACHE_DIR", self.0.join("cache"))
@@ -66,6 +66,23 @@ impl Work {
             .args(args)
             .output()
             .expect("antt runs")
+    }
+
+    fn antt(&self, args: &[&str]) -> Output {
+        self.run(args)
+    }
+
+    /// Keep historical name-only cases explicit. The policy suite covers
+    /// strict defaults separately.
+    fn dev_antt(&self, args: &[&str]) -> Output {
+        let Some(command @ ("check" | "report" | "interface")) = args.first().copied() else {
+            return self.run(args);
+        };
+        let mut development = Vec::with_capacity(args.len() + 1);
+        development.push(command);
+        development.push("--dev-axioms");
+        development.extend_from_slice(&args[1..]);
+        self.run(&development)
     }
 }
 
@@ -108,7 +125,7 @@ fn a_check_lists_every_axiom_whatever_it_opens() {
             &["check", "--no-cache", "-j", "4", "."],
         ),
     ] {
-        let out = work.antt(args);
+        let out = work.dev_antt(args);
         assert_eq!(
             told(&out),
             wanted,
@@ -118,7 +135,7 @@ fn a_check_lists_every_axiom_whatever_it_opens() {
     }
     // cold, on threads
     std::fs::remove_dir_all(work.0.join("cache")).expect("the cache goes");
-    let out = work.antt(&["check", "-j", "4", "."]);
+    let out = work.dev_antt(&["check", "-j", "4", "."]);
     assert_eq!(
         told(&out),
         wanted,
@@ -152,7 +169,7 @@ fn a_summary_line_counts_the_axioms_that_the_module_declares() {
         &["check", "-j", "1", "."][..],
         &["check", "--no-cache", "-j", "4", "."],
     ] {
-        let cold = work.antt(args);
+        let cold = work.dev_antt(args);
         assert!(
             summary_of(&cold, base).starts_with(&format!("2{ELABORATED}, 1 axiom")),
             "{}",
@@ -165,7 +182,7 @@ fn a_summary_line_counts_the_axioms_that_the_module_declares() {
         );
         assert!(!summary_of(&cold, over).contains("axiom"));
     }
-    let unopened = work.antt(&["check", "-j", "1", "."]);
+    let unopened = work.dev_antt(&["check", "-j", "1", "."]);
     let said = summary_of(&unopened, base);
     assert!(
         said.starts_with("2 declaration(s) admitted, 1 axiom (unchanged since")
@@ -183,7 +200,7 @@ fn a_summary_line_counts_the_axioms_that_the_module_declares() {
         over,
         "from low.Base use Two, given\n\npub over : Two\nover = given\n\npub again : Two\nagain = over\n",
     )]);
-    let said = summary_of(&work.antt(&["check", "-j", "1", "."]), base);
+    let said = summary_of(&work.dev_antt(&["check", "-j", "1", "."]), base);
     assert!(
         said.starts_with("2 declaration(s) admitted, 1 axiom (unchanged since")
             && said.contains("loaded from the cache"),
@@ -191,7 +208,7 @@ fn a_summary_line_counts_the_axioms_that_the_module_declares() {
     );
     // a file by itself, cold and warm
     for _ in 0..2 {
-        let said = summary_of(&work.antt(&["check", uses]), uses);
+        let said = summary_of(&work.dev_antt(&["check", uses]), uses);
         assert!(
             said.starts_with(&format!("1{ELABORATED}, 2 axioms")),
             "{said}"
@@ -204,12 +221,12 @@ fn a_summary_line_counts_the_axioms_that_the_module_declares() {
 #[test]
 fn a_files_check_and_its_report() {
     let work = Work::new("file");
-    let out = work.antt(&["check", "top/src/Use.antt"]);
+    let out = work.dev_antt(&["check", "top/src/Use.antt"]);
     let (status, lines) = told(&out);
     assert_eq!(status, Some(0));
     assert_eq!(lines[1..], ["axiom: low.Base.given", "axiom: top.Use.own"]);
     for warm in [false, true] {
-        let out = work.antt(&["report", "top/src/Use.antt"]);
+        let out = work.dev_antt(&["report", "top/src/Use.antt"]);
         assert_eq!(out.status.code(), Some(0), "warm: {warm}");
         let doc: serde_json::Value = serde_json::from_slice(&out.stdout).expect("JSON");
         assert_eq!(doc["verdict"], "accepted:with-axioms");
@@ -304,7 +321,7 @@ fn what_a_library_rests_on_follows_the_bodies_below_it() {
         let threads = if k % 2 == 0 { "1" } else { "4" };
         for cache in [&[][..], &[], &[], &["--no-cache"]] {
             let run =
-                |command| work.antt(&[&[command, "-j", threads], cache, &["top/src"]].concat());
+                |command| work.dev_antt(&[&[command, "-j", threads], cache, &["top/src"]].concat());
             let (status, lines) = told(&run("check"));
             let listed: Vec<&str> = (lines.iter())
                 .filter_map(|l| l.strip_prefix("axiom: "))
@@ -350,7 +367,7 @@ fn a_hole_is_still_refused_and_nf_says_what_it_rests_on() {
         "top/src/Free.antt",
         "from low.Base use Two, proved\n\npub free : Two\nfree = ?\n",
     )]);
-    let (status, lines) = told(&work.antt(&["check", "-j", "1", "."]));
+    let (status, lines) = told(&work.dev_antt(&["check", "-j", "1", "."]));
     assert_eq!(status, Some(1));
     assert_eq!(lines[1..], ["axiom: low.Base.given", "axiom: top.Use.own"]);
 }
@@ -375,7 +392,9 @@ fn answers_are_of_the_declaration_that_was_named() {
     let [_, note] = asked("nf", "low.Over.over");
     assert!(note.contains("this answer rests on 1 axiom(s)"), "{note}");
     let holed = format!("{free}\nboth : Two × Two\nboth = (given, ?)\n");
-    let idle = || said(&["check", "--allow-holes", "app"])[1].contains("take it off the list");
+    let idle = || {
+        said(&["check", "--dev-axioms", "--allow-holes", "app"])[1].contains("take it off the list")
+    };
     assert!(idle());
     work.write(&[("app/src/Free.antt", &holed)]);
     assert!(!idle());
@@ -478,7 +497,7 @@ fn what_hangs_on_an_axiom_follows_when_it_becomes_one_or_ceases_to_be() {
                 continue;
             }
             let run = |more: &[&str]| {
-                work.antt(&[&["check", "-j", threads], flags, more, &["."]].concat())
+                work.dev_antt(&[&["check", "-j", threads], flags, more, &["."]].concat())
             };
             let (warm, fresh) = (run(&[]), run(&["--no-cache"]));
             assert_eq!(warm.status.code(), fresh.status.code(), "{f} {flags:?}");
@@ -530,7 +549,7 @@ fn cached(work: &Work) -> std::collections::BTreeMap<PathBuf, Vec<u8>> {
 #[test]
 fn an_axiom_that_is_taken_off_the_list_refuses_the_next_check_from_the_cache() {
     let work = Work::new("taken-off");
-    let check = |more: &[&str]| work.antt(&[&["check", "-j", "1"], more, &["."]].concat());
+    let check = |more: &[&str]| work.dev_antt(&[&["check", "-j", "1"], more, &["."]].concat());
     for _ in 0..2 {
         assert_eq!(check(&[]).status.code(), Some(0));
     }
@@ -543,7 +562,7 @@ fn an_axiom_that_is_taken_off_the_list_refuses_the_next_check_from_the_cache() {
         refusals(&warm),
         [
             "./antt-project.json: AxiomNotAccepted: this check does not accept the axiom `low.Base.given`, which the modules `low.Base`, `low.Over` and `top.Use` \
-             declare or rest on. To accept it, add \"low.Base.given\" to the list \"axioms\" at the top of antt-project.json, or pass `--allow-axioms low.Base.given` to `antt check`"
+             declare or rest on. Review the statement and its dependencies. Add \"low.Base.given=sha256:HEX\" to \"axioms\" in antt-project.json or pass `--allow-axioms low.Base.given=sha256:HEX` to `antt check`"
         ]
     );
     assert_eq!(refusals(&warm), refusals(&cold));
@@ -554,7 +573,14 @@ fn an_axiom_that_is_taken_off_the_list_refuses_the_next_check_from_the_cache() {
             && !said.contains("not admitted in full"),
         "{said}"
     );
-    let doc = work.antt(&["report", "."]).stdout;
+    let strict_doc = work.antt(&["report", "."]).stdout;
+    let strict_doc: serde_json::Value = serde_json::from_slice(&strict_doc).expect("JSON");
+    assert_eq!(strict_doc["verdict"], "rejected:user");
+    assert_eq!(
+        strict_doc["axioms_not_accepted"],
+        serde_json::json!(["low.Base.given", "top.Use.own"])
+    );
+    let doc = work.dev_antt(&["report", "."]).stdout;
     let doc: serde_json::Value = serde_json::from_slice(&doc).expect("JSON");
     assert_eq!(doc["verdict"], "rejected:user");
     assert_eq!(
@@ -587,7 +613,12 @@ fn a_file_and_the_list() {
     ]);
     let out = work.antt(&["check", "top/src/Use.antt"]);
     let begins: Vec<String> = (refusals(&out).iter())
-        .map(|l| l.split(". To accept").next().unwrap_or(l).to_string())
+        .map(|l| {
+            l.split(". Review the statement")
+                .next()
+                .unwrap_or(l)
+                .to_string()
+        })
         .collect();
     assert_eq!(out.status.code(), Some(1));
     assert_eq!(
@@ -597,13 +628,18 @@ fn a_file_and_the_list() {
             "top/src/Use.antt:7:7: AxiomNotAccepted: this check does not accept the axiom `top.Use.own`",
         ]
     );
-    let status = |args: &[&str]| work.antt(args).status.code();
-    assert_eq!(status(&["check", "top/src/Free.antt"]), Some(0));
-    assert_eq!(status(&["check", "low"]), Some(0));
-    assert_eq!(status(&["nf", "top/src/Use.antt", "uses"]), Some(0));
+    assert_eq!(
+        work.antt(&["check", "top/src/Free.antt"]).status.code(),
+        Some(0)
+    );
+    assert_eq!(work.dev_antt(&["check", "low"]).status.code(), Some(0));
+    assert_eq!(
+        work.antt(&["nf", "top/src/Use.antt", "uses"]).status.code(),
+        Some(0)
+    );
     let more = listing(r#"["low.Base.given","top.Use.own","low.Base.gone"]"#);
     work.write(&[("antt-project.json", &more)]);
-    let out = work.antt(&["check", "."]);
+    let out = work.dev_antt(&["check", "."]);
     assert_eq!(out.status.code(), Some(0));
     assert!(
         matches!(&refusals(&out)[..], [one] if one.contains("lists \"low.Base.gone\"")),
@@ -611,7 +647,7 @@ fn a_file_and_the_list() {
         refusals(&out)
     );
     work.write(&[("antt-project.json", &listing(r#""low.Base.given""#))]);
-    assert_eq!(status(&["check", "."]), Some(2));
+    assert_eq!(work.antt(&["check", "."]).status.code(), Some(2));
 }
 
 /// A goal shows a built-in axiom by its path in a file that has no `use` line for it. That text reads back. What it states then rests on the axiom, cold and
@@ -687,19 +723,60 @@ fn a_pin_survives_warm_directory_checks_and_an_edit_to_the_importer() {
     }
 }
 
-/// A core file: `antt check` lists its axioms, and passes if the flag names them all. `antt print` writes a text that checks and prints the same.
+/// A core file lists its assumptions. Custom names need the explicit development flag; `antt print` writes a text that checks and prints the same.
+#[test]
+fn a_core_file_requires_a_matching_pin_even_beside_a_bare_name() {
+    let work = Work::new("core-pins");
+    work.write(&[("a.core.antt", "axiom A : Type 1\n")]);
+    let read = work.antt(&["check", "a.core.antt"]);
+    let text = String::from_utf8_lossy(&read.stderr);
+    assert_eq!(read.status.code(), Some(1), "{text}");
+    let pin = text
+        .lines()
+        .find_map(|line| line.strip_prefix("Current axiom pin: "))
+        .expect("an independent export of the core axiom");
+    let digest = pin.strip_prefix("A=sha256:").expect("the declared name");
+    assert_eq!(digest.len(), 64);
+    let check = |approval: &str, code| {
+        let args = ["check", "--allow-axioms", approval, "a.core.antt"];
+        let out = if approval.split(',').any(|entry| !entry.contains('=')) {
+            work.dev_antt(&args)
+        } else {
+            work.antt(&args)
+        };
+        assert_eq!(out.status.code(), Some(code), "{approval}: {out:?}");
+        if code != 0 {
+            let why = String::from_utf8_lossy(&out.stderr);
+            assert!(why.contains("Axiom pin mismatch for A"), "{why}");
+        }
+    };
+    let wrong = format!("A=sha256:{}", "0".repeat(64));
+    check(pin, 0);
+    check(&format!("A={}", digest.to_ascii_uppercase()), 0);
+    check(&format!("{wrong},{pin}"), 0);
+    check(&format!("A,{wrong}"), 1);
+    check(&format!("{wrong},A"), 1);
+    work.write(&[("a.core.antt", "axiom A : Type 0\n")]);
+    check(pin, 1);
+    check(&format!("{pin},A"), 1);
+}
+
 #[test]
 fn a_core_file_lists_its_axioms_and_its_print_reads_back() {
     let work = Work::new("core");
     let text = "axiom A : Type 1\n\naxiom pick {α} : (X : Type α) → X → X\n\nuses : A → A\nuses = λ a. (pick {1}) A a\n";
     work.write(&[("a.core.antt", text)]);
-    let out = work.antt(&["check", "--allow-axioms", "A", "a.core.antt"]);
+    let out = work.dev_antt(&["check", "--allow-axioms", "A", "a.core.antt"]);
     assert_eq!((out.status.code(), refusals(&out).len()), (Some(1), 1));
-    let out = work.antt(&["check", "--allow-axioms", "A,pick", "a.core.antt"]);
+    let out = work.dev_antt(&["check", "--allow-axioms", "A,pick", "a.core.antt"]);
     let said = String::from_utf8_lossy(&out.stderr).into_owned();
     assert_eq!(out.status.code(), Some(0), "{said}");
+    let lines = said
+        .lines()
+        .filter(|line| line.starts_with("a.core.antt:"))
+        .collect::<Vec<_>>();
     assert_eq!(
-        said.lines().collect::<Vec<_>>(),
+        lines,
         [
             "a.core.antt: it declares 2 axioms, which nothing proves:",
             "a.core.antt: axiom: A",
@@ -707,7 +784,7 @@ fn a_core_file_lists_its_axioms_and_its_print_reads_back() {
         ]
     );
     let bad = format!("A,pick,A={}", "0".repeat(64));
-    let refused = work.antt(&["check", "--allow-axioms", &bad, "a.core.antt"]);
+    let refused = work.dev_antt(&["check", "--allow-axioms", &bad, "a.core.antt"]);
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     let err = String::from_utf8_lossy(&refused.stderr);
     let pin = err
@@ -715,7 +792,7 @@ fn a_core_file_lists_its_axioms_and_its_print_reads_back() {
         .find_map(|line| line.strip_prefix("Current axiom pin: "))
         .expect("pin");
     let good = format!("pick,{pin}");
-    let pinned = work.antt(&["check", "--allow-axioms", &good, "a.core.antt"]);
+    let pinned = work.dev_antt(&["check", "--allow-axioms", &good, "a.core.antt"]);
     assert_eq!(pinned.status.code(), Some(0), "{pinned:?}");
     let printed = work.antt(&["print", "a.core.antt"]).stdout;
     let printed = String::from_utf8(printed).expect("a text");
@@ -724,7 +801,7 @@ fn a_core_file_lists_its_axioms_and_its_print_reads_back() {
         "{printed}"
     );
     work.write(&[("b.core.antt", &printed)]);
-    let again = work.antt(&["check", "--allow-axioms", "A,pick", "b.core.antt"]);
+    let again = work.dev_antt(&["check", "--allow-axioms", "A,pick", "b.core.antt"]);
     assert_eq!(again.status.code(), Some(0));
     assert_eq!(
         String::from_utf8_lossy(&work.antt(&["print", "b.core.antt"]).stdout),
@@ -996,7 +1073,7 @@ fn public_children_pass_on_axioms_in_applied_arguments() {
                     "{out:?}"
                 );
             }
-            let allowed = work.antt(&["check", "--allow-axioms", "dep.Ax.ax", path]);
+            let allowed = work.dev_antt(&["check", "--allow-axioms", "dep.Ax.ax", path]);
             assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
         }
     }
@@ -1070,10 +1147,10 @@ fn facade_keeps_children_that_import_it() {
     let report = work.antt(&["report", path]);
     let doc: serde_json::Value = serde_json::from_slice(&report.stdout).unwrap();
     assert!(doc["axiom_digests"]["app.Dep.Ax.b"].is_string());
-    let allowed = work.antt(&["check", "--allow-axioms", "app.Dep.Ax.b", path]);
+    let allowed = work.dev_antt(&["check", "--allow-axioms", "app.Dep.Ax.b", path]);
     assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
     work.write(&[("app/src/Dep/Lib.antt", "use app.Fac\npub mod Ax\n")]);
-    let cycle = work.antt(&["check", "--allow-axioms", "app.Dep.Ax.b", path]);
+    let cycle = work.dev_antt(&["check", "--allow-axioms", "app.Dep.Ax.b", path]);
     assert_eq!(cycle.status.code(), Some(1), "{cycle:?}");
     assert!(
         String::from_utf8_lossy(&cycle.stdout)
@@ -1144,7 +1221,7 @@ fn facade_checks_source_and_interface_children_alike() {
     assert_eq!(refused.status.code(), Some(1), "{refused:?}");
     assert!(!work.0.join("project/app.iantt").exists());
     for name in ["app", "dep"] {
-        let out = work.antt(&[
+        let out = work.dev_antt(&[
             "interface",
             "--allow-axioms",
             "dep.Ax.b",
@@ -1182,7 +1259,7 @@ fn facade_checks_source_and_interface_children_alike() {
                 "{out:?}"
             );
         }
-        let allowed = work.antt(&["check", "--interfaces", "--allow-axioms", "dep.Ax.b", path]);
+        let allowed = work.dev_antt(&["check", "--interfaces", "--allow-axioms", "dep.Ax.b", path]);
         assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
         let report = work.antt(&["report", "--interfaces", path]);
         let doc: serde_json::Value = serde_json::from_slice(&report.stdout).expect("report");
@@ -1227,7 +1304,7 @@ fn facade_reports_the_failing_child() {
     ] {
         work.write(&[("dep/src/Bad.antt", src)]);
         for path in ["app/src", "app", "app/src/Fac.antt"] {
-            let out = work.antt(&["check", "--no-cache", "--allow-axioms", "dep.Ax.b", path]);
+            let out = work.dev_antt(&["check", "--no-cache", "--allow-axioms", "dep.Ax.b", path]);
             assert_eq!(out.status.code(), Some(1), "{src} {path}: {out:?}");
             assert!(
                 String::from_utf8_lossy(&out.stdout).contains("Bad.antt:"),
@@ -1359,7 +1436,8 @@ fn interface_child_remounted_by_reader() {
                     String::from_utf8_lossy(&out.stderr).contains("c.b"),
                     "{out:?}"
                 );
-                let allowed = work.antt(&["check", "--interfaces", "--allow-axioms", "c.b", path]);
+                let allowed =
+                    work.dev_antt(&["check", "--interfaces", "--allow-axioms", "c.b", path]);
                 assert_eq!(allowed.status.code(), Some(0), "{allowed:?}");
             }
         }

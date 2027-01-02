@@ -87,7 +87,7 @@ fn no_library_is_mounted_where_a_text_may_lie_out_of_sight() {
     room.write("l/src/A/W.antt", UNIT);
     let ax = "from l.A.W use T\n\naxiom pub ax : T\n\nboom : ⊥\nboom = ax\n";
     room.write("l/src/Ax.antt", ax);
-    let check = ["check", "l/src/Ax.antt"];
+    let check = ["check", "--dev-axioms", "l/src/Ax.antt"];
     room.is(&check, 1, "where a module lies too");
     room.closed("l/src/A", || {
         room.is(&check, 1, "l/src/A/W:");
@@ -109,7 +109,7 @@ fn no_library_is_mounted_below_a_header_that_does_not_parse() {
     room.write("t/antt-project.json", project);
     let boom = "axiom pub ax : q.A.W.T\n\nboom : ⊥\nboom = ax\n";
     room.write("t/src/Lib.antt", boom);
-    let check = ["check", "t/src/Lib.antt"];
+    let check = ["check", "--dev-axioms", "t/src/Lib.antt"];
     room.write("q/src/A.antt", "pub mod W\n");
     room.is(&check, 1, "declares a child too");
     // (a header is read up to the first line that is none, so the `mod` line may go unread)
@@ -138,9 +138,13 @@ fn no_interface_stands_for_a_text_that_may_lie_out_of_sight() {
     room.write("i/src/Lib.antt", boom);
     room.write("i/src/A.antt", "pub mod W\n");
     room.write("i/src/A/W/Lib.antt", EMPTY);
-    room.is(&["interface", "i/src/A/W", "i/src/A/W.iantt"], 0, "");
+    room.is(
+        &["interface", "--dev-axioms", "i/src/A/W", "i/src/A/W.iantt"],
+        0,
+        "",
+    );
     room.write("i/src/A/W/Lib.antt", UNIT);
-    let check = ["check", "--interfaces", "i/src/Lib.antt"];
+    let check = ["check", "--dev-axioms", "--interfaces", "i/src/Lib.antt"];
     room.is(&check, 1, "TypeMismatch");
     room.closed("i/src/A/W", || room.is(&check, 2, "i/src/A/W/Lib.antt:"));
 }

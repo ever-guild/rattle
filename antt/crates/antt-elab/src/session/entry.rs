@@ -519,6 +519,8 @@ pub enum DeclaredKind {
 
 /// A finished module.
 pub struct Finished {
+    /// The caller's axiom authorization policy for this entry check.
+    pub axiom_mode: super::AxiomMode,
     /// the module's report: its declarations by place in the text, as a file's are, and that text
     pub report: ModuleReport,
     /// the reports of the modules its imports reach, dependencies first
@@ -4588,6 +4590,7 @@ impl<'t> Entry<'t> {
         } = admit;
         decls.sort_by_key(|d| d.span.start);
         let mut finished = Finished {
+            axiom_mode: accepted.mode(),
             #[cfg(test)]
             records: recording.map_or(Vec::new(), |(_, done)| done),
             report: ModuleReport {

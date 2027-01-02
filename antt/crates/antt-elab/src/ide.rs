@@ -402,6 +402,7 @@ impl FrontEnd for Surface {
 
 /// Everything precomputed from one check of the file, as [`session::try_check_with`] makes it; the answers are plain data, unless the session is kept.
 pub struct SurfaceAnalysis {
+    axiom_mode: session::AxiomMode,
     tokens: Vec<Token>,
     /// the text whose types were recorded, if not all were
     typed: Option<Span>,
@@ -932,6 +933,7 @@ fn analyze_in(
     (enablers, keeps, at): (Option<&session::Enablers>, bool, Option<(Span, bool)>),
 ) -> SurfaceAnalysis {
     let (stack, arena) = (opts.limits.stack, opts.limits.arena_capacity());
+    let axiom_mode = opts.axioms.mode();
     let (whole_types, natives) = (opts.whole_types, opts.natives);
     let visible = |s: Span| antt_ide::Span::visible(text, s.start as usize, s.end as usize);
     let (project, found) = located(path, stack, resolver);
@@ -972,13 +974,13 @@ fn analyze_in(
                 session::SessionRefused::Arena(r) => antt_text::not_analyzed(r.arena, &r.why),
                 not_apart @ session::SessionRefused::NotApart(_) => not_apart.to_string(),
             };
-            return SurfaceAnalysis::only(text, message, project);
+            return SurfaceAnalysis::only(text, message, project, axiom_mode);
         }
         // (the arena can fill outside any declaration's elaboration, while an import's cache file
         // loads, say: that unwinds past the session, and the file's one answer is why)
         Err(limit) => {
             let message = antt_text::analysis_stopped(&limit, arena);
-            return SurfaceAnalysis::only(text, message, project);
+            return SurfaceAnalysis::only(text, message, project, axiom_mode);
         }
     };
     #[cfg(test)]
@@ -993,6 +995,7 @@ fn analyze_in(
         })
         .collect();
     let not_accepted = crate::report::axioms_not_accepted_in(&checked);
+    let axiom_mode = checked.axiom_mode;
     let session::Checked {
         info,
         decls,
@@ -1818,6 +1821,7 @@ fn analyze_in(
         })
     });
     SurfaceAnalysis {
+        axiom_mode,
         tokens,
         typed,
         untyped: untyped.unwrap_or_default(),
@@ -1859,10 +1863,21 @@ fn analyze_in(
 }
 
 impl SurfaceAnalysis {
+    /// The caller's axiom authorization policy for this analysis.
+    pub fn axiom_mode(&self) -> session::AxiomMode {
+        self.axiom_mode
+    }
+
     /// The analysis that could not begin or could not go on: one `ResourceLimit` diagnostic at the
     /// top of the text saying why, and no other answers ([`Analysis::refused`] says the same).
-    fn only(text: &str, message: String, project: Option<Located>) -> SurfaceAnalysis {
+    fn only(
+        text: &str,
+        message: String,
+        project: Option<Located>,
+        axiom_mode: session::AxiomMode,
+    ) -> SurfaceAnalysis {
         SurfaceAnalysis {
+            axiom_mode,
             tokens: Vec::new(),
             typed: None,
             untyped: Vec::new(),

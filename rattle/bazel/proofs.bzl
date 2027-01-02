@@ -291,7 +291,7 @@ def prove_and_compile(ctx, proof, options, bodies, other_inputs = [], other_outp
     return _run_step(ctx, "verdict", options + _processor(ctx) + hints + [file.path for file in theorems], bodies + theorems + other_inputs, other_outputs)
 
 PROOF_ATTRIBUTES = CHECKED_ATTRIBUTES | {
-    "axioms": attr.string_list(doc = "The axioms that its specs and proofs may use: `Prim.Axiom.lem`, `Prim.Axiom.ac` or those of its logic's libraries. It needs all that its dependencies list."),
+    "axioms": attr.string_list(doc = "The axioms its specs and proofs may use. List `Prim.Axiom.lem` and `Prim.Axiom.ac` by name and user axioms as `NAME=sha256:HEX`. Include each dependency's pins."),
     "logic": attr.label(doc = "A rattle_logic, if its specs or proofs import other antt libraries. It needs all that its dependencies add.", default = "//bazel:checked_logic", providers = [LogicInfo]),
     "needs_type_depth": attr.int(doc = "Its theorem holds for every `max_type_depth` from this one up. It is proved at this depth, so its constants and futures have to fit. By default that is the build's.", default = -1),
     "proofs": attr.label_list(doc = "The files of its proofs/.", allow_files = [".antt"]),
@@ -337,7 +337,7 @@ def rattle_logic(name, libraries, base = None, axioms = [], visibility = None, t
       name: the target's name.
       libraries: each antt_library with its name, after those that it imports.
       base: another rattle_logic, which these add to.
-      axioms: the whole name of each axiom that they declare or use. A crate still has to list those that it uses.
+      axioms: the built-in names and user axiom pins of these libraries. Each crate lists the ones it uses.
       visibility: Bazel's visibility.
     """
     sources, checked = Label("//bazel:linux_logic"), Label("//bazel:checked_linux_logic")

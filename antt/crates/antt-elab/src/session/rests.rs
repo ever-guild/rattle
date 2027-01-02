@@ -48,15 +48,51 @@ impl ListedAxiom {
     }
 }
 
-/// Format a 32-byte SHA-256 digest as 64 lowercase hexadecimal characters.
-fn hex_digest(bytes: &[u8; 32]) -> String {
-    const HEX: &[u8; 16] = b"0123456789abcdef";
-    let mut out = String::with_capacity(64);
-    for &b in bytes {
-        out.push(HEX[(b >> 4) as usize] as char);
-        out.push(HEX[(b & 0x0f) as usize] as char);
-    }
-    out
+/// The meaning of an approval changes when the set of checked inputs changes.
+pub const AXIOM_DOMAIN: &str = "antt-axiom-v3";
+
+/// One checked declaration in a statement's dependency closure.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AxiomItem {
+    pub name: String,
+    pub term: String,
+    pub kind: &'static str,
+    /// As in `antt-core --hashes`. A definition has its interface and body
+    /// hashes in that order. A data type or record has one declaration hash.
+    pub content_hashes: Vec<String>,
+}
+
+/// The statement and ordered kernel items behind a pin. The report carries
+/// these values for review. The checker compares the separately supplied pin.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AxiomStatement {
+    pub canonical_type: String,
+    pub statement_hash: String,
+    /// The axiom and its dependencies in the order used for the pin.
+    pub items: Vec<AxiomItem>,
+    pub native_extensions: Vec<String>,
+    pub plugins: Vec<String>,
+}
+
+/// The exact inputs of [`axiom_digest`] and their digest. An omitted body or
+/// a term that exceeds the printing limit leaves no statement to approve.
+pub fn axiom_statement(
+    globals: &Globals,
+    whole_name: &str,
+    native_extensions: &[&str],
+    plugins: &[&str],
+    stack: antt_terms::StackBudget,
+) -> Option<(String, AxiomStatement)> {
+    let mut statement = AxiomStatement::default();
+    let digest = digest_of_statement(
+        globals,
+        whole_name,
+        native_extensions,
+        plugins,
+        stack,
+        Some(&mut statement),
+    )?;
+    Some((digest, statement))
 }
 
 /// Cryptographic SHA-256 digest (64 lowercase hex characters) of an axiom's fully elaborated kernel
@@ -67,11 +103,6 @@ fn hex_digest(bytes: &[u8; 32]) -> String {
 /// operator visibility, or referenced definitions / unfold targets / data types / records), enabled
 /// native extensions, or registered plugin roots produces a different digest. Returns `None` if `whole_name`
 /// is not an assumed definition in `globals` or if any referenced item cannot be printed within `stack`.
-#[expect(
-    clippy::disallowed_methods,
-    clippy::disallowed_fields,
-    reason = "asked when settling axiom authorization against the kernel's elaborated proposition"
-)]
 pub fn axiom_digest(
     globals: &Globals,
     whole_name: &str,
@@ -79,10 +110,34 @@ pub fn axiom_digest(
     plugins: &[&str],
     stack: antt_terms::StackBudget,
 ) -> Option<String> {
+    digest_of_statement(globals, whole_name, native_extensions, plugins, stack, None)
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    clippy::disallowed_fields,
+    reason = "asked when settling axiom authorization against the kernel's elaborated proposition"
+)]
+fn digest_of_statement(
+    globals: &Globals,
+    whole_name: &str,
+    native_extensions: &[&str],
+    plugins: &[&str],
+    stack: antt_terms::StackBudget,
+    mut report: Option<&mut AxiomStatement>,
+) -> Option<String> {
     use antt_terms::globals::ItemRef;
+    use antt_text::digest::Hashed;
     let is_axiom =
         |id: &antt_terms::syntax::DefId| globals.def(*id).is_some_and(|it| it.body.is_assumed());
     let def_id = globals.lookup(whole_name).filter(is_axiom)?;
+    let ty = globals.def(def_id)?.ty;
+    let canonical_type = antt_text::session::print_def_term(globals, def_id, ty, stack).ok()?;
+    let statement = antt_text::digest::hash_term(globals.terms(), globals, ty);
+    if let Some(record) = &mut report {
+        record.canonical_type = canonical_type;
+        record.statement_hash = statement.to_hex();
+    }
     let root = ItemRef::Def(def_id);
     let mut seen = Set::new();
     let mut work = vec![root];
@@ -98,26 +153,51 @@ pub fn axiom_digest(
             }
         }
     }
-    closure.sort_by(|a, b| a.0.cmp(&b.0));
+    let kind = |item: ItemRef| match item {
+        ItemRef::Def(_) => "definition",
+        ItemRef::Data(_) => "data",
+        ItemRef::Record(_) => "record",
+    };
+    closure.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| kind(a.1).cmp(kind(b.1))));
     let mut sum = Sha256::new();
-    sum.str("antt-axiom-v2\0");
+    sum.str(AXIOM_DOMAIN);
     sum.str(whole_name);
-    sum.bytes(&[0]);
+    sum.digest_in(&statement);
+    sum.u64(closure.len() as u64);
     for (name, item) in closure {
-        if let ItemRef::Def(d) = item
-            && globals
-                .def(d)
-                .is_some_and(|def| def.body == antt_terms::globals::DefBody::Withheld)
-        {
-            return None;
-        }
-        let printed = antt_text::session::print_items(globals, &[item], stack).ok()?;
+        // Ask for the same structural hashes as the standalone kernel.
+        // The printer still has to produce a complete record for review.
+        let (first, body) = match item {
+            ItemRef::Def(d) => {
+                if globals.def(d)?.body == antt_terms::globals::DefBody::Withheld {
+                    return None;
+                }
+                (globals.iface_hash(d)?, Some(globals.body_hash(d)?))
+            }
+            ItemRef::Data(d) => (globals.data_hash(d)?, None),
+            ItemRef::Record(r) => (globals.record_hash(r)?, None),
+        };
+        let term = antt_text::session::print_items(globals, &[item], stack).ok()?;
+        let kind = kind(item);
         sum.str(&name);
-        sum.bytes(&[0]);
-        sum.str(&printed);
-        sum.bytes(&[0]);
+        sum.str(kind);
+        sum.digest_in(&first);
+        if let Some(hash) = &body {
+            sum.digest_in(hash);
+        }
+        if let Some(record) = &mut report {
+            let mut content_hashes = vec![first.to_hex()];
+            if let Some(hash) = body {
+                content_hashes.push(hash.to_hex());
+            }
+            record.items.push(AxiomItem {
+                name,
+                term,
+                kind,
+                content_hashes,
+            });
+        }
     }
-    sum.bytes(&[1]);
     let mut natives: Vec<String> = native_extensions.iter().map(|s| (*s).to_string()).collect();
     natives.extend(
         globals
@@ -128,19 +208,22 @@ pub fn axiom_digest(
     );
     natives.sort();
     natives.dedup();
+    sum.u64(natives.len() as u64);
     for ext in &natives {
         sum.str(ext);
-        sum.bytes(&[0]);
     }
-    sum.bytes(&[1]);
     let mut sorted_plugins: Vec<&str> = plugins.to_vec();
     sorted_plugins.sort_unstable();
     sorted_plugins.dedup();
-    for plugin in sorted_plugins {
+    sum.u64(sorted_plugins.len() as u64);
+    for plugin in &sorted_plugins {
         sum.str(plugin);
-        sum.bytes(&[0]);
     }
-    Some(hex_digest(&sum.finish().0))
+    if let Some(record) = report {
+        record.native_extensions = natives;
+        record.plugins = sorted_plugins.into_iter().map(String::from).collect();
+    }
+    Some(sum.finish().to_hex())
 }
 
 /// The axioms that `modules` declare and those that they rest on ([`ModuleReport::rests_on`]), sorted, each once: what

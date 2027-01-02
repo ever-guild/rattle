@@ -190,7 +190,7 @@ Prefer the native one. Match on `zero` and `suc n` in both. Write an index as `s
 | `variable`, `section` | `mod _ {A : Type 0} (f : A → A) where`, indented |
 | `termination_by` | structural recursion only: add fuel, or `WellFounded.fix` |
 | `example`, `theorem`, `def` | a named signature, then clauses |
-| `postulate` | `axiom`, refused unless the project lists it under `"axioms"` |
+| `postulate` | `axiom`. [Review its type, dependencies and profile](../../antt/docs/tooling.md#--allow-axioms-and-the-key-axioms-as-built). Pin user axioms as `NAME=sha256:HEX` only after approval. Keep `--dev-axioms` out of release checks |
 
 Slips that AnTT may accept with another meaning:
 

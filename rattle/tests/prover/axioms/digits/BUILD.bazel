@@ -2,16 +2,14 @@
 # SPDX-License-Identifier: Apache-2.0
 
 load("//bazel:rules.bzl", "rattle_library", "rattle_test")
+load("//tests/prover/axioms:pins.bzl", "DIGITS", "DIGITS_TEST")
 
 # Its logic also has choice, which it doesn't use.
-AXIOMS = [
-    "Postulates.digit",
-    "Prim.Axiom.lem",
-]
+AXIOMS = ["Prim.Axiom.lem"]
 
 rattle_library(
     name = "digits",
-    axioms = AXIOMS,
+    axioms = DIGITS + AXIOMS,
     logic = "//tests/prover/axioms:logic",
     visibility = ["//tests/prover/axioms:__subpackages__"],
 )
@@ -19,7 +17,7 @@ rattle_library(
 rattle_test(
     name = "digits_test",
     size = "small",
-    axioms = AXIOMS,
+    axioms = DIGITS_TEST + AXIOMS,
     crate = ":digits",
     logic = "//tests/prover/axioms:logic",
 )

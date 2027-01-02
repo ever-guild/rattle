@@ -2875,8 +2875,13 @@ fn laid_out(tag: &str, name: &str, files: &[(&str, &str)]) -> std::path::PathBuf
     let dir = std::env::temp_dir().join(format!("antt-ide-globs-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).expect("a folder is made");
-    // (the axiom of [`MARKED`], which a glob passes on)
-    let project = format!(r#"{{"axioms": ["m.F.Inner.given"], "name": "{name}"}}"#);
+    // Only MARKED passes an axiom through the glob. Its statement is `given : Type 1`.
+    let project = if files == MARKED {
+        let pin = "8df1217733d81f7e3a46f5343efb553da1fd517c603646c18a64df80ec5efbb7";
+        format!(r#"{{"axioms": ["m.F.Inner.given=sha256:{pin}"], "name": "{name}"}}"#)
+    } else {
+        format!(r#"{{"name": "{name}"}}"#)
+    };
     std::fs::write(dir.join(crate::project::PROJECT_FILE), project).expect("written");
     for (file, text) in files {
         let path = dir.join(format!("src/{file}.antt"));
