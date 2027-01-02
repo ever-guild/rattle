@@ -253,6 +253,9 @@ struct Frame<'a> {
     blocks: TextMap<&'a str, usize>,
     /// [`Frames::below`]
     below: layers::Below<'a>,
+    /// Operator names among `below`, by their first written part. A line
+    /// that has already been read no longer covers the name.
+    operators_below: TextMap<&'a str, Vec<&'a str>>,
     /// fixities declared in this block, by operator name, with the declaring token
     fixities: TextMap<String, (Fixity, TokIx)>,
     /// of a `mod _` block, the operators that were declared in it
@@ -504,6 +507,20 @@ impl fixity::Operators for OpsHere<'_, '_> {
 
     fn fixity(&self, op: OpId) -> Option<Fixity> {
         match self.qualified(op) {
+            // Keep the covered spelling until the parser sees the whole operator.
+            // Infix and postfix operators share a level. Only prefixes set the
+            // prefix level, even when a closed operator starts with the same part.
+            Some(it) if it.covered.is_some() => {
+                let (led, part) = it.first();
+                self.qualified
+                    .iter()
+                    .find(|other| {
+                        other.covered.is_none()
+                            && other.first() == (led, part)
+                            && (led || matches!(other.pattern.last(), Some(fixity::PatElem::Hole)))
+                    })
+                    .map_or(it.info.fixity, |other| other.info.fixity)
+            }
             Some(it) => it.info.fixity,
             None => self.fixity_of(op, &self.winner(op)),
         }
@@ -968,6 +985,10 @@ pub struct Scoper<'a, 't> {
     heads: Arc<crate::session::tree::Heads>,
     /// the first names of the header's `use` paths that were read among the libraries and are not written behind `package.` ([`Self::check_fresh`])
     read_as_libraries: Vec<Unmarked<'static>>,
+    /// modules brought into the header by a glob alone: unmarked spelling -> glob's shown path
+    glob_modules: TextMap<String, String>,
+    /// items brought into the header by a glob alone: unmarked spelling -> glob's shown path
+    glob_items: TextMap<String, String>,
     /// the first names of those that are written behind `package.`
     behind_package: Vec<Unmarked<'static>>,
     /// the budget of the thread this scoper runs on ([`Scoper::new`]). Every cycle of
@@ -1061,6 +1082,8 @@ pub struct Scoper<'a, 't> {
     lifts: Vec<Lift<'t>>,
     /// the operators written behind a module in the open sequences, and where the innermost one's begin
     qualified: (Vec<ops::Qualified>, usize),
+    /// The original path of an operator imported later, keyed by its local spelling's token.
+    later_operators: std::cell::OnceCell<crate::hash::Map<TokIx, cst::UseLeaf>>,
     /// inside a `mutual` block: data sorts and constructors stay pending after their declaration
     in_mutual: bool,
     /// the group's names were checked fresh (and made pending) by `mutual` already
@@ -1449,6 +1472,8 @@ impl<'a, 't> Scoper<'a, 't> {
             libraries: None,
             heads: Default::default(),
             read_as_libraries: Vec::new(),
+            glob_modules: TextMap::default(),
+            glob_items: TextMap::default(),
             behind_package: Vec::new(),
             stack,
             in_private: false,
@@ -1486,6 +1511,7 @@ impl<'a, 't> Scoper<'a, 't> {
             lift_from: (0, 0),
             lifts: Vec::new(),
             qualified: Default::default(),
+            later_operators: Default::default(),
             in_mutual: false,
             skip_fresh: false,
             declared_again: std::cell::Cell::new(None),

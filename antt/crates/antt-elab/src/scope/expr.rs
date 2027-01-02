@@ -1021,7 +1021,10 @@ impl<'a, 't> Scoper<'a, 't> {
                 s.may_lift = may_lift && through;
                 let item = read(s, it, &mut rest, Some(&out), here);
                 s.may_lift = may_lift;
-                (out.items).push(item.map_err(|refusal| s.or_of_a_line_above(items, refusal))?);
+                out.push(
+                    it,
+                    item.map_err(|refusal| s.or_of_a_line_above(items, refusal))?,
+                );
                 s.takes_its_projections(out.items.last_mut().expect("just pushed"), &mut rest);
                 if let Item::SigmaBinder { .. } = it {
                     here = s.locals.len();
@@ -1175,7 +1178,7 @@ impl<'a, 't> Scoper<'a, 't> {
                     self.tactic_call(tactic, self.text(*t), span, (before, start), rest)?
                 }
                 Named::Part => SeqItem::Part {
-                    text: self.text(*t).to_string(),
+                    text: self.dotted(*t).to_string(),
                     span,
                 },
             },

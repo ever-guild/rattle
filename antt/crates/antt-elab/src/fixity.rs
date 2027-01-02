@@ -61,6 +61,18 @@ pub trait Operators {
     fn answer_beneath(&self, depth: u32) -> u32;
 }
 
+/// A closed operator can be an argument only if no prefix, infix or
+/// postfix competes for its first sign.
+fn closed_argument(ops: &impl Operators, part: &str) -> bool {
+    let mut starts = ops
+        .starting_with(false, part)
+        .map(|op| ops.pattern(op))
+        .peekable();
+    starts.peek().is_some()
+        && starts.all(|pat| matches!(pat.last(), Some(PatElem::Part(_))))
+        && ops.starting_with(true, part).next().is_none()
+}
+
 /// What an operator denotes where it is used.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpInfo {
@@ -250,25 +262,19 @@ pub fn resolve<O: Operators>(
     seq_span: Span,
     stack: StackBudget,
 ) -> Result<Resolved, FixityError> {
-    let first = ast.len() as u32;
-    let mut r = Resolver {
-        ast,
-        first,
-        t: ops,
-        items,
-        pos: 0,
-        stops: Vec::new(),
-        links: Map::new(),
-        open: Vec::new(),
-        log: Vec::new(),
-        nodes: Vec::new(),
-        seq_span,
-        memo: Map::new(),
-        stack,
-        gave_out: None,
-        met_refused: None,
-        last_at: Default::default(),
-    };
+    resolve_in(ast, ops, &items, seq_span, stack)
+}
+
+/// The scope checker also needs the classified items once the winning
+/// operators and their closing parts are known.
+pub(crate) fn resolve_in<O: Operators>(
+    ast: &mut Ast,
+    ops: &O,
+    items: &[SeqItem],
+    seq_span: Span,
+    stack: StackBudget,
+) -> Result<Resolved, FixityError> {
+    let mut r = reader(ast, ops, items, seq_span, stack);
     let result = r.expr(MIN, None);
     // (the memo may still share the refusal that is handed out: then it is copied, this once)
     let owned = |e: Rc<FixityError>| Rc::try_unwrap(e).unwrap_or_else(|shared| (*shared).clone());
@@ -294,6 +300,73 @@ pub fn resolve<O: Operators>(
         tm,
         uses: r.into_uses(),
     })
+}
+
+fn reader<'a, O: Operators>(
+    ast: &'a mut Ast,
+    ops: &'a O,
+    items: &'a [SeqItem],
+    seq_span: Span,
+    stack: StackBudget,
+) -> Resolver<'a, O> {
+    let first = ast.len() as u32;
+    Resolver {
+        ast,
+        first,
+        t: ops,
+        items,
+        pos: 0,
+        stops: Vec::new(),
+        links: Map::new(),
+        open: Vec::new(),
+        log: Vec::new(),
+        nodes: Vec::new(),
+        seq_span,
+        memo: Map::new(),
+        stack,
+        gave_out: None,
+        met_refused: None,
+        last_at: Default::default(),
+    }
+}
+
+/// Resolve with the hidden spellings in scope. Return the first use
+/// in source order. The term stays in this arena.
+pub(crate) fn hidden_use(
+    ops: &impl Operators,
+    mut items: Vec<SeqItem>,
+    first_hidden: OpId,
+    bare: Option<(OpId, Span)>,
+    span: Span,
+    stack: StackBudget,
+) -> Result<Option<(OpId, Span)>, FixityError> {
+    let mut scratch = Ast::default();
+    let blank = scratch.push(span, Tm::Tuple(Vec::new()));
+    for item in &mut items {
+        match item {
+            SeqItem::Operand(tm) | SeqItem::Named(_, tm, _) => *tm = blank,
+            SeqItem::SigmaBinder(binders, ..) => {
+                for binder in binders {
+                    binder.ty = blank;
+                }
+            }
+            _ => {}
+        }
+    }
+    match resolve_in(&mut scratch, ops, &items, span, stack) {
+        Ok(read) => Ok(read
+            .uses
+            .iter()
+            .filter(|(op, _)| op.0 >= first_hidden.0)
+            .filter_map(|(op, parts)| Some((*op, *parts.first()?)))
+            .min_by_key(|(_, at)| at.start)),
+        // A bare word turned into an operator part cannot revert to a
+        // function argument just because the chain failed to associate.
+        Err(e) if e.kind == ScopeErrorKind::Scope && bare.is_some() => Ok(bare),
+        // A missing or conflicting level leaves the reading undecided.
+        Err(e) if e.kind == ScopeErrorKind::Scope && !e.wants_a_fixity() => Ok(None),
+        Err(e) => Err(e),
+    }
 }
 
 /// The start offsets, sorted, of the parts that end a closed operator when `items` are resolved, `None` standing for an operand at `at`.
@@ -333,7 +406,7 @@ struct Resolver<'a, O: Operators> {
     /// the ones before it operands resolved earlier (opaque here)
     first: u32,
     t: &'a O,
-    items: Vec<SeqItem>,
+    items: &'a [SeqItem],
     pos: usize,
     /// per open hole, innermost last: the name parts that end it (rule (i))
     stops: Vec<Vec<String>>,
@@ -1143,15 +1216,8 @@ impl<O: Operators> Resolver<'_, O> {
                         _ => unreachable!("matched above"),
                     };
                 }
-                SeqItem::Part { .. } => {
-                    // a closed operator is an atom and so an argument; a prefix one or a led part
-                    // ends the spine (the caller reports a prefix one standing here)
-                    let nud = self.candidates(next, false);
-                    let closed_only = !nud.is_empty()
-                        && nud
-                            .iter()
-                            .all(|c| !matches!(c.pat.last(), Some(PatElem::Hole)));
-                    if closed_only && self.candidates(next, true).is_empty() {
+                SeqItem::Part { text, .. } => {
+                    if closed_argument(self.t, text) {
                         let (arg, _) = self.nud(MIN)?;
                         let span = self.ast.span(head).join(self.ast.span(arg));
                         head = self.ast.push(span, Tm::App(head, Arg::Explicit(arg)));

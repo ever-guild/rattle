@@ -30,6 +30,23 @@ pub(crate) fn may_begin_one(all: &[Operator], name: &str) -> bool {
     (all.iter()).any(|it| atoms::atoms(&it.0).next() == Some(name))
 }
 
+/// A qualified name's spelling for formatter operator lookup.
+///
+/// Ported from raxosiris (Rishi Jindal), rattlelang/rattle@f3b5ff70ad37ca6baffed2e5612e877360602254.
+pub(crate) fn spelled_as_a_part<'s>(
+    src: &'s str,
+    toks: &'s Tokens,
+    t: TokIx,
+) -> std::borrow::Cow<'s, str> {
+    let name = toks.text(src, t);
+    let first = crate::token::segments(src, toks.span(t)).next();
+    let rooted = first.is_some_and(|it| it.kind == TokKind::Rw(Rw::Package));
+    match name.split_once('.').filter(|_| rooted) {
+        Some((_, path)) => crate::names::written_behind_package(path).into(),
+        None => crate::names::shown(name),
+    }
+}
+
 /// What a fixity line states that begins with these two tokens.
 pub(crate) fn fixity(word: TokKind, level: TokKind) -> Option<Fixity> {
     let assoc = match word {
@@ -109,8 +126,12 @@ impl Said {
             Ok((module, rest.map(String::from).collect()))
         };
         let item = nearer.and_then(|it| it.item.as_ref());
-        let brings_it = (self.rows().filter(|_| item.is_some()))
-            .find(|(other, led)| other.local == first && brings_an_item(other, led));
+        // Most dotted names have no item at their head. Scanning every
+        // import for each such name makes a long line quadratic.
+        let brings_it = item.and_then(|_| {
+            self.rows()
+                .find(|(other, led)| other.local == first && brings_an_item(other, led))
+        });
         let own = way(nearer.map(|it| &it.path), found, found.names);
         let behind_the_item = brings_it.map(|(_, led)| way(item, led, 1));
         [own].into_iter().chain(behind_the_item).collect()
@@ -554,10 +575,18 @@ impl<'r, 'm> Reader<'r, 'm> {
         });
         let read = |t: TokIx| {
             let names = toks.text(src, t);
-            let behind = names.strip_prefix("package.");
+            // E302 port from manelsen: identify the root keyword by token kind, not its spelling.
+            let first = crate::token::segments(src, toks.span(t)).next();
+            let rooted = first
+                .as_ref()
+                .is_some_and(|it| it.kind == TokKind::Rw(Rw::Package));
+            let names = match first.filter(|_| rooted) {
+                Some(first) => &names[first.text.len() + 1..],
+                None => names,
+            };
             crate::scope::PathRead {
-                names: behind.unwrap_or(names).to_string(),
-                rooted: behind.is_some(),
+                names: names.to_string(),
+                rooted,
                 at: toks.span(t),
                 after_a_refusal: false,
             }
@@ -596,8 +625,10 @@ impl<'r, 'm> Reader<'r, 'm> {
                     || nearer.is_some_and(|it| it.covers_a_library))
         };
         for (path, found) in with.header.paths.iter().zip(&with.found).skip(lines) {
-            let rooted = if path.rooted { "package." } else { "" };
-            let written = format!("{rooted}{}", path.whole);
+            let written = match path.rooted {
+                true => crate::names::written_behind_package(&path.whole),
+                false => crate::names::shown(&path.whole).into_owned(),
+            };
             let first = antt_text::show::first_name(&path.whole);
             // (what leads to no module is a value's field, if the text can have bound the value)
             let a_value = !path.rooted && !named.contains(first) && names.contains(first);

@@ -10,6 +10,7 @@ use super::*;
 pub(super) const QUALIFIED: u32 = 1 << 31;
 
 /// An operator whose first part is written behind a module, `a X.* b` (spec §2.4).
+#[derive(Clone)]
 pub(super) struct Qualified {
     /// `X.◌*◌`
     pub(super) name: String,
@@ -17,6 +18,8 @@ pub(super) struct Qualified {
     path: Option<String>,
     /// with the first part as it is written, `X.*`
     pub(super) pattern: Vec<fixity::PatElem>,
+    /// A member covers this spelling only if the resolver selects the full operator.
+    pub(super) covered: Option<Box<crate::matter::scope::Finding>>,
     pub(super) info: OpInfo,
     pub(super) sites: Vec<LeadsTo>,
 }
@@ -52,12 +55,16 @@ impl<'a, 't> Scoper<'a, 't> {
     #[inline(never)]
     pub(super) fn begins_an_operator(
         &mut self,
-        (name, text, span): (Dotted<'_>, &str, Span),
+        (name, span): (Dotted<'_>, Span),
         (table, first): (&ModuleExports, &str),
+        beside: Option<GlobalId>,
     ) -> SResult<bool> {
         if first.contains('.') || self.asked.has_a_row(table, first) {
             return Ok(false);
         }
+        // Ported from manelsen, openrattleorg/rattle@c357dcf18ccc726ec07a6c9b30ca50d2d86f8eaa
+        // Dotted's display keeps the keyword `package.` distinct from the block `«package»`.
+        let text = name.to_string();
         if (self.qualified.0[self.qualified.1..].iter()).any(|it| it.first().1 == text) {
             return Ok(true);
         }
@@ -74,9 +81,22 @@ impl<'a, 't> Scoper<'a, 't> {
         let near = from(first.to_string()).chain(from(format!("{}{first}", atoms::HOLE)));
         let mut rows = Vec::from_iter(near.filter(begins_so));
         rows.dedup_by_key(|row| &row.spelling);
-        let module = &text[..text.len() - first.len()];
+        let dot = text.rfind('.').expect("a qualified operator has a dot");
+        let module = &text[..=dot];
         let before = &name.names[..name.names.len() - first.len()];
         for row in &rows {
+            let covered = beside.filter(|&item| self.covers(item, row)).map(|item| {
+                let owner_names = before.trim_end_matches('.');
+                Box::new(crate::matter::scope::Finding::CoveredModuleOperator {
+                    written: Self::dotted_name(name),
+                    owner: Box::new(Self::dotted_name(Dotted {
+                        names: owner_names,
+                        ..name
+                    })),
+                    operator: Box::new(Self::name_spelling(&row.spelling)),
+                    of_type: Box::new(self.item_by_its_own_name(item)),
+                })
+            });
             let recorded = self.resolutions.len();
             let Named::Term(head) = self.module_member(table, &row.spelling, span, name)? else {
                 return Ok(false);
@@ -91,11 +111,12 @@ impl<'a, 't> Scoper<'a, 't> {
             };
             let mut pattern = fixity::pattern(&row.spelling);
             let at = usize::from(pattern[0] == fixity::PatElem::Hole);
-            pattern[at] = fixity::PatElem::Part(text.to_string());
+            pattern[at] = fixity::PatElem::Part(text.clone());
             self.qualified.0.push(Qualified {
                 name: format!("{module}{}", row.spelling),
                 path: (!name.rooted).then(|| format!("{before}{}", row.spelling)),
                 pattern,
+                covered,
                 info: OpInfo {
                     head,
                     fixity: row.fixity,
@@ -181,11 +202,13 @@ impl<'a, 't> Scoper<'a, 't> {
     pub(super) fn resolve_seq(
         &mut self,
         watermark: usize,
-        ReadSoFar { items, taken, .. }: ReadSoFar,
+        read: ReadSoFar,
         span: Span,
     ) -> SResult<TmRef> {
+        let items = &read.items;
         if items.iter().any(|it| matches!(it, SeqItem::Joins(..))) {
-            return self.joined_in_a_term(&items, span);
+            self.refuse_hidden_operator_parts(watermark, &read, span)?;
+            return self.joined_in_a_term(items, span);
         }
         // (where each Σ binder stands, and the depth beneath it)
         let binders: Vec<(u32, u32)> = (items.iter())
@@ -194,7 +217,7 @@ impl<'a, 't> Scoper<'a, 't> {
                 _ => None,
             })
             .collect();
-        let names_too = self.parts_that_are_names_too(&items);
+        let names_too = self.parts_that_are_names_too(items);
         let behind = std::mem::take(&mut self.behind_a_block);
         // the resolver writes the group's arena while it reads the scope: the view of the scope is
         // written out here field by field ([`Self::ops_at`] would borrow all of `self`), so that the
@@ -217,11 +240,12 @@ impl<'a, 't> Scoper<'a, 't> {
             .as_mut()
             .expect("a sequence is resolved inside a group");
         let first_new = group.raw_ast_ref().len();
-        let r = fixity::resolve(group.raw_ast(), &ops, items, span, self.stack);
+        let r = fixity::resolve_in(group.raw_ast(), &ops, items, span, self.stack);
         group.raw_synced();
         // an opened name applied as an operator: the field projected from the opened value
         // (docs/surface-syntax.md §2.2 "record", open). Also after a refusal: a probe leaves its nodes in the arena
         self.rewrite_opened(first_new);
+        self.refuse_hidden_operator_parts(watermark, &read, span)?;
         let r = r.map_err(|e| self.with_the_name_that_the_part_hides(e))?;
         if !behind.is_empty() {
             let later = r.uses.iter().flat_map(|(_, parts)| parts.iter().skip(1));
@@ -231,7 +255,7 @@ impl<'a, 't> Scoper<'a, 't> {
             }
         }
         let ops = self.ops_at(watermark);
-        let taken = taken.into_inner();
+        let taken = read.taken.into_inner();
         if !taken.is_empty() {
             let closing = fixity::closing_among(&ops, &r.uses);
             let misread =
@@ -272,9 +296,14 @@ impl<'a, 't> Scoper<'a, 't> {
                     return self.err(at, self.is_not_in_scope(name));
                 }
             }
-            if let Some(path) = ops.qualified(*op).and_then(|it| it.path.as_deref()) {
+            if let Some(it) = ops.qualified(*op) {
                 let at = parts.first().copied().unwrap_or(span);
-                self.refuse_for_the_host(Dotted::plain(path), at)?;
+                if let Some(covered) = it.covered.as_deref() {
+                    return self.finds_cold(at, |_| covered.clone());
+                }
+                if let Some(path) = it.path.as_deref() {
+                    self.refuse_for_the_host(Dotted::plain(path), at)?;
+                }
             }
             if let Head::Global(g, _) = fixity::Operators::info(&ops, *op).head {
                 self.refuse_a_bundle(g, parts.first().copied().unwrap_or(span))?;
@@ -289,6 +318,161 @@ impl<'a, 't> Scoper<'a, 't> {
             self.record(p, site, ResKind::OperatorPart);
         }
         Ok(r.tm)
+    }
+
+    /// A hidden mixfix name still claims its written parts, including parts the built-in
+    /// connectives consume before the operator resolver sees a sequence.
+    fn refuse_hidden_operator_parts(
+        &self,
+        watermark: usize,
+        read: &ReadSoFar,
+        span: Span,
+    ) -> SResult<()> {
+        let items = &read.items;
+        if items.len() < 2 {
+            return Ok(());
+        }
+        let part_at = |at: usize| -> Option<(&str, Span)> {
+            match &items[at] {
+                SeqItem::Part { text, span } => Some((text, *span)),
+                SeqItem::Joins(and, span) => Some((if *and { "∧" } else { "∨" }, *span)),
+                SeqItem::Operand(_) => {
+                    let i = read.words.binary_search_by_key(&at, |&(pos, _)| pos).ok()?;
+                    let token = read.words[i].1;
+                    Some((self.text(token), self.span(token)))
+                }
+                _ => None,
+            }
+        };
+        // Use the same coverage rule as a reference to the full name.
+        // Look up only the operators that could start in this sequence.
+        let mut later = std::collections::BTreeSet::new();
+        for (_, frame) in self.frames.outward() {
+            if frame.operators_below.is_empty() {
+                continue;
+            }
+            for at in 0..items.len() {
+                if let Some((part, _)) = part_at(at)
+                    && let Some(names) = frame.operators_below.get(part)
+                {
+                    later.extend(names.iter().copied());
+                }
+            }
+        }
+        let own = self
+            .hidden
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .filter(|name| fixity::is_operator_name(name));
+        let covered = later
+            .into_iter()
+            .filter(|name| self.covered_below(name).is_some());
+        let mut hidden_names = own.chain(covered).peekable();
+        if hidden_names.peek().is_none() {
+            return Ok(());
+        }
+        let ops = self.ops_at(watermark);
+        let mut hidden_ops = Vec::new();
+        for hidden in hidden_names {
+            // A record field can bind the spelling of the record being declared.
+            // Match the winner at this depth before looking at any shared parts.
+            if self
+                .locals
+                .lookup_among(hidden, watermark)
+                .is_some_and(|(_, local)| local.op_fixity)
+            {
+                continue;
+            }
+            use fixity::{
+                Operators,
+                PatElem::{Hole, Part},
+            };
+            let pattern = fixity::pattern(hidden);
+            let led = matches!(pattern.first(), Some(Hole));
+            let Part(first) = &pattern[usize::from(led)] else {
+                unreachable!()
+            };
+            // Reserve at least one item for each hole. In `E x` the
+            // argument cannot start `◌x◌`, even if a later line brings it.
+            let mut positions = 0..items.len();
+            if !pattern.iter().all(|element| match element {
+                Hole => positions.next().is_some(),
+                Part(word) => positions.any(|i| part_at(i).is_some_and(|(text, _)| text == word)),
+            }) {
+                continue;
+            }
+
+            let imported = self
+                .covered_below(hidden)
+                .and_then(|(token, _, _)| self.later_fixity(token));
+            let declared = self
+                .frames
+                .outward()
+                .find_map(|(i, _)| self.frames.fixity(i, hidden));
+            let fixity = imported.or(declared).or_else(|| {
+                ops.starting_with(led, first)
+                    .find(|&id| led || matches!(ops.pattern(id).last(), Some(Hole)))
+                    .and_then(|id| ops.fixity(id))
+            });
+            let candidate = Qualified {
+                name: hidden.to_owned(),
+                path: None,
+                pattern,
+                covered: None,
+                info: OpInfo {
+                    head: Head::Placeholder,
+                    fixity,
+                    declarable: fixity::Declarable::Declaration,
+                },
+                sites: Vec::new(),
+            };
+            hidden_ops.push(candidate);
+        }
+        let check = |extra: &[Qualified]| -> SResult<()> {
+            let mut candidates = ops.qualified.to_vec();
+            let first = OpId(QUALIFIED + candidates.len() as u32);
+            candidates.extend_from_slice(extra);
+            let mut probe = items.clone();
+            let mut bare = None;
+            for (i, item) in probe.iter_mut().enumerate() {
+                if !matches!(item, SeqItem::Joins(..) | SeqItem::Operand(_)) {
+                    continue;
+                }
+                let Some((text, at)) = part_at(i) else {
+                    continue;
+                };
+                if matches!(item, SeqItem::Operand(_)) {
+                    let Some(k) = extra.iter().position(|op| op.has_part(text)) else {
+                        continue;
+                    };
+                    bare.get_or_insert((OpId(first.0 + k as u32), at));
+                }
+                *item = SeqItem::Part {
+                    text: text.to_owned(),
+                    span: at,
+                };
+            }
+            let table = OpsHere {
+                qualified: &candidates,
+                ..self.ops_at(watermark)
+            };
+            if let Some((id, at)) =
+                fixity::hidden_use(&table, probe, first, bare, span, self.stack)?
+            {
+                let name = &extra[(id.0 - first.0) as usize].name;
+                self.refuse_hidden(name, name, at)?;
+            }
+            Ok(())
+        };
+        // One spelling can supply the operand or closing part of another.
+        // An unrelated name must not mask a refusal that stands on its own.
+        if hidden_ops.len() > 1 {
+            check(&hidden_ops)?;
+        }
+        for op in &hidden_ops {
+            check(std::slice::from_ref(op))?;
+        }
+        Ok(())
     }
 
     /// The name parts among `items` that could also be read as names (spec §2.4, R1), by where each begins, each with whether the name can be used here. A name that

@@ -573,7 +573,14 @@ impl<'a> Frames<'a> {
     /// From now on the block `at` takes these names further down.
     pub(super) fn cover(&mut self, at: usize, names: Below<'a>) {
         for (name, mut all) in names.into_sorted() {
-            let below = self.binding_in(at).below.entry(name).or_default();
+            let frame = self.binding_in(at);
+            if !frame.below.contains_key(name)
+                && is_operator_name(name)
+                && let Some(part) = atoms::atoms(name).next()
+            {
+                frame.operators_below.entry(part).or_default().push(name);
+            }
+            let below = frame.below.entry(name).or_default();
             all.append(below);
             *below = all;
         }
@@ -1025,20 +1032,28 @@ impl Imports {
         its.map_or(Passes::default(), |it| it.1.clone())
     }
 
-    /// If the constructor `i`, which a line of the file asks for, cannot share its spelling with an
+    /// If the import `i`, which a line of the file asks for, cannot share its spelling with an
     /// import that is there already: that import, and why. Were `i` let in, the one imported first
-    /// would be the one meant, or give the fixity. It is checked against [`Imports::held_against`].
+    /// would be the one meant, or give the fixity (E172). It is checked against
+    /// [`Imports::held_against`].
     pub(super) fn clash(
         &self,
         i: &Import,
         data_type_of: DataTypeOf<'_>,
     ) -> Option<(GlobalId, Clash)> {
-        let its = data_type_of(i.global)?;
         let name = i.spelling.as_str();
         // (of `⟨◌⟩`, or of a name that is no operator's, no fixity is ever read)
-        let fixity_matters = is_operator_name(name)
-            && (name.starts_with(antt_text::atoms::HOLE) || name.ends_with(antt_text::atoms::HOLE));
+        let fixity_matters = is_operator_name(name) && takes_a_fixity(name);
+        if fixity_matters
+            && let Some(m) = self
+                .held_against(name)
+                .find(|m| m.global == i.global && m.fixity != i.fixity)
+        {
+            return Some((m.global, Clash::Fixity(m.fixity)));
+        }
+        let its = data_type_of(i.global)?;
         self.held_against(name)
+            .filter(|m| m.global != i.global)
             .find_map(|m| match data_type_of(m.global)? == its {
                 true => Some((m.global, Clash::OneType(its))),
                 false if fixity_matters && m.fixity != i.fixity => {

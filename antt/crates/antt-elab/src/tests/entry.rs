@@ -5876,7 +5876,7 @@ fn a_host_refuses_names() {
     use crate::matter::scope::{Finding, Unbound};
     use crate::session::entry::GuestScope;
     use crate::session::entry::Lent::{Local, Refused};
-    let low = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub data P : N → N → Type 0 where\n\nunfoldable pub a : N\na = z\n\npub g : N\ng = z\n\ninfixl 6 ◌+◌\npub ◌+◌ : N → N → N\nm + n = m\n\ninfixl 5 ◌by◌\npub ◌by◌ : N → N → N\nm by n = m\n";
+    let low = "pub data N : Type 0 where\n  z : N\n  s : N → N\n\npub data P : N → N → Type 0 where\n\nunfoldable pub a : N\na = z\n\npub g : N\ng = z\n\ninfixl 6 ◌+◌\npub ◌+◌ : N → N → N\nm + n = m\n\ninfixl 5 ◌by◌\npub ◌by◌ : N → N → N\nm by n = m\n\ninfixl 5 ◌⊕◌\npub ◌⊕◌ : N → N → N\nm ⊕ n = m\n\ninfixl 30 ◌!\npub ◌! : N → N\nn ! = n\n\ninfixl 6 ◌+◌!\npub ◌+◌! : N → N → N\nm + n ! = m\n\ninfixl 5 ◌⊕◌!\npub ◌⊕◌! : N → N → N\nm ⊕ n ! = m\n";
     let mut resolve = MemoryModules([("L".to_string(), low.to_string())].into_iter().collect());
     let lines = [ImportLine::new("L", Span::default())];
     let mut entry =
@@ -5895,6 +5895,8 @@ fn a_host_refuses_names() {
         "V",
         "by",
         "L.◌+◌",
+        "L.◌+◌!",
+        "◌⊕◌!",
     ];
     let terms = [
         ("a", Some(0)),
@@ -5928,6 +5930,8 @@ fn a_host_refuses_names() {
         ("V", Some(10)),
         ("L.a", None),
         ("x L.+ x", Some(12)),
+        ("z + z !", Some(4)),
+        ("z ⊕ z !", Some(14)),
         ("x Q.+ x", None),
         ("package.L.g", None),
         ("Prim.tt", None),
@@ -5944,7 +5948,7 @@ fn a_host_refuses_names() {
         path(None, "a.yes", Local(t), ""),
     ];
     let scope = GuestScope {
-        uses: super::leaves(&["L.{N, P, z, s, a, g, ◌+◌, ◌by◌}", "L as Q"]),
+        uses: super::leaves(&["L.{N, P, z, s, a, g, ◌+◌, ◌by◌, ◌!, ◌⊕◌, ◌⊕◌!}", "L as Q"]),
         locals: vec![(nm("x"), x), (nm("T"), t)],
         paths: refused.chain(lent).collect(),
         ..GuestScope::default()
@@ -5987,6 +5991,49 @@ fn a_host_refuses_names() {
     let lent_too = GuestScope { globals, ..scope };
     let read = entry.term(&mut names, &mut builder.group(&[], &[]), at, &lent_too);
     assert!(read.is_err());
+}
+
+#[test]
+fn a_host_refusal_of_a_long_operator_preempts_its_shorter_signs() {
+    use crate::matter::scope::{Finding, Unbound};
+    use crate::session::entry::GuestScope;
+    use crate::session::entry::Lent::Refused;
+
+    let low = "pub data N : Type 0 where\n  z : N\n\ninfixl 6 ◌⊗◌\npub ◌⊗◌ : N → N → N\nm ⊗ n = m\n\ninfixl 30 ◌!\npub ◌! : N → N\nn ! = n\n\ninfixl 6 ◌⊗◌!\npub ◌⊗◌! : N → N → N\nm ⊗ n ! = m\n";
+    let mut resolve = MemoryModules([("L".to_string(), low.to_string())].into_iter().collect());
+    let lines = [ImportLine::new("L", Span::default())];
+    let mut entry =
+        Entry::open("Host", &lines, &mut resolve, CheckOptions::on(UNLIMITED)).expect("opens");
+    let terms = [("z ⊗ z", None), ("z !", None), ("z ⊗ z !", Some(0))];
+    let source = terms
+        .iter()
+        .map(|(term, _)| *term)
+        .collect::<Vec<_>>()
+        .join("|");
+    let mut names = NameTable::unbranded(&source);
+    let scope = GuestScope {
+        uses: super::leaves(&["L.{N, z, ◌⊗◌, ◌!, ◌⊗◌!}"]),
+        paths: vec![path(None, "◌⊗◌!", Refused(0), "")],
+        ..GuestScope::default()
+    };
+    let mut builder = entry.builder();
+    let mut from = 0;
+    for (term, wanted) in terms {
+        let at = Span::new(from, from + term.len());
+        from += term.len() + 1;
+        let read = entry.term(&mut names, &mut builder.group(&[], &[]), at, &scope);
+        let found = read.err().map(|it| {
+            if let Some(crate::matter::Matter::Scope(finding)) = it.message.matter()
+                && let Finding::NotInScope { what } = &**finding
+                && let Unbound::RefusedByTheHost { reason } = what.why
+                && what.also.is_none()
+            {
+                return reason;
+            }
+            panic!("{term}: {}", it.message)
+        });
+        assert_eq!(found, wanted, "{term}");
+    }
 }
 
 /// A print in one term of a group does not use what a host has lent to another term.
