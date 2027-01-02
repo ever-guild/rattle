@@ -6,12 +6,32 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 fixture=${2:?missing fixture}
 # Keep SDK outputs under the temporary guest, even with a shared driver target.
 unset CARGO_TARGET_DIR
-sdk=$(realpath -e "${SDK_SOURCE:?Set SDK_SOURCE to AVM SDK 0.7.7}")
+sdk=$(realpath -e "${SDK_SOURCE:?Set SDK_SOURCE to the pinned AVM SDK}")
+version_args=()
+fee_unit=1
+external_fee=1000
+manifest=c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff
+if [[ $fixture == probe && ${3:-} == 1.2 ]]; then
+  version_args=(--avm-version 1.2)
+  fee_unit=1000000000
+  external_fee=$fee_unit
+  manifest=4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00
+fi
 (
   cd "$sdk"
-  printf '%s  SHA256SUMS\n' c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff | sha256sum --check
+  printf '%s  SHA256SUMS\n' "$manifest" | sha256sum --check
   sha256sum --quiet --check SHA256SUMS
 )
+if [[ $fixture == probe && ${4:-} == published ]]; then
+  guest_sdk=$(realpath -e "${SDK_077:?Set SDK_077 to the original AVM SDK 0.7.7}")
+  (
+    cd "$guest_sdk"
+    printf '%s  SHA256SUMS\n' c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff | sha256sum --check
+    sha256sum --quiet --check SHA256SUMS
+  )
+else
+  guest_sdk=$sdk
+fi
 mkdir -- "$1"
 out=$(realpath "$1")
 test -d "$out"
@@ -24,11 +44,11 @@ fi
 trap 'rm -rf -- "$work"' EXIT
 cd "$work"
 profile="$sdk/profiles/wasmtime-release-profile.v1"
-cp -R "$sdk/crates" "$sdk/Cargo.lock" "$sdk/Cargo.toml" .
+cp -R "$guest_sdk/crates" "$guest_sdk/Cargo.lock" "$guest_sdk/Cargo.toml" .
 chmod -R u+w crates
 mkdir -p "examples/$fixture/src"
 if [[ $fixture == wallet ]]; then
-  cp -R "$sdk/examples/wallet/." examples/wallet/
+  cp -R "$guest_sdk/examples/wallet/." examples/wallet/
 else
   for path in Cargo.toml Cargo.lock avm-contract.toml src/lib.rs; do
     cp "$here/../adapters/acki/$fixture/$path" "examples/$fixture/$path"
@@ -42,13 +62,13 @@ if [[ -z $guest_cargo || -z $guest_rustc ]]; then
   guest_rustc=$(rustup which --toolchain 1.99.1 rustc)
 fi
 CARGO="$guest_cargo" RUSTC="$guest_rustc" \
-  "${AVM_GUEST_BUILDER:-$sdk/bin/avm-contract-build}" build --manifest-path "$work/examples/$fixture/Cargo.toml"
+  "${AVM_GUEST_BUILDER:-$guest_sdk/bin/avm-contract-build}" build --manifest-path "$work/examples/$fixture/Cargo.toml"
 art="$work/examples/$fixture/target/avm"
 sdk_stand(){ ${AVM_SDK_LOADER:+"$AVM_SDK_LOADER"} "$sdk/bin/avm-local-stand" "$@"; }
-stand(){ local c=$1; shift; sdk_stand "$c" --state "$PWD/state" --wasmtime-profile "$profile" "$@"; }
+stand(){ local c=$1; shift; sdk_stand "$c" "${version_args[@]}" --state "$PWD/state" --wasmtime-profile "$profile" "$@"; }
 stand init > init.json
 owner=$(jq -er ".identities.${identity:-developer}" init.json)
-args=(--wasm "$art/contract.wasm" --acab "$art/contract.acab" --descriptor "$art/contract.descriptor" --salt-hex "$(printf %s "$fixture" | od -An -tx1 | tr -d ' \n')" --init-json "${init_json:-null}" --owner-id "$owner" --block-time 1800000000 --created-at 1800000000 --expire-at 1800003600 --fuel-fee-shells 1000)
+args=(--wasm "$art/contract.wasm" --acab "$art/contract.acab" --descriptor "$art/contract.descriptor" --salt-hex "$(printf %s "$fixture" | od -An -tx1 | tr -d ' \n')" --init-json "${init_json:-null}" --owner-id "$owner" --block-time 1800000000 --created-at 1800000000 --expire-at 1800003600 --fuel-fee-shells "$external_fee")
 stand deploy --quote-address "${args[@]}" >quote.json
 addr=$(jq -er .address quote.json)
 stand fund-user --address "$addr" --shells "${funding:-100000}" > fund.json

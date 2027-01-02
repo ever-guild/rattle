@@ -9,7 +9,7 @@ use std::{env, fs, path::PathBuf};
 
 pub(super) struct Parser {
     bytes: Vec<u8>,
-    pub identity: Value,
+    pub runner_sha256: String,
 }
 
 impl Parser {
@@ -46,13 +46,10 @@ impl Parser {
                 return Err(missing());
             }
         }
-        let identity = json!({
-            "sdk":"0.7.7", "rust":"1.98.0", "sdkChecksums":"c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff",
-            "sourceSha256":digest(include_bytes!("../../adapters/acki/history.rs")),
-            "builderSha256":digest(include_bytes!("../../adapters/acki/build-history.sh")),
-            "runnerSha256":expected, "network":false
-        });
-        Ok(Self { bytes, identity })
+        Ok(Self {
+            bytes,
+            runner_sha256: expected,
+        })
     }
 
     pub fn check(&self, staged: &Files) -> Result<Value> {
@@ -115,16 +112,85 @@ impl Parser {
             }
         }
         let history = wire::read(&report)?;
-        if ["sourceSha256", "builderSha256"]
-            .iter()
-            .any(|k| history["reader"][k] != self.identity[k])
-        {
-            return Err(Problem(
+        Ok(history)
+    }
+
+    pub fn identity(&self, reader: &Value) -> Result<Value> {
+        const SDK_077: &str = "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff";
+        const SDK_080: &str = "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00";
+        // Earlier 0.7.7 builds predate the embedded SDK manifest digest.
+        let legacy = json!({
+            "sourceSha256":"7e278b652bdafd87796f0afaebfb5e58b6292ee073a6bf91f2b71da05cfc6523",
+            "builderSha256":"88cbd3fbcd59785d803ce9dd109e20b07157c7445a4a97aea31305268715d89c"
+        });
+        let mismatch = || {
+            Problem(
                 5,
                 "HISTORY_TOOL_MISMATCH",
-                "Rebuild the parser with this driver’s SDK adapter".into(),
-            ));
+                "Rebuild the parser with a supported SDK adapter".into(),
+            )
+        };
+        let checksums = if reader == &legacy {
+            SDK_077
+        } else {
+            if reader["sourceSha256"] != digest(include_bytes!("../../adapters/acki/history.rs"))
+                || reader["builderSha256"]
+                    != digest(include_bytes!("../../adapters/acki/build-history.sh"))
+            {
+                return Err(mismatch());
+            }
+            reader["sdkChecksums"].as_str().ok_or_else(mismatch)?
+        };
+        let sdk = match checksums {
+            SDK_077 => "0.7.7",
+            SDK_080 => "0.8.0",
+            _ => return Err(mismatch()),
+        };
+        Ok(json!({
+            "sdk":sdk,"sdkChecksums":checksums,"rust":"1.98.0","network":false,
+            "sourceSha256":reader["sourceSha256"],"builderSha256":reader["builderSha256"],
+            "runnerSha256":self.runner_sha256
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bind_the_reader_to_its_sdk_and_adapter() {
+        let parser = Parser {
+            bytes: vec![],
+            runner_sha256: digest(b"runner"),
+        };
+        let mut reader = json!({
+            "sourceSha256":digest(include_bytes!("../../adapters/acki/history.rs")),
+            "builderSha256":digest(include_bytes!("../../adapters/acki/build-history.sh")),
+        });
+        assert!(parser.identity(&reader).is_err());
+        for (version, hash) in [
+            (
+                "0.8.0",
+                "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00",
+            ),
+            (
+                "0.7.7",
+                "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff",
+            ),
+        ] {
+            reader["sdkChecksums"] = json!(hash);
+            let id = parser.identity(&reader).unwrap();
+            assert_eq!(id["sdk"], version);
+            assert_eq!(id["sdkChecksums"], hash);
+            for field in ["sdkChecksums", "builderSha256", "sourceSha256"] {
+                let mut other = reader.clone();
+                other[field] = json!(digest(b"other"));
+                assert_eq!(
+                    parser.identity(&other).unwrap_err().1,
+                    "HISTORY_TOOL_MISMATCH"
+                );
+            }
         }
-        Ok(history)
     }
 }

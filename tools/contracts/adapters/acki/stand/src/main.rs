@@ -115,7 +115,7 @@ impl Stand {
                 ext.method_id() == 0x03b5a44a0796f22f
                     && ext.body().len() == 97
                     && ext.created_at() == self.case.time
-                    && ext.fuel_fee_shells() == 1000,
+                    && ext.fuel_fee_shells() == if guest::UNIT == 1 { 1000 } else { guest::UNIT },
                 "expected funded route.pay"
             );
             if payment {
@@ -162,7 +162,7 @@ impl Stand {
         sender.last_paid = self.case.time;
         sender.transaction_lt = self.case.lt + 2;
         let external_fee = ext.fuel_fee_shells();
-        let ingress_fee = 1;
+        let ingress_fee = guest::UNIT;
         debit(&mut sender, SHELL, external_fee)?;
         debit(&mut sender, SHELL, ingress_fee)?;
         self.case.height += 1;
@@ -188,6 +188,13 @@ impl Stand {
             .context("receiver missing")?
             .clone();
         let before = route::resolve(from, send.to, self.split)?;
+        if guest::UNIT > 1 {
+            ensure!(send.reserve > 0, "expected a funded AVM 1.2 probe");
+            ensure!(
+                receiver.due(c, &self.case.selection, self.case.time)? == 0,
+                "unexpected AVM 1.2 receiver rent"
+            );
+        }
         let requested = send.handler.is_some();
         ensure!(!probe || requested, "probe payment requires a callback");
         ensure!(payment || requested, "router needs a callback");
@@ -252,7 +259,8 @@ impl Stand {
         };
         let fixed = json!({"external_reserve":external_fee,"ingress":ingress_fee,
                            "delivery":delivery_fee,"callback":callback_fee});
-        if !free && budget < guest::PAGE_PRICE {
+        let below_initial_page = !free && budget < guest::PAGE_PRICE;
+        if below_initial_page && guest::UNIT == 1 {
             ensure!(
                 payment && activate && reserve == 0,
                 "insufficient initial memory reserve"
@@ -273,6 +281,9 @@ impl Stand {
         self.case.height += 1;
         let (charged, status) = if storage.status != 0 {
             (0, storage.status)
+        } else if below_initial_page {
+            // AVM 1.2 rejects before Wasm and returns the full funded reserve.
+            (0, 56)
         } else {
             for (&id, &amount) in &transferable {
                 credit(&mut pending.balances, id, amount)?;
@@ -382,6 +393,7 @@ impl Stand {
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args == ["routes"] {
+        ensure!(guest::UNIT == 1, "routes require the AVM 1.1 host");
         return replay::run();
     }
     ensure!(
@@ -450,7 +462,17 @@ fn main() -> Result<()> {
             "invalid account"
         );
     }
+    ensure!(
+        guest::UNIT == 1 || mode == "probe",
+        "AVM 1.2 requires the published probe"
+    );
     let config = network_execution_config(*blake3::hash(PROFILE).as_bytes());
+    #[cfg(feature = "avm12")]
+    let config = {
+        let mut updated = config;
+        updated.economics.set_fee_unit(guest::UNIT);
+        updated
+    };
     let mut stand = Stand {
         module: guest::compile(&wasm)?,
         config,
@@ -463,12 +485,27 @@ fn main() -> Result<()> {
         .enumerate()
     {
         let wire = hex::decode(wire)?;
+        // Fork before enqueue so the next signed input still sees the SDK state.
+        let alternate = if guest::UNIT > 1 && i < 4 {
+            Some(
+                stand
+                    .clone()
+                    .call(&wire, true)
+                    .context("AVM 1.2 split replay")?,
+            )
+        } else {
+            None
+        };
         let result = if mode == "reserves" {
             stand.payment_pair(&wire)
         } else {
             stand.call(&wire, mode == "split" && i == 0)
         };
-        calls.push(result.with_context(|| format!("call {}", i + 1))?);
+        let mut call = result.with_context(|| format!("call {}", i + 1))?;
+        if let Some(alternate) = alternate {
+            call["split"] = alternate;
+        }
+        calls.push(call);
     }
     let report = json!({"runtime":"rattle-avm-stand","canonical":false,"mode":args[2],
         "wasm_sha256":wasm_sha256,"profile_sha256":hex::encode(Sha256::digest(PROFILE)),

@@ -86,6 +86,7 @@ def main():
     source.add_argument("--trial", type=Path)
     source.add_argument("--plan", type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--page-size", type=int, default=256, help="Blocks per request (1 to 256)")
     args = parser.parse_args()
     os.umask(0o077)
     plan = read(args.trial / "trial.json" if args.trial else args.plan)
@@ -98,7 +99,7 @@ def main():
             "Expected the published limits fixture")
     out = args.out
     out.mkdir(parents=True)
-    inputs = collect_blocks(out, plan, plan["start"], plan["before"])
+    inputs = collect_blocks(out, plan, plan["start"], plan["before"], args.page_size)
     minters = Path(os.environ["SDK_SOURCE"]) / "host/verification-tests/fixtures/shellnet/system-minters.txt"
     base = history_args(inputs, minters)
     history(base, out, "window")

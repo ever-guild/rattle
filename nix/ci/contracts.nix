@@ -12,11 +12,11 @@ let
   # The guest builder re-executes itself as the WASM linker. Loading it via
   # ld.so directly would make /proc/self/exe point to ld.so. Patch a separate
   # runtime copy, keeping the SHA256SUMS-verified distribution intact.
-  guestBuilder = pkgs.runCommand "avm-contract-build-0.7.7" {
+  guestBuilder = bundle: pkgs.runCommand "avm-contract-build-${bundle.version}" {
     nativeBuildInputs = [ pkgs.patchelf ];
   } ''
     mkdir -p "$out/bin"
-    cp "${sdk.sdk077}/bin/avm-contract-build" "$out/bin/avm-contract-build"
+    cp "${bundle}/bin/avm-contract-build" "$out/bin/avm-contract-build"
     chmod u+w "$out/bin/avm-contract-build"
     patchelf --set-interpreter "${pkgs.stdenv.cc.bintools.dynamicLinker}" \
       --set-rpath "${lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib pkgs.glibc ]}" "$out/bin/avm-contract-build"
@@ -86,10 +86,11 @@ let
     (map (name: acceptance "${name}_test.py") inspectionModules);
   adapter = path: "tools/contracts/adapters/acki/${path}";
   hostStand = import ./host.nix { inherit pkgs root tools sdk; };
+  hostStand12 = import ./host.nix { inherit pkgs root tools sdk; avm12 = true; };
 
   guestEnv = ''
     export AVM_SDK_LOADER="${sdkLoader}"
-    export AVM_GUEST_BUILDER="${guestBuilder}/bin/avm-contract-build"
+    export AVM_GUEST_BUILDER="${guestBuilder sdk.sdk077}/bin/avm-contract-build"
     export AVM_GUEST_CARGO="${tools.rust199}/bin/cargo"
     export AVM_GUEST_RUSTC="${tools.rust199}/bin/rustc"
     export SDK_SOURCE="${sdk.sdk077}"
@@ -158,5 +159,5 @@ in {
   };
 
 } // import ./avm.nix {
-  inherit pkgs tools sdk rust run guestEnv acceptance adapter hostStand;
+  inherit pkgs tools sdk rust run guestEnv guestBuilder acceptance adapter hostStand hostStand12;
 }

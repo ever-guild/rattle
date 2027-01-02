@@ -90,4 +90,22 @@ The fixture takes the frozen rejection fee from transferred SHELL
 
 The final callback alone cannot distinguish that allocation from a reserve deduction
 
-The SDK ships host crates from runtime revision `3875e2abc74a`. Wasmtime 48.0.8 uses the release price table. Routing changes and settlement run here. The official stand has no split control. Keep A06 open until the target runtime confirms the split settlement
+SDK 0.7.7 ships host crates from runtime revision `3875e2abc74a`. Wasmtime 48.0.8 uses the release price table. Routing changes and settlement run here. The official stand has no split control. Keep A06 open until the target runtime confirms the split settlement
+
+## Compare the AVM 1.2 probe
+
+Use the [published guest](../../../README.md#check-avm-12-fees) built with SDK 0.7.7 and run on SDK 0.8.0. Set `SDK_SOURCE` to SDK 0.8.0 and `run` to the directory containing `published`. Run from `tools/contracts`
+
+```sh
+acceptance/avm-open.sh --fetch --avm-1-2
+acceptance/avm-open.sh --build-only --avm-1-2
+python3 -B acceptance/probe_compare.py --sdk-run "$run/published" \
+  --stand target/avm-open/avm12/debug/rattle-avm-stand \
+  --plan acceptance/shellnet-avm12.json
+```
+
+Wasmtime 48.0.12 replays eight signed payments. With eight SHELL per reserve, the checker compares 24 guest executions and 24 account images with the SDK. For each same-DApp payment, a copy of the router changes the partition after enqueue. The next payment starts from the SDK control state
+
+For the threshold run, add `--thresholds` when building the published probe and pass `shellnet-thresholds.json` as the plan. The SDK runs 23 guest executions. Two calls return status 56. One runs the receiver and rolls back its write. The other cannot pay for the first page and skips the receiver
+
+`modelReceiverRan` distinguishes those paths in the local split replay. `modelSplitCharge` and `modelRefund` use base units. On success the receiver keeps the unused reserve. On refusal the sender gets it back with the five transferred units, even if the callback handler fails. Only the local router changes the partition. `targetSplit` stays `unobserved`

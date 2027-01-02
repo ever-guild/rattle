@@ -4,10 +4,9 @@
 from pathlib import Path
 import json
 import struct
-import sys
 
 from blake3 import blake3
-from avm_probe import Account, predict, require
+from avm_probe import Account, INITIAL_COST, THRESHOLDS, predict, require
 from routing import address, balance
 
 def read(root, name):
@@ -59,6 +58,10 @@ def trace(root, name):
         require(0 < int(row["fuel_used"]) <= int(row["fuel_budget"])
                 and row["code_hash"] == run["code_hash"] and run["rejected_growths"] == 0,
                 f"{name}: fuel or memory evidence differs")
+        row["initial"] = run["initial_bytes"] // 65536
+        row["pages"] = run["peak_bytes"] // 65536
+        require(0 < run["initial_bytes"] <= run["peak_bytes"] <= run["declared_max_bytes"]
+                and run["initial_bytes"] % 65536 == run["peak_bytes"] % 65536 == 0, f"{name}: invalid page count")
     return rows
 
 def replacement(state):
@@ -92,7 +95,10 @@ def check_account(model, snapshot, selection, abi_hash, label):
     require(snapshot["balances"] == {"2": image_balances[0]["amount"]},
             f"{label}: projected SHELL balance differs")
 
-def check(root: Path, boundaries: bool = False) -> dict:
+def check(root: Path, boundaries: bool = False, *, avm12: bool = False, thresholds=False) -> dict:
+    require(not thresholds or (avm12 and not boundaries), "Expected AVM 1.2 thresholds")
+    unit = 1_000_000_000 if avm12 else 1
+    external = unit if avm12 else 1000
     root = Path(root)
     initial = read(root, "initial-journal")
     require(initial["status"] == "ok" and initial["queue"] == {"byte_count": 0, "message_count": 0},
@@ -128,19 +134,23 @@ def check(root: Path, boundaries: bool = False) -> dict:
                 reserve = (0, 1, 1031, 1032)[mode - 1]
                 if route == "cross" and mode == 1:
                     reserve = 1
+            reserve = THRESHOLDS[mode - 1] if thresholds else reserve * unit
+            admitted = not (avm12 and route == "cross" and reserve < INITIAL_COST)
             rows = trace(root, name)
-            require(len(rows) == 3 and all(row["code_hash"] == code for row in rows),
-                    f"{name}: expected three executions of the same probe")
+            require(len(rows) == 2 + int(admitted) and all(row["code_hash"] == code for row in rows),
+                    f"{name}: unexpected execution count or guest")
             remote_budget = (1_031_871_955 if route == "same"
-                             else min(reserve * 1_000_000, 1_031_871_955))
-            budgets = [1_000_000_000, remote_budget, 1_000_000]
+                             else min(reserve * 1_000_000 // unit, 1_031_871_955))
+            budgets = [external * 1_000_000 // unit, remote_budget, 1_000_000]
+            if not admitted:
+                del budgets[1]
             require([int(row["fuel_budget"]) for row in rows] == budgets, f"{name}: fuel budgets differ")
             raw, before_state, ext = frame(rows[0])
             require(raw[156:220] == sender_id and raw[220:252].hex() == selection
                     and before_state == sender.state,
                     f"{name}: external caller/code differs")
             require(ext[:8] == struct.pack("<BBHI", 1, 1, 0, 97)
-                    and u(ext, 8, 8) == 0x03B5A44A0796F22F and u(ext, 16, 16) == 1000
+                    and u(ext, 8, 8) == 0x03B5A44A0796F22F and u(ext, 16, 16) == external
                     and ext[48:112] == sender_id and ext[112:144] == owner,
                     f"{name}: external message framing/caller differs")
             payment = ext[192:-64]
@@ -164,41 +174,55 @@ def check(root: Path, boundaries: bool = False) -> dict:
             require(blake3(b"AVM_EXTERNAL_MESSAGE_ID" + ext).hexdigest() == ids[0],
                     f"{name}: external message ID differs from wire")
 
-            request_raw, request_state, request = frame(rows[1])
-            callback_raw, callback_state, callback = frame(rows[2])
-            require(request_raw[156:220] == dest and callback_raw[156:220] == sender_id,
-                    f"{name}: internal caller differs")
+            callback_raw, callback_state, callback = frame(rows[-1])
+            require(callback_raw[156:220] == sender_id, f"{name}: callback recipient differs")
+            handler = 1602 if mode in (3, 4) else 0
+            guest_status = 1601 if mode in (2, 4) else 0
+            proposed = bytearray(peer.state)
+            if not guest_status:
+                proposed[34] += 1
+            if admitted:
+                request_raw, request_state, request = frame(rows[1])
+                require(request_raw[156:220] == dest and request_state == bytes(peer.state),
+                        f"{name}: peer input differs")
+                expected = failed(guest_status) if guest_status else replacement(proposed) + bytes(16)
+                require(bytes.fromhex(rows[1]["output"]) == expected, f"{name}: guest output differs")
+                cost = int(rows[1]["fuel_used"]) + rows[1]["pages"] * 1753
+                required = (cost * unit + 999_999) // 1_000_000 if route == "cross" else 0
+                remote_charge = min(reserve, required)
+                status = guest_status or (56 if required > reserve else 0)
+            else:
+                # The stand emits the request two logical ticks before its callback.
+                request = struct.pack("<BBHIQ", 0, 4, 1, 1, 1) + reserve.to_bytes(16, "little")
+                request += struct.pack("<QQ", u(callback, 32, 8) - 2, 1_800_000_000)
+                request += sender_id + dest + struct.pack("<QI", 2, 2)
+                request += (5).to_bytes(16, "little") + bytes([mode])
+                required, remote_charge, status = 0, 0, 56
             require(blake3(request).hexdigest() == ids[1] and blake3(callback).hexdigest() == ids[2],
                     f"{name}: internal message ID differs from wire")
-            status = 1601 if mode in (2, 4) else 0
-            handler = 1602 if mode in (3, 4) else 0
             require(request[:8] == struct.pack("<BBHI", 0, 4, 1, 1) and u(request, 8, 8) == 1
                     and request[48:112] == sender_id
                     and request[112:176] == dest and u(request, 176, 8) == 2
                     and currencies(request[184:-1]) == {2: 5} and u(request, 16, 16) == reserve
                     and request[-1] == mode,
                     f"{name}: payment/callback intent wire differs")
-            require(request_state == bytes(peer.state), f"{name}: peer input state differs")
-            require(u(bytes.fromhex(rows[1]["output"]), 4, 4) == status,
-                    f"{name}: remote execution status differs")
             require(callback[:2] == bytes([0, 1]) and u(callback, 4, 4) == 0
-                    and u(callback, 8, 8) == 2 and u(callback, 16, 16) == 1
+                    and u(callback, 8, 8) == 2 and u(callback, 16, 16) == unit
                     and callback[48:112] == dest and callback[112:176] == sender_id
                     and callback[176:208] == bytes.fromhex(ids[1])
                     and callback[208:272] == sender_id and u(callback, 272, 4) == status,
                     f"{name}: callback wire/status differs")
             refund = currencies(callback[276:])
-            remote_charge = int(route == "cross")
             require(refund == ({2: 5 + reserve - remote_charge} if status else {})
                     and u(callback, 2, 2) * 20 == len(callback) - 276,
                     f"{name}: returned reserve/SHELL differs")
             require([int(receipt["charged_shells"]) for receipt in added] ==
-                    [1002 + remote_charge + reserve, 0, 0],
+                    [external + (2 + int(route == "cross")) * unit + reserve, 0, 0],
                     f"{name}: exact receipt charges differ")
 
             projected = predict({"times": [1_800_000_000] * 3, "mode": mode,
                                  "messageId": ids[1], "originId": ids[0]}, sender, peer,
-                                reserve=reserve)
+                                reserve=reserve, fee_unit=unit, required_charge=required)
             sender_after = read(root, f"{name}-sender")
             peer_after = read(root, f"{name}-peer")
             check_account(sender, sender_after, selection, abi_hash, f"{name} sender")
@@ -209,11 +233,8 @@ def check(root: Path, boundaries: bool = False) -> dict:
             require(callback_state == bytes(middle), f"{name}: callback frame state differs")
             require(bytes.fromhex(rows[0]["output"]) == intent(bytes(middle), dest, mode, reserve),
                     f"{name}: external intent/callback output differs")
-            expected_request = failed(status) if status else replacement(bytes(peer.state)) + bytes(16)
-            require(bytes.fromhex(rows[1]["output"]) == expected_request,
-                    f"{name}: remote result bytes differ")
             expected_callback = failed(handler) if handler else replacement(bytes(sender.state)) + bytes(16)
-            require(bytes.fromhex(rows[2]["output"]) == expected_callback,
+            require(bytes.fromhex(rows[-1]["output"]) == expected_callback,
                     f"{name}: callback handler output differs")
             require(journal["queue"] == {"byte_count": 0, "message_count": 0}
                     and journal["height"] == len(receipts) == journal["accepted_input_count"],
@@ -227,15 +248,34 @@ def check(root: Path, boundaries: bool = False) -> dict:
                              "predictedSenderBalance": str(sender.balance),
                              "predictedPeerBalance": str(peer.balance),
                              "projection": projected["changes"]})
+            if thresholds:
+                outcomes[-1]["deliveryMeter"] = ([int(rows[1]["fuel_used"]), rows[1]["initial"],
+                                                    rows[1]["pages"]] if admitted else None)
+                outcomes[-1]["guestStatus"] = guest_status if admitted else None
+            if avm12:
+                outcomes[-1]["deliveryCharge"] = str(remote_charge)
             previous_journal = journal
     result = {"verified": len(outcomes), "finalReceipts": previous_journal["height"], "cases": outcomes}
+    if thresholds:
+        result["thresholds"] = True
+    if avm12:
+        result["avmVersion"] = "1.2"
     if boundaries:
-        result["boundaryReserves"] = {"same": [0, 1, 1031, 1032],
-                                      "cross": [1, 1, 1031, 1032]}
+        result["boundaryReserves"] = {"same": [0, unit, 1031 * unit, 1032 * unit],
+                                      "cross": [unit, unit, 1031 * unit, 1032 * unit]}
     return result
 
 if __name__ == "__main__":
-    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--boundaries"):
-        raise SystemExit("Usage: probe_stand.py OUT [--boundaries]")
-    result = check(Path(sys.argv[1]), boundaries=len(sys.argv) == 3)
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("out", type=Path)
+    parser.add_argument("--boundaries", action="store_true")
+    parser.add_argument("--avm-1-2", action="store_true")
+    parser.add_argument("--published", action="store_true")
+    parser.add_argument("--thresholds", action="store_true")
+    args = parser.parse_args()
+    result = check(args.out, args.boundaries, avm12=args.avm_1_2, thresholds=args.thresholds)
+    if args.published:
+        from avm_probe import check_published
+        check_published(args.out, result, thresholds=args.thresholds)
     print(json.dumps(result, sort_keys=True))

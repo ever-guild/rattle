@@ -1,0 +1,117 @@
+{
+  "schema": "wc/avm-probe-1.2/2",
+  "network": "shellnet",
+  "genesis": "shellnet-avm-2222222222222222222222222222222222222222222222222222222222222222",
+  "selectedCodeId": "40efa2dd494893868f2835e95587b2dbc473a3377601a2562b80250b5dd6af3b",
+  "codeHash": "68cd2d85075c40a879573271d83e498b4f36f6625ecb2aa1900e41688bd94507",
+  "actors": {
+    "sender": {
+      "address": "beaad58c5fe39fd38eee895d59506a79e26943b37f1c95af772445883210c383:beaad58c5fe39fd38eee895d59506a79e26943b37f1c95af772445883210c383",
+      "ownerId": "f0c52c516912743926fe1187ef6d7b64072101150e86fa4a3993582d8f524604",
+      "balance": "145999999358",
+      "lastPaid": 1798730237
+    },
+    "remote": {
+      "address": "44582d8183a4ef6da6371b980cfa4567d7247b2aeb094e12a65acebb9b8e0906:44582d8183a4ef6da6371b980cfa4567d7247b2aeb094e12a65acebb9b8e0906",
+      "ownerId": "ffde8c29e7c20dc5e7daa07eed0f4e8ec8ba40e9ef899db75853ab7dd2a8dbd7",
+      "balance": "18000000000",
+      "lastPaid": 1798730235
+    },
+    "local": {
+      "address": "beaad58c5fe39fd38eee895d59506a79e26943b37f1c95af772445883210c383:44582d8183a4ef6da6371b980cfa4567d7247b2aeb094e12a65acebb9b8e0906",
+      "ownerId": "ffde8c29e7c20dc5e7daa07eed0f4e8ec8ba40e9ef899db75853ab7dd2a8dbd7",
+      "balance": "20000000000",
+      "lastPaid": 1798730237
+    }
+  },
+  "calls": [
+    {
+      "peer": "local",
+      "mode": 1,
+      "originId": "095c707d118cc359a802bdfb24f537f438376133536a736841117c91c1bafc33",
+      "messageId": "fc9431275b08941099c76dc33a8f5b26bdf3cee4f24564e870d11e32e94f8374",
+      "times": [
+        1798730241,
+        1798730241,
+        1798730241
+      ]
+    },
+    {
+      "peer": "local",
+      "mode": 2,
+      "originId": "ff7038387452699a3e5e42ca75ba688ca6becaf636a1e2aa63627c4ed40f10d7",
+      "messageId": "c91c9aa5a603faadc58eba82369f763935ef70cff3e39821077782355eec5d1e",
+      "times": [
+        1798730244,
+        1798730244,
+        1798730244
+      ]
+    },
+    {
+      "peer": "local",
+      "mode": 3,
+      "originId": "6c2d925586313e3283b5088c14a229e6dad0a7b7c5bf3aae35e476907d5addd7",
+      "messageId": "123d2516c7b7136e1db4b0081cb308559fb98f73d3d4bbb034fe415d1d4d595a",
+      "times": [
+        1798730248,
+        1798730248,
+        1798730248
+      ]
+    },
+    {
+      "peer": "local",
+      "mode": 4,
+      "originId": "bdd78412808ad070f3431a4bb12910be37830856009d9b476b57dd1f067b7a9e",
+      "messageId": "93108b49788f00f4623c02f384a2d91c2e3a082fdf557870343b731fb35210e5",
+      "times": [
+        1798730251,
+        1798730251,
+        1798730251
+      ]
+    },
+    {
+      "peer": "remote",
+      "mode": 1,
+      "originId": "5b42efacb86431f43c44e5e2c4ffe14a4a77e03c7d4d5325cc4e1aea738f709c",
+      "messageId": "4a1aef478219feacf75d2afbbee2da0aa0448e54105e4638f24ce923c6dadae1",
+      "times": [
+        1798730253,
+        1798730253,
+        1798730254
+      ]
+    },
+    {
+      "peer": "remote",
+      "mode": 2,
+      "originId": "529bbe1f6b97153ed672e8853fbab4b3bfe0d9c7d3d0f2718d13462dbe1ce688",
+      "messageId": "e2ef049985ce5071c3a37545a1659b190475217c7a40690fdec16c9da6d0b35c",
+      "times": [
+        1798730258,
+        1798730258,
+        1798730259
+      ]
+    },
+    {
+      "peer": "remote",
+      "mode": 3,
+      "originId": "59ff63e67f5553b5d438b58d92323e57a3c479482ea7e1c13021fba6c1dc44ed",
+      "messageId": "4abd1311dc5527b87f92ed7632cd54ca187f95e4adde283972ca294ff7325924",
+      "times": [
+        1798730262,
+        1798730262,
+        1798730263
+      ]
+    },
+    {
+      "peer": "remote",
+      "mode": 4,
+      "originId": "d9f2bee79d464b5126ba9df2bb3a27a6332af1a681a01676aab872fa0f02b2fa",
+      "messageId": "94333c6285b776ea7fb4817e6ae207185f12c2c4b227727d1e4da2eba1d1e8e2",
+      "times": [
+        1798730265,
+        1798730266,
+        1798730266
+      ]
+    }
+  ]
+}

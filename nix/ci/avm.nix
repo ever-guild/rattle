@@ -1,4 +1,4 @@
-{ pkgs, tools, sdk, rust, run, guestEnv, acceptance, adapter, hostStand }:
+{ pkgs, tools, sdk, rust, run, guestEnv, guestBuilder, acceptance, adapter, hostStand, hostStand12 }:
 
 let
   common = map acceptance [ "avm-start.bash" "avm-remote.bash" ];
@@ -52,6 +52,22 @@ let
         --stand "${hostStand}/bin/rattle-avm-stand" --plan "$plan"
       cp "$work/settlement.json" "$out/"
     '';
+  fees = run "rattle-avm-fees" (peers ++ probes ++ (map acceptance [
+    "avm-probe.sh" "avm-fees.sh" "probe_meter_test.py" "probe_compare.py" "partition_candidates.py"
+    "shellnet-probe.json" "shellnet-avm12.json" "shellnet-thresholds.json"
+  ]) ++ [ (adapter "probe") (adapter "stand/check.py") ]) [ tools.rust199 ] ''
+    ${guestEnv}
+    export SDK_077="$SDK_SOURCE"
+    export SDK_SOURCE="${sdk.sdk080}"
+    export AVM_GUEST_BUILDER_077="$AVM_GUEST_BUILDER"
+    export AVM_GUEST_BUILDER="${guestBuilder sdk.sdk080}/bin/avm-contract-build"
+    export AVM_STABLE_WORKDIR=yes
+    bash "$src/tools/contracts/acceptance/avm-fees.sh" "$TMPDIR/fees" "${hostStand12}/bin/rattle-avm-stand"
+    for plan in shellnet-avm12 shellnet-thresholds; do
+      cp "$TMPDIR/fees/$plan/split-model.json" "$out/$plan-split-model.json"
+      cp "$TMPDIR/fees/$plan/payments.json" "$out/$plan.json"
+    done
+  '';
   opening = probe "shellnet-probe" ""
     "8faa94ba9f435049b6fa5f55c1335b5878a66e3aeaf63aec72e3b9fc338ad3d4";
   boundaries = probe "shellnet-boundaries" "--boundaries"
@@ -73,9 +89,10 @@ in {
   '') // { ciCache = [ routing router rust.driver ]; };
 
   contracts-shellnet = (run "rattle-contract-shellnet" [ ] [ ] ''
+    cp "${fees}"/*.json "$out/"
     cp "${opening}/payments.json" "$out/probe.json"
     cp "${boundaries}/payments.json" "$out/boundaries.json"
-  '') // { ciCache = [ opening boundaries ]; };
+  '') // { ciCache = [ opening boundaries fees ]; };
 
   contracts-limits = run "rattle-contract-limits" (common ++ probes ++ [
     (acceptance "avm-limits.sh")

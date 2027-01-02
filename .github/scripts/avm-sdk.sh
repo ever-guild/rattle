@@ -2,6 +2,9 @@
 # Install a verified Linux SDK into a fresh directory.
 set -euo pipefail
 case "${1:?SDK version}" in
+  0.8.0)
+    tag=avm-dev-6fb34e75d473-sdk-a7b4d2fa7a6f
+    digest=f1d6fa3816affadc4c01b3163ff7f7606b5765981ef850fd5fb52d5d336315bf ;;
   0.7.7)
     tag=avm-dev-7df503c0d9af-sdk-da280e8cb8c6
     digest=3f82897bcf56c8c97090d4897e97eb14724dd800f81890ac3a907173a4409d37 ;;

@@ -423,6 +423,15 @@ jobs:
           python3 -B acceptance/avm_probe.py --wasm "$boundary/contract.wasm" --plan acceptance/shellnet-boundaries.json > "$boundary/payments.json"
           echo "3c592028c8550f94ecee5e69eb5894932bd6afdee33e328d99782212b9a694fc  $boundary/payments.json" | sha256sum --check
           python3 -B acceptance/probe_compare.py --sdk-run "$boundary" --stand "$stand" --plan acceptance/shellnet-boundaries.json
+      - name: Check AVM 1.2 fees and refunds offline
+        if: contains(fromJSON(env.PLAN), 'shellnet')
+        run: |
+          export SDK_077="$SDK_SOURCE"
+          export SDK_SOURCE="$RUNNER_TEMP/sdk-080"
+          bash ../../.github/scripts/avm-sdk.sh 0.8.0 "$SDK_SOURCE"
+          acceptance/avm-open.sh --fetch --avm-1-2
+          acceptance/avm-open.sh --build-only --avm-1-2
+          bash acceptance/avm-fees.sh "$RUNNER_TEMP/sdk-probe-12" "$PWD/target/avm-open/avm12/debug/rattle-avm-stand"
       - name: Check AVM limits
         if: contains(fromJSON(env.PLAN), 'limits')
         run: |

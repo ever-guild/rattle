@@ -13,7 +13,7 @@ import tempfile
 import time
 
 from blake3 import blake3
-from avm_probe import Account, digest, require, schedule
+from avm_probe import AVM12, AVM12_LIMITS, UNIT, Account, check_published, digest, require, schedule
 from probe_stand import check
 
 NODE = "https://shellnet-1.testbk.ackinacki.org"
@@ -21,11 +21,15 @@ BM = "https://shellnet.ackinacki.org"
 MINTER = "51f87c509122d9596d67f96e05f84bfdeb506ffa7cd70426a2d9109be3409896"
 SALT = b"wc-remote"
 SDK = "c890867186550d75204867397b347033a115086970f6d960035c6e4883e252ff"
+SDK_080 = "4149073fea962bf0e6cafe27df8bd1d9df5b5bb2bb8222f9292362e56299df00"
 
 
-def verify(sdk, guest, boundaries=False, limits=False):
+def verify(sdk, guest, boundaries=False, limits=False, *, avm12=False, thresholds=False):
+    require(not thresholds or avm12, "Thresholds require AVM 1.2")
     sums = (sdk / "SHA256SUMS").read_bytes()
-    require(hashlib.sha256(sums).hexdigest() == SDK, "Expected AVM SDK 0.7.7 for Linux x86_64")
+    require(not avm12 or not (limits or boundaries), "Expected ordinary AVM 1.2 payments")
+    require(hashlib.sha256(sums).hexdigest() == (SDK_080 if avm12 else SDK),
+            "Wrong SDK for this probe schedule")
     hashes = {path: h for h, path in (line.split("  ", 1) for line in sums.decode().splitlines())}
     for path in ("bin/avm-local-stand", "profiles/wasmtime-release-profile.v1",
                  "examples/wallet/shellnet-shell-minter.acab", "examples/wallet/shellnet_read.py"):
@@ -36,11 +40,17 @@ def verify(sdk, guest, boundaries=False, limits=False):
         check_limits(guest)
         return {"schema": "wc/avm-limits/1", "network": "shellnet", "genesis": "shellnet-avm-" + "22" * 32,
                 "codeHash": CODE, "selectedCodeId": SELECTION}
-    require(check(guest, boundaries=boundaries)["verified"] == 8, "Run all eight probe cases locally first")
+    result = check(guest, boundaries=boundaries, avm12=avm12, thresholds=thresholds)
+    require(result["verified"] == 8, "Run all eight probe cases locally first")
+    if avm12:
+        check_published(guest, result, thresholds=thresholds)
     published = json.loads(Path(__file__).with_name("shellnet-probe.json").read_bytes())
     code = blake3((guest / "contract.wasm").read_bytes()).hexdigest()
     require(code == published["codeHash"], "Expected the published probe Wasm")
-    return {k: published[k] for k in ("schema", "network", "genesis", "selectedCodeId", "codeHash")}
+    plan = {k: published[k] for k in ("schema", "network", "genesis", "selectedCodeId", "codeHash")}
+    if avm12:
+        plan["schema"] = AVM12_LIMITS if thresholds else AVM12
+    return plan
 
 
 def peer_payload(address, owner, selection):
@@ -108,13 +118,17 @@ def submit(sdk, guest, out, private, plan, capture_driver=None):
     wallet = sdk / "examples/wallet"
     cli = sdk / "bin/avm-local-stand"
     limits = plan.get("schema") == "wc/avm-limits/1"
+    avm12 = plan["schema"] in (AVM12, AVM12_LIMITS)
+    endpoint = ["--network", "shellnet"] if avm12 else ["--endpoint", NODE]
+    external = UNIT if avm12 else 1000
+    setup_fee = UNIT if avm12 else 100_000
     keys = {}
     for role in ("sender", "remote"):
         keys[role] = private / role
         keys[role].write_text(secrets.token_hex(32) + "\n")
 
     def invoke(label, command, key, *args, quote=False):
-        result = subprocess.run([cli, command, "--endpoint", NODE, "--wasmtime-profile", profile,
+        result = subprocess.run([cli, command, *endpoint, "--wasmtime-profile", profile,
                                  "--key", keys[key], *args], capture_output=True, timeout=360)
         (out / f"{label}.json").write_bytes(result.stdout)
         require(result.returncode == 0, f"{label} failed. Inspect its outcome before another run")
@@ -129,10 +143,10 @@ def submit(sdk, guest, out, private, plan, capture_driver=None):
         return invoke(("quote-" if quote else "deploy-") + role, "network-deploy", role,
                       "--wasm", guest / "contract.wasm", "--descriptor", guest / "contract.descriptor",
                       "--acab", guest / "contract.acab", "--committed", "--init-json", "null",
-                      "--salt-hex", salt.hex(), "--fuel-fee-shells", "100000",
+                      "--salt-hex", salt.hex(), "--fuel-fee-shells", str(setup_fee),
                       *(["--quote-address"] if quote else []), quote=quote)
 
-    def call(label, method, args, fee=1000):
+    def call(label, method, args, fee=external):
         mint = method == "shellnet.mint"
         destination = f"{MINTER}:{MINTER}" if mint else addresses["sender"]
         abi = wallet / "shellnet-shell-minter.acab" if mint else guest / "contract.acab"
@@ -168,8 +182,10 @@ def submit(sdk, guest, out, private, plan, capture_driver=None):
     require(len(set(addresses.values())) == 3, "Expected three distinct probe addresses")
     for role, address in addresses.items():
         amount = 10_000_000 if role == "sender" else 5_000_000
+        if avm12:
+            amount = (160 if role == "sender" else 30) * UNIT
         call("mint-" + role, "shellnet.mint", {"destination": address, "amount": amount,
-             "fuel_fee_shells": 1, "method_id": 6078889363790058313}, 100_000)
+             "fuel_fee_shells": UNIT if avm12 else 1, "method_id": 6078889363790058313}, setup_fee)
         wait(role, lambda r: r["state"] == "no_code" and r["balances"] == {"2": str(amount)})
     deployed = {}
     for role in keys:
@@ -216,8 +232,10 @@ def main():
     parser.add_argument("--submit-shellnet", action="store_true", required=True,
                         help="Send test transactions on public Shellnet")
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--avm-1-2", action="store_true", help="Use the published guest on AVM 1.2")
     modes.add_argument("--limits", action="store_true", help="Send two mints, two deploys and six limit tests")
     modes.add_argument("--boundaries", action="store_true", help="Use reserves around zero and the FUEL cap")
+    parser.add_argument("--thresholds", action="store_true", help="Test the AVM 1.2 memory and final fees")
     parser.add_argument("--sdk-run", type=Path, required=True, help="Local output of avm-probe.sh or avm-limits.sh")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--capture-bases", type=Path, metavar="DRIVER",
@@ -231,7 +249,8 @@ def main():
             parser.error("Expected an executable rattle-contract driver")
     os.umask(0o077)
     sdk = Path(os.environ["SDK_SOURCE"]).resolve(strict=True)
-    plan = verify(sdk, args.sdk_run, args.boundaries, args.limits)
+    plan = verify(sdk, args.sdk_run, args.boundaries, args.limits, avm12=args.avm_1_2,
+                  thresholds=args.thresholds)
     if args.boundaries:
         plan["schema"] = "wc/avm-probe/2"
     args.out.mkdir(parents=True)

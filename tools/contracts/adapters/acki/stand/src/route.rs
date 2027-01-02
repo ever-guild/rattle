@@ -20,11 +20,13 @@ pub fn paid_budget(config: &AvmExecutionConfig, reserve: u128) -> Result<u64> {
     let scale = config.economics.fuel_per_shell;
     ensure!(scale > 0, "missing fuel scale");
     // Apply the cap before multiplying a full-width reserve.
-    Ok(if reserve > u128::from(cap / scale) {
-        cap
-    } else {
-        u64::try_from(reserve)? * scale
-    })
+    Ok(
+        if reserve >= (u128::from(cap) * guest::UNIT).div_ceil(u128::from(scale)) {
+            cap
+        } else {
+            u64::try_from(reserve * u128::from(scale) / guest::UNIT)?
+        },
+    )
 }
 
 // Ordered rules, including the default, are part of the journal.
@@ -93,6 +95,8 @@ pub fn message(
     let intent = OutboundIntentView {
         input_index: 0,
         is_deploy: false,
+        #[cfg(feature = "avm12")]
+        is_deferred: false,
         dst_account_address: send.to,
         fuel_fee_shells: send.reserve,
         extra_currencies: ExtraCurrencyCollectionView {

@@ -416,6 +416,13 @@ fn wc_event_membership() {
         "../../../profiles/wasmtime-release-profile.v1",
         "review/system-minters.txt",
     );
+    // The SDK network constructor defaults to AVM 1.1 even in SDK 0.8.0.
+    #[cfg(feature = "wc-avm-1-2")]
+    {
+        config.config.economics.set_fee_unit(avm_config::whole_shells(1));
+        let schema = avm_config::fixtures::active_event_schema_profile();
+        config = avm_config::snapshot(config.config, schema.clone(), schema.schema_hash).unwrap();
+    }
     let sdk_config_hash = config.config_hash;
     let ids = rows
         .iter()
@@ -625,6 +632,7 @@ fn wc_event_membership() {
         "settlement":"unknown","historicalEligible":false});
     if let Some(hash) = option_env!("WC_HISTORY_SOURCE_SHA256") {
         report["reader"] = json!({"sourceSha256": hash,
+            "sdkChecksums":option_env!("WC_HISTORY_SDK_CHECKSUMS"),
             "builderSha256":option_env!("WC_HISTORY_BUILDER_SHA256")});
     }
     std::fs::write(
