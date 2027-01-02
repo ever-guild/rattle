@@ -3998,7 +3998,19 @@ fn step_under_with(
     handed: Vec<(&'static str, Vec<(&'static str, String)>)>,
     deps: &[(&'static str, &[&str])],
     below: &[&str],
+    files: [&[&str]; 2],
+) -> LibraryChecked {
+    step_under_approving(room, own, handed, deps, below, files, Default::default())
+}
+
+fn step_under_approving(
+    room: &Room,
+    own: &'static str,
+    handed: Vec<(&'static str, Vec<(&'static str, String)>)>,
+    deps: &[(&'static str, &[&str])],
+    below: &[&str],
     [own_too, held_below]: [&[&str]; 2],
+    axioms: crate::session::AcceptedAxioms,
 ) -> LibraryChecked {
     use crate::project::{Library, Project, Source};
     let write = |rel: &str, text: &str| {
@@ -4080,6 +4092,7 @@ fn step_under_with(
                 ..Own::default()
             }),
             session_wanted: carries,
+            axioms,
             ..CheckOptions::on(stack)
         };
         check_modules(&["Top".to_string()], &mut resolve, opts).expect("the session opens")

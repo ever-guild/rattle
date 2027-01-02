@@ -263,6 +263,13 @@ impl Default for AcceptedAxioms {
 }
 
 impl AcceptedAxioms {
+    pub(super) fn has_pins(&self) -> bool {
+        let (Self::Only(entries) | Self::TheProjectsAnd(entries)) = self;
+        entries
+            .iter()
+            .any(|entry| matches!(parse_axiom_spec(entry), Ok((_, Some(_)))))
+    }
+
     /// What a session over `project` accepts.
     fn over(&self, project: Option<&crate::project::Project>) -> AcceptedAxioms {
         match (self, project) {
@@ -459,13 +466,9 @@ impl CheckOptions {
         match natives_of(self.natives, project) {
             Ok(natives) => {
                 let axioms = self.axioms.over(project);
-                let (AcceptedAxioms::Only(entries) | AcceptedAxioms::TheProjectsAnd(entries)) =
-                    &axioms;
                 // Standing reports lack the kernel terms needed to compare pins. Load
                 // cached modules with their bodies, including opaque dependencies.
-                let pinned = entries
-                    .iter()
-                    .any(|entry| matches!(parse_axiom_spec(entry), Ok((_, Some(_)))));
+                let pinned = axioms.has_pins();
                 Ok(CheckOptions {
                     natives,
                     axioms,

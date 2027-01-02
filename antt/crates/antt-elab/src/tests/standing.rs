@@ -1871,6 +1871,26 @@ fn a_mark_that_is_not_what_a_mark_is_to_be_lets_nothing_stand() {
     }
 }
 
+#[test]
+fn a_standing_plugin_text_keeps_the_route_of_a_named_export() {
+    let texts = [
+        ("Ax", "axiom pub a : Type 1\n"),
+        ("G.Text", "pub mod In\n"),
+        ("G.Text.In", "pub from Ax use a as saved\n"),
+    ];
+    let w = World::plugged("named-plugin", &texts, Given::new("named export", true));
+    for warm in [false, true, true] {
+        let c = w.with_the_record(&["G.Text.In"], plainly).checked;
+        let independent = w.without_the_record(&["G.Text.In"], plainly).checked;
+        let root = c.module("G.Text.In").expect("plugin text");
+        assert_eq!(of(&told(&c), "G.Text.In") == Stands, warm);
+        let fresh = independent.module("G.Text.In").expect("reference text");
+        assert_eq!(fresh.export_paths["Ax.a"], ["G.Text.In", "Ax"]);
+        assert_eq!(root.export_paths, fresh.export_paths);
+        assert!(root.forwarded_children.is_empty());
+    }
+}
+
 /// Whether a module's children are given or declared by its `mod` lines is part of its shape, though the children be the same. Here the plug-in stops giving the children of `G.Text`, whose
 /// text declares the same child, and no mark moves. Neither the module nor what lies below it stands in the next run.
 #[test]

@@ -1524,6 +1524,7 @@ fn reexported_module_axiom_is_not_accepted_through_facade() {
         let f2 = approved.module("Facade2").expect("reported");
         assert_eq!(f2.verdict(), Verdict::AcceptedWithAxioms, "run {run}");
         assert!(f2.not_accepted.is_empty(), "run {run}");
+        assert_eq!(f2.export_paths["Dep.a"], ["Facade2", "Facade", "Dep"]);
 
         // Private named block forwarding `Dep` must not taint the enclosing module.
         let cache3 = cache_dir.clone();
@@ -1562,6 +1563,254 @@ fn reexported_module_axiom_is_not_accepted_through_facade() {
     }
 }
 
+/// A diamond of public whole-module forwards reports one copy of the origin axiom.
+#[test]
+fn diamond_reexport_reports_one_unaccepted_axiom() {
+    let texts = [
+        ("Dep", "axiom pub a : Type 0\n"),
+        ("Left", "pub use Dep\n"),
+        ("Right", "pub use Dep\n"),
+        ("Top", "pub use Left\npub use Right\n"),
+    ];
+    let checked = run_over(&texts, &["Top"], |opts| CheckOptions {
+        axioms: AcceptedAxioms::Only(Vec::new()),
+        ..opts
+    });
+    let top = checked.module("Top").expect("reported");
+    assert_eq!(top.verdict(), Verdict::RejectedUser);
+    assert_eq!(
+        top.not_accepted
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Dep.a"]
+    );
+    assert_eq!(
+        checked
+            .axioms_rested_on()
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Dep.a"]
+    );
+    let path = &top.export_paths["Dep.a"];
+    assert!(
+        path == &["Top", "Left", "Dep"] || path == &["Top", "Right", "Dep"],
+        "canonical diamond route: {path:?}"
+    );
+}
+
+/// A renamed whole-module export and two more forwards expose an axiom without a local use.
+#[test]
+fn renamed_forward_chain_reports_unopened_axiom_separately() {
+    let texts = [
+        ("Dep", "axiom pub a : Type 0\n"),
+        ("Facade", "pub use Dep as Renamed\n"),
+        ("Middle", "pub use Facade\n"),
+        ("Top", "pub use Middle\n"),
+    ];
+    let checked = run_over(&texts, &["Top"], |opts| CheckOptions {
+        axioms: AcceptedAxioms::Only(Vec::new()),
+        ..opts
+    });
+    let top = checked.module("Top").expect("reported");
+    assert_eq!(top.verdict(), Verdict::RejectedUser);
+    assert_eq!(
+        top.forwarded_children
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Dep.a"]
+    );
+    assert_eq!(
+        top.export_paths["Dep.a"],
+        ["Top", "Middle", "Facade", "Dep"]
+    );
+    assert_eq!(
+        top.not_accepted
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Dep.a"]
+    );
+}
+
+/// Replacing only a forwarded module retires its old assumption and reports the new one on warm and fresh runs.
+#[test]
+fn forwarded_module_edits_refresh_facade_axioms() {
+    let room = Room::new("forwarded-edit");
+    let cache_dir = room.0.join("cache");
+    let facade = "pub use Low\n";
+    let run = |low: &str, cache: Option<std::path::PathBuf>| {
+        let texts = [("Low", low), ("Facade", facade)];
+        run_over(&texts, &["Facade"], move |opts| CheckOptions {
+            axioms: AcceptedAxioms::Only(Vec::new()),
+            cache: cache.map(|dir| Cache { dir, threads: 0 }),
+            ..opts
+        })
+    };
+    let first = run("axiom pub old : Type 0\n", Some(cache_dir.clone()));
+    assert_eq!(
+        first.module("Facade").unwrap().export_paths["Low.old"],
+        ["Facade", "Low"]
+    );
+    assert_eq!(
+        first
+            .module("Facade")
+            .unwrap()
+            .forwarded_children
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Low.old"]
+    );
+    let updated = run("axiom pub fresh : Type 0\n", Some(cache_dir.clone()));
+    let cold = run("axiom pub fresh : Type 0\n", None);
+    for checked in [&updated, &cold] {
+        let facade = checked.module("Facade").unwrap();
+        assert_eq!(facade.verdict(), Verdict::RejectedUser);
+        assert_eq!(
+            facade
+                .forwarded_children
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            ["Low.fresh"]
+        );
+        assert!(
+            facade
+                .forwarded_children
+                .iter()
+                .all(|a| a.whole_name() != "Low.old")
+        );
+        assert_eq!(
+            facade
+                .not_accepted
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            ["Low.fresh"]
+        );
+        assert_eq!(facade.export_paths["Low.fresh"], ["Facade", "Low"]);
+        assert!(!facade.export_paths.contains_key("Low.old"));
+    }
+    assert_eq!(
+        updated.module("Facade").unwrap().export_paths,
+        cold.module("Facade").unwrap().export_paths
+    );
+}
+
+/// A private, unused import stays out of assumptions while a public forward is rejected at policy boundary.
+#[test]
+fn unused_private_import_is_excluded_but_public_axiom_is_rejected() {
+    let texts = [
+        ("Low", "axiom pub a : Type 0\n"),
+        ("Private", "use Low\npub id : Type 0 → Type 0\nid x = x\n"),
+        ("Public", "pub use Low\n"),
+    ];
+    let checked = run_over(&texts, &["Private", "Public"], |opts| CheckOptions {
+        axioms: AcceptedAxioms::Only(Vec::new()),
+        ..opts
+    });
+    let private = checked.module("Private").unwrap();
+    assert_eq!(private.verdict(), Verdict::Accepted);
+    assert!(private.forwarded_children.is_empty());
+    assert!(private.not_accepted.is_empty());
+    let public = checked.module("Public").unwrap();
+    assert_eq!(public.verdict(), Verdict::RejectedUser);
+    assert_eq!(
+        public
+            .not_accepted
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Low.a"]
+    );
+}
+
+/// A public child is included without a local use, through both sides of a diamond.
+/// Its theorem keeps only its own dependency, and policy checks every exported axiom.
+#[test]
+fn an_unopened_public_child_in_a_diamond_reports_exported_axioms() {
+    let texts = [
+        ("Dep", "pub mod Ax\n"),
+        (
+            "Dep.Ax",
+            "axiom pub a : Type 1\n\naxiom pub b : Type 1\n\nproof : Type 1\nproof = a\n",
+        ),
+        ("Left", "pub use Dep\n"),
+        ("Right", "pub use Dep\n"),
+        ("Top", "pub use Left as L\npub use Right as R\n"),
+    ];
+    let run = |approved: Vec<String>| {
+        run_over(&texts, &["Top"], move |opts| CheckOptions {
+            axioms: AcceptedAxioms::Only(approved),
+            ..opts
+        })
+    };
+    let base = run_over(&texts, &["Dep.Ax"], |o| o);
+    let pin = |name: &str| {
+        let digest = crate::session::axiom_digest(
+            &base.globals,
+            name,
+            &[],
+            &[],
+            antt_terms::StackBudget::UNLIMITED,
+        )
+        .expect("the statement of the declared axiom");
+        format!("{name}={digest}")
+    };
+    let rejected = run(vec![pin("Dep.Ax.a")]);
+    let child = rejected
+        .module("Dep.Ax")
+        .expect("unopened public child report");
+    let proof = child
+        .decls
+        .iter()
+        .find(|d| d.name == "proof")
+        .expect("proof");
+    // A declaration names a local dependency as it appears in the source.
+    assert_eq!(proof.depends_on_axioms, ["a"]);
+    assert!(
+        child.not_accepted.is_empty(),
+        "the child is not a requested root"
+    );
+    let top = rejected.module("Top").expect("root report");
+    assert_eq!(top.verdict(), Verdict::RejectedUser);
+    assert_eq!(
+        top.not_accepted
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>(),
+        ["Dep.Ax.b"]
+    );
+    assert_eq!(
+        top.export_paths
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["Dep.Ax.a", "Dep.Ax.b"]
+    );
+    for path in top.export_paths.values() {
+        assert!(
+            path.first().is_some_and(|module| module == "Top"),
+            "{path:?}"
+        );
+        assert_eq!(path.last().map(String::as_str), Some("Dep.Ax"), "{path:?}");
+        assert!(
+            path.iter()
+                .any(|module| module == "Left" || module == "Right")
+        );
+        assert!(path.contains(&"Dep".to_string()));
+    }
+
+    let approved = run(vec![pin("Dep.Ax.a"), pin("Dep.Ax.b")]);
+    let approved_top = approved.module("Top").expect("root report");
+    assert_eq!(approved_top.verdict(), Verdict::AcceptedWithAxioms);
+    assert!(approved_top.not_accepted.is_empty());
+    assert_eq!(approved_top.export_paths, top.export_paths);
+}
+
 #[test]
 fn pinned_axiom_loads_opaque_dependencies_on_warm_runs() {
     let low = "pub T : Type 1\nT = Type 0\n\naxiom pub a : T\n";
@@ -1596,6 +1845,43 @@ fn pinned_axiom_loads_opaque_dependencies_on_warm_runs() {
             );
         }
     }
+}
+
+#[test]
+fn a_public_child_may_import_the_facade_unless_it_imports_the_child() {
+    use crate::session::try_check_with;
+
+    antt_terms::with_large_stack(|stack| {
+        for (src, cycle) in [
+            ("pub use Dep\n", false),
+            ("pub use Dep\nuse Dep.Child\n", true),
+        ] {
+            let resolve = || {
+                MemoryModules(Map::from_iter([
+                    ("Fac".into(), src.into()),
+                    ("Dep".into(), "pub mod Child\n".into()),
+                    ("Dep.Child".into(), "use Fac\n".into()),
+                ]))
+            };
+            let opts = CheckOptions::on(stack);
+            let host = check_with(src, "Fac", &mut resolve(), opts.clone());
+            let editor = try_check_with(
+                (std::path::Path::new("Fac.antt"), src),
+                "Fac",
+                &mut resolve(),
+                (opts, false),
+            )
+            .expect("editor session");
+            for checked in [host, editor] {
+                assert_eq!(
+                    checked.verdict().builds(),
+                    !cycle,
+                    "{src}: {:?}",
+                    checked.stopped
+                );
+            }
+        }
+    });
 }
 
 #[test]
@@ -1664,6 +1950,23 @@ fn direct_hosts_and_progress_agree_on_public_children() {
                     assert_eq!(missing, ["dep.Ax.b"]);
                 } else {
                     assert!(missing.is_empty());
+                }
+                if root.starts_with("pub") {
+                    assert_eq!(
+                        checked
+                            .forwarded_children
+                            .iter()
+                            .map(|a| a.whole_name())
+                            .collect::<Vec<_>>(),
+                        ["dep.Ax.b"]
+                    );
+                    assert_eq!(
+                        checked.export_paths["dep.Ax.b"],
+                        ["app.Fac", "dep", "dep.Ax"]
+                    );
+                } else {
+                    assert!(checked.forwarded_children.is_empty());
+                    assert!(checked.export_paths.is_empty());
                 }
             }
             assert_eq!(std::fs::read(&file).unwrap(), [0xff]);
@@ -1810,6 +2113,132 @@ fn direct_hosts_and_progress_agree_on_public_children() {
             assert_eq!(*events.lock().unwrap(), reports);
             std::fs::remove_file(&file).unwrap();
         }
+    });
+}
+
+/// A host entry keeps a forwarded import's assumptions apart from its own term's dependency.
+#[test]
+fn host_entry_reports_forwarded_imports_separately_from_its_own_term() {
+    use crate::session::entry::{Entry, GuestScope, ImportLine};
+    let room = Room::new("entry-forwarded-child");
+    for (path, text) in [
+        (
+            "app/antt-project.json",
+            r#"{"name":"app","mounts":{"dep":"../dep"}}"#,
+        ),
+        ("app/src/Lib.antt", "pub mod Fac\npub mod Own\n"),
+        ("app/src/Fac.antt", "pub use dep\n"),
+        ("app/src/Own.antt", "axiom pub own : Type 1\n"),
+        ("dep/antt-project.json", r#"{"name":"dep"}"#),
+        ("dep/src/Lib.antt", "pub mod Ax\n"),
+        ("dep/src/Ax.antt", "axiom pub b : Type 0\n"),
+    ] {
+        let file = room.0.join(path);
+        std::fs::create_dir_all(file.parent().expect("a parent")).expect("folders");
+        std::fs::write(file, text).expect("text written");
+    }
+    antt_terms::with_large_stack(move |stack| {
+        let project =
+            crate::project::Project::read(&room.0.join("app/antt-project.json")).expect("project");
+        let app = project
+            .libraries
+            .iter()
+            .position(|lib| lib.name == "app")
+            .expect("app library");
+        let mut resolve = crate::session::ProjectModules::new(project, app);
+        let opts = CheckOptions {
+            axioms: AcceptedAxioms::Only(vec!["app.Host.local".into(), "app.Own.own".into()]),
+            ..CheckOptions::on(stack)
+        };
+        let session =
+            crate::session::check_modules(&["app.Fac".to_string()], &mut resolve, opts.clone())
+                .expect("check the facade as the requested root");
+        let root = session.module("app.Fac").expect("root report");
+        assert!(root.asked_for);
+        assert_eq!(root.verdict(), Verdict::RejectedUser);
+        assert_eq!(
+            root.not_accepted
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            ["dep.Ax.b"]
+        );
+        let imports = [
+            ImportLine::new("app.Fac", crate::span::Span::default()),
+            ImportLine::new("app.Own", crate::span::Span::default()),
+        ];
+        let mut entry =
+            Entry::open("app.Host", &imports, &mut resolve, opts).expect("host entry opens");
+
+        let src = "local own";
+        let local = crate::names::Name::atom("local").expect("local name");
+        let own = crate::names::Name::atom("own").expect("own name");
+        let mut names = crate::names::NameTable::unbranded(src);
+        let global = entry.named("app.Own", &own)[0].global;
+        let mut builder = entry.builder();
+        let mut group = builder.group(&[], &[]);
+        let ty = entry
+            .term(
+                &mut names,
+                &mut group,
+                crate::span::Span::new(6, 9),
+                &GuestScope {
+                    globals: vec![crate::scope::Import::lent(&own, global, None)],
+                    ..GuestScope::default()
+                },
+            )
+            .expect("own assumption in the entry term");
+        let local = names
+            .name(&local, crate::span::Span::new(0, 5))
+            .expect("local declaration name");
+        let built = group.axiom(local, ty).expect("entry axiom");
+        assert!(entry.submit(&names, &built).refused.is_none());
+        let finished = entry.finish(&names);
+
+        let facade = finished
+            .imported
+            .iter()
+            .find(|module| module.name == "app.Fac")
+            .expect("forwarding facade report");
+        assert_eq!(
+            facade
+                .forwarded_children
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            ["dep.Ax.b"]
+        );
+        assert_eq!(
+            facade.export_paths["dep.Ax.b"],
+            ["app.Fac", "dep", "dep.Ax"]
+        );
+        // A private import has the same surface. Only a requested root
+        // or a term that relies on the axiom needs approval for it.
+        assert!(!facade.asked_for);
+        assert!(facade.not_accepted.is_empty());
+        assert_eq!(facade.forwarded_children, root.forwarded_children);
+        assert_eq!(facade.export_paths, root.export_paths);
+
+        assert!(finished.report.forwarded_children.is_empty());
+        assert!(finished.report.export_paths.is_empty());
+        assert_eq!(
+            finished
+                .report
+                .rests_on
+                .iter()
+                .map(|a| a.whole_name())
+                .collect::<Vec<_>>(),
+            ["app.Own.own"]
+        );
+        assert!(finished.report.not_accepted.is_empty());
+        let assumptions = finished
+            .axioms_rested_on()
+            .iter()
+            .map(|a| a.whole_name())
+            .collect::<Vec<_>>();
+        assert!(assumptions.contains(&"app.Host.local".to_string()));
+        assert!(assumptions.contains(&"app.Own.own".to_string()));
+        assert!(!assumptions.contains(&"dep.Ax.b".to_string()));
     });
 }
 

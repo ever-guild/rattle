@@ -13,30 +13,79 @@ pub(super) type PassedOn = (
     Vec<usize>,
 );
 
-/// A public item may still denote a generic definition. Its applied arguments
-/// are separate definitions, carried by the item or the module that forwards it.
+type ReadTables = std::collections::BTreeMap<String, [crate::scope::AskedOfView; 2]>;
+
+/// The rows that make up a public surface include the arguments supplied
+/// when a module or an item passes through another module.
 #[expect(
     clippy::disallowed_fields,
-    reason = "callers obtain the tables through the audited public_tables traversal"
+    clippy::disallowed_methods,
+    reason = "the caller records each public table and its rows, or reads a finished session for a report"
 )]
-pub(super) fn public_rows<'a>(
-    tables: &'a [&'a crate::scope::ModuleExports],
-) -> impl Iterator<Item = GlobalId> + 'a {
-    let names = tables
-        .iter()
-        .flat_map(|it| it.names.iter())
-        .filter(|row| row.public);
-    let modules = tables
-        .iter()
-        .flat_map(|it| it.modules.iter())
-        .filter(|row| row.public);
-    let passes = names
-        .clone()
-        .map(|row| &row.passes)
-        .chain(modules.map(|row| &row.table.taken_at));
-    names
-        .map(|row| row.global)
-        .chain(passes.flat_map(|args| args.rows().map(GlobalId)))
+pub(super) fn public_rows(
+    own: &crate::scope::ModuleExports,
+    reads: Option<&mut ReadTables>,
+) -> Vec<GlobalId> {
+    let tables = own.public_tables();
+    // Reading every row makes even an empty view a dependency. A new
+    // export can introduce an axiom without changing any existing row.
+    if let Some(reads) = reads {
+        let asked = crate::scope::Asked::default();
+        for table in &tables {
+            if table.file != own.file {
+                asked.all_of(table);
+            }
+        }
+        asked.absorb(std::mem::take(reads));
+        *reads = asked.taken();
+    }
+    let names = || (tables.iter().flat_map(|it| it.names.iter())).filter(|i| i.public);
+    let modules = (tables.iter().flat_map(|it| it.modules.iter())).filter(|row| row.public);
+    let passes = (names().map(|i| &i.passes)).chain(modules.map(|row| &row.table.taken_at));
+    let lines = passes.flat_map(|it| it.rows().map(GlobalId));
+    names().map(|i| i.global).chain(lines).collect()
+}
+
+pub(super) fn exported_item(kernel: KernelRef) -> Option<(antt_terms::globals::ItemRef, usize)> {
+    use antt_terms::globals::ItemRef;
+    match kernel {
+        KernelRef::Def(d) | KernelRef::Sealed(d) | KernelRef::Field(d) => {
+            Some((ItemRef::Def(d), 0))
+        }
+        KernelRef::Sort(s) => Some((ItemRef::Data(s.data), s.sort as usize)),
+        KernelRef::Con(c) => Some((ItemRef::Data(c.data), 0)),
+        KernelRef::Record(r) => Some((ItemRef::Record(r), 0)),
+        KernelRef::Set | KernelRef::Tactic(_) | KernelRef::Unadmitted | KernelRef::Waiting(_) => {
+            None
+        }
+    }
+}
+
+/// A child may declare private axioms. Include one only when a public row
+/// depends on it. A public axiom counts even when no definition uses it.
+pub(super) fn public_axioms(
+    exports: &crate::scope::ModuleExports,
+    session: (&Globals, &Table),
+    known: &RestsOn,
+    imports_only: bool,
+) -> Option<Vec<RestedOn>> {
+    let mut items = Vec::new();
+    for row in public_rows(exports, None) {
+        let global = session.1.whether_it_waits_or_not(row);
+        if imports_only && global.site.file == exports.file {
+            continue;
+        }
+        let kernel = global.kernel;
+        // A pending row can still add a dependency. A rejected row has no
+        // kernel item to export. The checker refuses every use of that row.
+        if matches!(kernel, KernelRef::Waiting(_)) {
+            return None;
+        }
+        if let Some((item, _)) = exported_item(kernel) {
+            items.push(item);
+        }
+    }
+    Some(known.axioms(session, items, true))
 }
 
 impl Elaborating {
@@ -175,19 +224,15 @@ impl Elaborating {
     }
 
     /// The items of other modules that the `pub` rows of `own`, the module's own table, pass on, and those that list the arguments which such rows pass. They have entered.
-    /// With a `scope`, those of [`Self::waiting_on_no_axiom`] have not, and are given apart, by their names. Last, for each item the index of the sort that its row names, or 0.
+    /// When recording, those of [`Self::waiting_on_no_axiom`] have not, and are given apart, by their names. Last, for each item the index of the sort that its row names, or 0.
     pub(super) fn items_passed_on(
         &mut self,
         own: &crate::scope::ModuleExports,
-        scope: Option<&mut GlobalTable>,
+        recording: Option<(&mut GlobalTable, &mut ReadTables)>,
     ) -> PassedOn {
-        use antt_terms::globals::ItemRef;
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "what_it_read records the passed items and the axioms beneath them"
-        )]
-        let tables = own.public_tables();
-        let mut rows: Vec<GlobalId> = public_rows(&tables)
+        let (scope, reads) = recording.unzip();
+        let mut rows: Vec<GlobalId> = public_rows(own, reads)
+            .into_iter()
             .filter(|g| self.table.whether_it_waits_or_not(*g).site.file != self.file)
             .collect();
         let left = match scope {
@@ -196,17 +241,7 @@ impl Elaborating {
         };
         self.enter_the_rows(&rows, scope);
         let (entered, sorts) = (rows.iter())
-            .filter_map(|g| match self.table.whether_it_waits_or_not(*g).kernel {
-                KernelRef::Def(d) | KernelRef::Sealed(d) | KernelRef::Field(d) => {
-                    Some((ItemRef::Def(d), 0))
-                }
-                KernelRef::Sort(s) => Some((ItemRef::Data(s.data), s.sort as usize)),
-                KernelRef::Con(c) => Some((ItemRef::Data(c.data), 0)),
-                KernelRef::Record(r) => Some((ItemRef::Record(r), 0)),
-                KernelRef::Set | KernelRef::Tactic(_) | KernelRef::Unadmitted => None,
-                // (it did not come, and the check starts over)
-                KernelRef::Waiting(_) => None,
-            })
+            .filter_map(|g| exported_item(self.table.whether_it_waits_or_not(*g).kernel))
             .unzip();
         (entered, left, sorts)
     }

@@ -614,9 +614,10 @@ pub struct ModuleReport {
     /// abstract definitions too. An axiom that the module declares is here only if one of its items mentions it. The list
     /// is the same whether the module was elaborated, loaded, left unopened or stands as judged. [`axioms_rested_on`] reads it.
     pub rests_on: Vec<RestedOn>,
-    /// Assumptions of public child files reached through a whole-module re-export
-    /// in this project. Separate from the checked file's own identity.
+    /// Assumptions exposed by a whole-module export and its public children.
     pub forwarded_children: Vec<RestedOn>,
+    /// A public route to each exposed assumption in canonical module names.
+    pub export_paths: ExportPaths,
     /// Whether the check was asked for this module. `false`: it is here because something that was asked for imports it, or
     /// [`LibraryChecked::count_by_use`] said so. Then its axioms count for the check's verdict only where what was asked for rests on them.
     pub asked_for: bool,
@@ -862,6 +863,17 @@ pub enum Placed {
 }
 
 impl ModuleReport {
+    /// A whole checked file lists its own axioms in the declaration reports.
+    /// Its rests-on line also covers the imported items it passes on.
+    /// Opening a row later for another reader leaves both lists intact.
+    pub(super) fn no_axiom_to_forward(&self) -> bool {
+        matches!(self.origin, ModuleOrigin::Artifact { .. })
+            && matches!(&self.checked_file, CheckedFile::Held(_))
+            && self.stopped.is_none()
+            && self.decls.is_empty()
+            && self.rests_on.is_empty()
+    }
+
     /// A report with nothing in it yet but the module's name: of a module that was elaborated from source, with no cache in use, and
     /// declares nothing. For whoever makes a report by hand, as a host's tests do: every field is public and can be set
     /// afterward, and a literal that names every field stops compiling when the report gets a new one.
@@ -891,6 +903,7 @@ impl ModuleReport {
             rests_on: Vec::new(),
             asked_for: true,
             forwarded_children: Vec::new(),
+            export_paths: Default::default(),
             not_accepted: Vec::new(),
         }
     }

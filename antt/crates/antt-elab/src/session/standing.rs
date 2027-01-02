@@ -45,30 +45,6 @@ fn kept_as(summed: bool, mark: &str) -> Digest {
     h.finish()
 }
 
-// A distinct tag excludes records written before public module rows
-// were checked. A matching line proves the plugin forwards no modules.
-fn plain_mark(mark: &str) -> Digest {
-    let mut h = antt_text::hash::Sha256::new();
-    h.u64(2);
-    h.bytes(mark.as_bytes());
-    h.finish()
-}
-
-pub(super) fn plain_plugins(opts: &CheckOptions) -> impl FnMut(&str, &str) -> bool + use<> {
-    let dir = opts.cache.as_ref().map(|cache| cache.dir.clone());
-    let of = if opts.allow_holes {
-        Of::WithHoles
-    } else {
-        Of::Plain
-    };
-    let mut previous = None;
-    move |name, mark| {
-        let Some(dir) = &dir else { return false };
-        let record = previous.get_or_insert_with(|| Record::read_of(dir, of));
-        record.number(name).and_then(|k| record.mark(k)) == Some(plain_mark(mark))
-    }
-}
-
 /// A content hash as a line keeps it.
 pub(super) fn content_as_kept(content: &str) -> Digest {
     kept_as(true, content)
@@ -116,7 +92,7 @@ fn mark_now(name: &str, resolve: &mut Resolve<'_>) -> Option<(Digest, Option<Mod
     }
     match resolve.mark(name) {
         // (a plug-in that states a mark vouches that the module can be had; antt does not ask)
-        Some(mark) => Some((plain_mark(&mark), None)),
+        Some(mark) => Some((kept_as(false, &mark), None)),
         // (A module may be refused though its file can be read: a folder on the way to it may be a link.)
         None if resolve.no_module(name).is_some() => None,
         None => {
@@ -156,12 +132,8 @@ fn mark_of(text: &ModuleText, resolve: &mut Resolve<'_>) -> Option<Digest> {
     let Some(mark) = resolve.mark(&text.name) else {
         return Some(kept_as(true, &tree::hash_of(text, resolve)));
     };
-    let said = text.plugin.as_ref()?;
-    // The mark covers this header, but not children of forwarded modules.
-    if tree::Header::of_what_is_stated(said.built.as_ref()?).forwards_modules() {
-        return None;
-    }
-    (mark == format!("{}\0{}", said.by.as_ref()?, said.identity)).then(|| plain_mark(&mark))
+    let said = text.plugin.as_ref().filter(|said| said.built.is_some())?;
+    (mark == format!("{}\0{}", said.by.as_ref()?, said.identity)).then(|| kept_as(false, &mark))
 }
 
 /// A module's shape ([`crate::judged::shape`]), of its children in any order. `given`: they are given for it, and not declared by its `mod` lines.
@@ -1123,6 +1095,75 @@ impl Front {
         }
     }
 
+    // Only a root that has already stood on this run can speak for its
+    // public rows. A root waiting above an edit must be read again.
+    fn standing_root(&self, name: &str) -> Option<(usize, &Source, u32)> {
+        self.sources.iter().enumerate().find_map(|(index, source)| {
+            let k = source.record.number(name)?;
+            (source.is_root[k as usize]
+                && source.at.contains_key(&k)
+                && source.standing.contains(&k)
+                && (index != 0 || !self.above.held.contains_key(&k)))
+            .then_some((index, source, k))
+        })
+    }
+
+    /// These routes describe the admitted rows. They neither admit a
+    /// skipped row nor authorize an assumption. They follow the same
+    /// unedited record as the root's verdict, including any refusals.
+    pub(super) fn item_paths(&self, name: &str) -> Option<ExportPaths> {
+        // A root that stopped before admission has no checked file and
+        // no rows to pass on. Its refusal stays on its own report.
+        if self.sources.iter().any(|source| {
+            source.record.number(name).is_some_and(|k| {
+                source.is_root[k as usize]
+                    && source.standing.contains(&k)
+                    && source
+                        .says
+                        .get(&k)
+                        .is_some_and(|said| said.stopped.is_some())
+            })
+        }) {
+            return Some(ExportPaths::new());
+        }
+        let (_, source, k) = self.standing_root(name)?;
+        let line = source.record.rest(k)?;
+        let paths: ExportPaths = serde_json::from_str(line.item_paths?).ok()?;
+        paths
+            .values()
+            .all(|route| route.first().is_some_and(|root| root == name))
+            .then_some(paths)
+    }
+
+    /// A named export needs its recorded route even if the plug-in
+    /// passes on no module. Only skip a view with no public forwards.
+    pub(super) fn stands_without_public_forwards(&self, name: &str) -> bool {
+        let Some((index, source, k)) = self.standing_root(name) else {
+            return false;
+        };
+        let Some(line) = source.record.rest(k).and_then(|it| it.unread) else {
+            return false;
+        };
+        let at = source.at.get(&k).cloned().flatten();
+        Unread::read(line, at, (index, k))
+            .is_some_and(|unread| unread.waits && !unread.passes.iter().any(|row| row.public))
+    }
+
+    /// A standing root has already had its file and all its reads checked.
+    /// Its report lists both declared axioms and assumptions passed on by
+    /// named rows. A hole still has its own report, as does a refused
+    /// declaration. Neither adds an axiom. We walk whole children separately.
+    pub(super) fn stands_without_assumptions(&self, name: &str) -> bool {
+        let Some((_, source, k)) = self.standing_root(name) else {
+            return false;
+        };
+        !source.of_the_steps.contains(&k)
+            && source.record.rest(k).is_some()
+            && source.says.get(&k).is_none_or(|said| {
+                said.stopped.is_none() && said.axioms.is_empty() && said.rests_on.is_empty()
+            })
+    }
+
     /// The whole names of the roots that stand, or wait above an edit.
     pub(super) fn roots_not_asked(&self) -> impl Iterator<Item = String> + '_ {
         let stand = (self.sources.iter()).flat_map(|s| {
@@ -1320,6 +1361,7 @@ impl Front {
         cache: &Cache,
         opts: &CheckOptions,
         resolve: &mut Resolve<'_>,
+        public: &PublicFiles,
     ) -> Stood {
         let mut of_them = Stood::default();
         let cache_debug = std::env::var_os("ANTT_CACHE_DEBUG").is_some();
@@ -1365,11 +1407,10 @@ impl Front {
             if let Some(held) = self.above.held.get(&k).filter(|_| s == 0) {
                 report.over_a_file_in_part = held.over_in_part;
             }
+            // A public child can contribute to the report without being a root.
+            report.asked_for = graph.asked_for.contains(&name);
             report.file = FileId(next_file);
             next_file += 1;
-            // The visit also starts from forwarded children. Only the
-            // caller's roots count as asked for, just as in DepGraph::complete.
-            report.asked_for = graph.asked_for.contains(&name);
             report.hold_to(&opts.axioms, &|_| None);
             if cache_debug {
                 let why = match s == 0 && self.above.held.contains_key(&k) {
@@ -1547,6 +1588,7 @@ impl Front {
                         by_its_head: line.by_its_head,
                         says: line.says.map(|says| says.map(str::to_string)),
                         unread: (line.unread.filter(|_| !over_in_part)).map(str::to_string),
+                        item_paths: line.item_paths.map(str::to_string),
                     })
                 })()
             };
@@ -1863,6 +1905,9 @@ impl Front {
                 .and_then(|waits| {
                     Unread::stated(head, of_head, (m.list.get(), waits, m.has_tactics()))
                 });
+            let item_paths = public
+                .item_paths(name)
+                .and_then(|paths| serde_json::to_string(paths).ok());
             let says_the_same = |was: Option<[&str; crate::artifact::SAID]>| match (was, &said) {
                 (None, None) => true,
                 (Some(was), Some(said)) => was.iter().zip(said).all(|(was, said)| was == said),
@@ -1894,6 +1939,7 @@ impl Front {
                     && was.below == below.as_deref()
                     && says_the_same(was.says)
                     && was.unread == unread.as_deref()
+                    && was.item_paths == item_paths.as_deref()
             }) {
                 continue;
             }
@@ -1929,6 +1975,7 @@ impl Front {
                 below,
                 says: said,
                 unread,
+                item_paths,
             });
         }
         // (A line that is lent from the same directory is copied too, each after those beneath it: only by a line of the own record can a root wait above a later edit.)

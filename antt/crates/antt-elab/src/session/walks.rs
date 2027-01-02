@@ -744,7 +744,7 @@ pub(super) fn make(
     let mut handles: Vec<crate::span::Handle> = Vec::new();
     let (waits_on, mut printed);
     let (mut for_the_editor, mut last_listed) = (None, None);
-    let (stopped, exports, mut asked): (Option<ElabError>, _, _) = match how {
+    let (stopped, exports, asked): (Option<ElabError>, _, _) = match how {
         How::Filled(header) => {
             let filled = entry::fill(
                 admit,
@@ -857,21 +857,8 @@ pub(super) fn make(
         Some(read) => !all_ahead || read.paths.len() != really_read.len(),
         None => !really_read.is_empty(),
     };
-    // A public module row forwards the entire selected view, including
-    // names not present yet. Record its membership even if it is empty.
-    let views = crate::scope::Asked::default();
-    views.absorb(asked);
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "record every view traversed by items_passed_on"
-    )]
-    for view in exports.public_tables() {
-        if view.file != file {
-            views.all_of(view);
-        }
-    }
-    asked = views.taken();
-    let passed_on = admit.items_passed_on(&exports, Some(&mut *scope_globals));
+    let mut asked = asked;
+    let passed_on = admit.items_passed_on(&exports, Some((&mut *scope_globals, &mut asked)));
     let stopped = stopped.or_else(|| admit.asked_in_vain(&asked));
     // the tactics that its plug-in gives the module are its exports too: rows with no text, at places past the text's end
     let (mut stopped, mut exports) = (stopped, exports);
@@ -909,7 +896,6 @@ pub(super) fn make(
     admit.settle_depends_on_holes(0, Some(rows_before));
     admit.groups.retain(|items| items.len() > 1);
     admit.decls.sort_by_key(|d| d.span.start);
-    let mut asked = asked;
     // (what follows goes by names, so a load that is under way is waited for)
     admit.enter(Vec::new(), None);
     if admit.table.a_row_was_missed() {

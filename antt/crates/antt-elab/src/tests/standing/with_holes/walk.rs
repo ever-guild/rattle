@@ -158,6 +158,16 @@ fn walked_text(at: &Walked, k: usize) -> String {
     text
 }
 
+/// Changing the data type in l.Ea opens a row of l.Fa after its
+/// re-export of l.Aa has already been checked. The other rows can
+/// stay closed without turning a reported hole into a refusal.
+#[test]
+fn a_late_read_preserves_the_public_names_of_a_file_with_holes() {
+    for layout in LAYOUTS {
+        walk_over_holes(2, 5, layout);
+    }
+}
+
 /// A WALK OF EDITS AND RUNS, made by a fixed rule. Each step digs a hole (in a body, with a name, as a probe, in a type, in a data type), fills one, fills all,
 /// breaks a body, gives it another value, changes a comment or the parent's `mod` lines, or does nothing. Then it checks all the modules or some of them, in some order, under the flag or
 /// without it, now and then for a caller that wants the session; mostly twice, with nothing edited between. Now and then one of the records is taken away, or both, or a checked file.

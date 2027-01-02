@@ -2485,6 +2485,7 @@ impl DepGraph {
             shown_above: Ok(Default::default()),
             shown_through: Default::default(),
             asked_for: Default::default(),
+            public_files: Default::default(),
             unopened: Vec::new(),
             met_for_opening: Default::default(),
             views: Default::default(),
@@ -3353,6 +3354,37 @@ impl DepGraph {
         )
     }
 
+    /// Open public child files before elaboration. Their names do not
+    /// become imports of the facade and cannot change its lexical scope.
+    pub(super) fn open_forwarded(
+        &mut self,
+        wanted: &std::collections::BTreeSet<String>,
+        resolve: &mut Resolve<'_>,
+        cache: Option<&Cache>,
+    ) -> std::collections::BTreeMap<String, WhyNot> {
+        let mut refused = std::collections::BTreeMap::new();
+        if wanted.is_empty() {
+            return refused;
+        }
+        let mut index = std::mem::take(&mut self.index);
+        let mut stack = Way::default();
+        let entry = self.entry.clone();
+        if let Some(name) = &entry {
+            stack.push(name);
+        }
+        self.public_files.extend(wanted.iter().cloned());
+        for name in wanted {
+            if let Err(why) = self.visit_named(name, &mut index, &mut stack, resolve, cache) {
+                refused.insert(name.clone(), why);
+            }
+        }
+        self.settle_the_mentions(entry.as_deref(), &mut index, &mut stack, resolve, cache);
+        self.bring_the_lists_together(&mut index, &mut stack, resolve, cache);
+        self.index = index;
+        self.tree.forget_texts();
+        refused
+    }
+
     /// [`DepGraph::visit`] of the module `name`, a name that `resolve` has given out ([`Modules::resolve`], [`Modules::named_whole`]).
     fn visit_named(
         &mut self,
@@ -3402,7 +3434,8 @@ impl DepGraph {
         } else {
             self.tree.has_no_place(name, resolve)
         };
-        if let (Some((front, true)), Some(c), None) = (&mut self.front, cache, &no_place)
+        if !self.public_files.contains(name)
+            && let (Some((front, true)), Some(c), None) = (&mut self.front, cache, &no_place)
             && let Some((unread, led_to, text)) = front.unread(name, resolve)
         {
             // (of a text's header only the `mod` lines are wanted)

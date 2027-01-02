@@ -24,7 +24,7 @@ use antt_text::hash::{Digest, Sha256};
 /// The record's name in the cache directory. No module's file has it: those all end in `.oantt`.
 pub(crate) const FILE: &str = "judged";
 
-const MAGIC: &[u8] = b"antt-judged-41\n";
+const MAGIC: &[u8] = b"antt-judged-42\n";
 
 /// Which of a cache directory's two records. A run under `--allow-holes` says more of a module than a run without the flag, and its key is another. So it keeps
 /// lines of its own, in a file of its own, and two runs over one directory, one with the flag and one without, do not write over one another's lines. Each file begins with words of its
@@ -48,18 +48,19 @@ impl Of {
     fn magic(self) -> &'static [u8] {
         match self {
             Of::Plain => MAGIC,
-            Of::WithHoles => b"antt-judged-with-holes-42\n",
+            Of::WithHoles => b"antt-judged-with-holes-43\n",
         }
     }
 }
 
-/// The flags of a line that has [`Line::below`], [`Line::unread`], [`Line::by_its_head`], [`Line::sum`], [`Line::writes_names`] and [`Line::under`].
+/// The flags of a line that has [`Line::below`], [`Line::unread`], [`Line::by_its_head`], [`Line::sum`], [`Line::writes_names`], [`Line::under`] and [`Line::item_paths`].
 const BELOW: u64 = 16;
 const UNREAD: u64 = 32;
 const BY_ITS_HEAD: u64 = 64;
 const SUM: u64 = 128;
 const WRITES_NAMES: u64 = 256;
 const UNDER: u64 = 512;
+const ITEM_PATHS: u64 = 1024;
 
 /// How many bytes a line's hashes take.
 const HASHES: usize = 224;
@@ -136,6 +137,8 @@ pub(crate) struct Line {
     pub says: Option<crate::artifact::Says>,
     /// what the graph needs of the module where it is not read, if it need not be (`session::standing::Unread`); of the line `HELD_TOGETHER`, its ids
     pub unread: Option<String>,
+    /// Public routes to named exports. Approval still comes from the report.
+    pub item_paths: Option<String>,
 }
 
 impl Line {
@@ -171,6 +174,7 @@ impl Line {
             by_its_head: false,
             says: None,
             unread: None,
+            item_paths: None,
         }
     }
 }
@@ -382,6 +386,7 @@ pub(crate) struct Rest<'r> {
     pub face: Face,
     pub writes_names: bool,
     pub under: Option<Digest>,
+    pub item_paths: Option<&'r str>,
 }
 
 /// Drops the line of the module `name` from the record `of` in the cache directory `dir`. A line that is marked to be visited stays ([`Line::visited`]): every run visits such a module, and
@@ -544,7 +549,7 @@ impl Record {
             }
             let flags = r.uint().ok()?;
             r.take(if flags & UNDER == 0 { 0 } else { 32 }).ok()?;
-            let texts = u64::from((flags & (BELOW | UNREAD | SUM)).count_ones());
+            let texts = u64::from((flags & (BELOW | UNREAD | SUM | ITEM_PATHS)).count_ones());
             for _ in 0..r.uint().ok()? + texts {
                 r.str().ok()?;
             }
@@ -685,7 +690,7 @@ impl Record {
         let ((library, declarations, items), face, mut r) = self.face_and_rest(k)?;
         let (bytes, flags) = (
             r.uint().ok()?,
-            Some(r.uint().ok()?).filter(|&flags| flags < 2 * UNDER)?,
+            Some(r.uint().ok()?).filter(|&flags| flags < 2 * ITEM_PATHS)?,
         );
         let under = match flags & UNDER {
             0 => None,
@@ -721,6 +726,10 @@ impl Record {
                 _ => Some(r.str().ok()?),
             },
             unread: match flags & UNREAD {
+                0 => None,
+                _ => Some(r.str().ok()?),
+            },
+            item_paths: match flags & ITEM_PATHS {
                 0 => None,
                 _ => Some(r.str().ok()?),
             },
@@ -876,11 +885,20 @@ impl Record {
                     line.sum.is_some(),
                     line.writes_names,
                     line.under.is_some(),
+                    line.item_paths.is_some(),
                 ];
-                put_uint(&mut out, (0..10).map(|k| u64::from(flags[k]) << k).sum());
+                put_uint(
+                    &mut out,
+                    (0..flags.len()).map(|k| u64::from(flags[k]) << k).sum(),
+                );
                 out.extend(line.under.iter().flat_map(|it| it.0));
                 put_uint(&mut out, line.says.as_ref().map_or(0, |s| s.len()) as u64);
-                let texts = line.below.iter().chain(&line.unread).chain(&line.sum);
+                let texts = line
+                    .below
+                    .iter()
+                    .chain(&line.unread)
+                    .chain(&line.item_paths)
+                    .chain(&line.sum);
                 for said in line.says.iter().flatten().chain(texts) {
                     put_str(&mut out, said);
                 }
@@ -940,6 +958,7 @@ mod tests {
             natives: of.is_multiple_of(3),
             visited: of.is_multiple_of(5),
             unread: of.is_multiple_of(3).then(|| "u".to_string()),
+            item_paths: of.is_multiple_of(3).then(|| "routes".to_string()),
             over_in_part: of.is_multiple_of(11),
             below: of.is_multiple_of(13).then(|| "b".to_string()),
             by_its_head: of.is_multiple_of(3),
@@ -1002,6 +1021,11 @@ mod tests {
             ),
             "{g}"
         );
+        assert_eq!(
+            r.rest(r.number("p.B").unwrap()).unwrap().item_paths,
+            Some("routes")
+        );
+        assert_eq!(r.rest(r.number("p.A").unwrap()).unwrap().item_paths, None);
         let b = read_back(&r, "p.B").expect("a line");
         assert!(b.contains(r#"[("p.A", Import), ("p.B.C", Child)]"#), "{b}");
         assert!(b.contains(r#"[("p.A.W", Span { start: 3, end: 4294967292 }, ByName), ("p.B.C.W", Span { start: 3, end: 4294967292 }, ByAnItem)]"#), "{b}");
