@@ -330,15 +330,16 @@ fn reader<'a, O: Operators>(
     }
 }
 
-/// Resolve the whole sequence with one more candidate. Only its first
-/// written part can escape this arena, never the term built for it.
+/// Resolve with the hidden spellings in scope. Return the first use
+/// in source order. The term stays in this arena.
 pub(crate) fn hidden_use(
     ops: &impl Operators,
     mut items: Vec<SeqItem>,
-    hidden: OpId,
+    first_hidden: OpId,
+    bare: Option<(OpId, Span)>,
     span: Span,
     stack: StackBudget,
-) -> Result<Option<Span>, FixityError> {
+) -> Result<Option<(OpId, Span)>, FixityError> {
     let mut scratch = Ast::default();
     let blank = scratch.push(span, Tm::Tuple(Vec::new()));
     for item in &mut items {
@@ -356,10 +357,14 @@ pub(crate) fn hidden_use(
         Ok(read) => Ok(read
             .uses
             .iter()
-            .filter(|(op, _)| *op == hidden)
-            .filter_map(|(_, parts)| parts.first().copied())
-            .min_by_key(|at| at.start)),
-        Err(e) if e.kind == ScopeErrorKind::Scope => Ok(None),
+            .filter(|(op, _)| op.0 >= first_hidden.0)
+            .filter_map(|(op, parts)| Some((*op, *parts.first()?)))
+            .min_by_key(|(_, at)| at.start)),
+        // A bare word turned into an operator part cannot revert to a
+        // function argument just because the chain failed to associate.
+        Err(e) if e.kind == ScopeErrorKind::Scope && bare.is_some() => Ok(bare),
+        // A missing or conflicting level leaves the reading undecided.
+        Err(e) if e.kind == ScopeErrorKind::Scope && !e.wants_a_fixity() => Ok(None),
         Err(e) => Err(e),
     }
 }

@@ -557,6 +557,28 @@ abbrev pub -◌ : Type 0 → Type 0
 }
 
 #[test]
+fn a_later_prefix_shares_the_level_of_the_next_prefix() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+infixl 6 ◌-◌
+abbrev ◌-◌ : Type 0 → Type 0 → Type 0
+A - B = A
+infixl 6 ◌-
+abbrev ◌- : Type 0 → Type 0
+A - = ⊥
+infix 12 ~◌
+abbrev ~◌ : Type 0 → Type 0
+~ A = A
+mod _ where
+"#;
+    let ops = r#"infix 12 -◌
+abbrev pub -◌ : Type 0 → Type 0
+- A = A
+"#;
+    check_later_import(header, ops, "-◌", "U - - ~ U", "- ~");
+}
+
+#[test]
 fn a_hidden_infix_can_take_the_outer_operators_middle_word() {
     let header = r#"abbrev U : Type 0
 U = Unit {0}
@@ -576,6 +598,123 @@ abbrev pub ◌⊗◌of◌ : Type 0 → Type 0 → Type 0 → Type 0
 A ⊗ B of C = Unit {0}
 "#;
     check_later_import(header, ops, "◌⊗◌of◌", "U ⊢ U ⊗ U of U", "⊗");
+}
+
+#[test]
+fn a_later_prefix_can_supply_the_last_operand_of_a_later_infix() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+infixl 7 ◌⊗◌
+abbrev ◌⊗◌ : Type 0 → Type 0 → Type 0
+A ⊗ B = A
+infixl 7 ◌of
+abbrev ◌of : Type 0 → Type 0
+A of = A
+infixl 7 ◌-◌
+abbrev ◌-◌ : Type 0 → Type 0 → Type 0
+A - B = ⊥
+mod _ where
+"#;
+    let ops = r#"infixl 7 ◌⊗◌of◌
+abbrev pub ◌⊗◌of◌ : Type 0 → Type 0 → Type 0 → Type 0
+A ⊗ B of C = Unit {0}
+infix 12 -◌
+abbrev pub -◌ : Type 0 → Type 0
+- A = A
+"#;
+    check_later_import(header, ops, "◌⊗◌of◌, -◌", "U ⊗ U of - U", "⊗");
+}
+
+#[test]
+fn a_loose_imported_prefix_leaves_the_postfix_reading_in_scope() {
+    let ops = r#"pub data K : Type 0 where
+  k : K
+infix 4 -◌
+pub -◌ : K → K
+- x = x
+"#;
+    let text = r#"data N : Type 0 where
+  z : N
+infixl 6 ◌-◌
+◌-◌ : N → N → N
+x - y = x
+infixl 6 ◌-
+◌- : N → N
+x - = x
+mod _ where
+  go : N
+  go = z - - z
+  from p.Ops use -◌
+  again : N
+  again = z - - z
+"#;
+    let modules = [("p", "pub mod Ops\n"), ("p.Ops", ops)];
+    let errors = findings(text, "Test", &modules);
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[test]
+fn an_invalid_word_chain_cannot_become_a_function_application() {
+    use antt_elab::matter::scope::Unbound;
+    let text = r#"abbrev by : Type 0
+by = Unit {0}
+abbrev F : Type 0 → Type 0 → Type 0 → Type 0 → Type 0
+F a b c d = ⊥
+infix 20 ◌by◌
+record ◌by◌ (A B : Type 0) : Type 1 where
+  f : F by A by B
+axiom ax : ◌by◌ (Unit {0}) (Unit {0})
+boom : ⊥
+boom = ax.f
+"#;
+    let application = text.replace("F by A by B", "F (by) A (by) B");
+    let errors = findings(&application, "Test", &[]);
+    assert!(errors.is_empty(), "{errors:?}");
+    refused_at(text, &[], text.find("by A by B").unwrap(), |why| {
+        matches!(
+            why,
+            Unbound::InItsOwnFields { .. } | Unbound::InItsOwn { .. }
+        )
+    });
+}
+
+#[test]
+fn a_hidden_pipe_operator_can_take_the_middle_of_a_visible_pair() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+abbrev ∣◌∣ : Type 0 → Type 0
+∣ A ∣ = ⊥
+abbrev K : Type 0 → Type 0 → Type 0
+K A B = A
+mod _ where
+"#;
+    let ops = r#"infixl 6 ◌∣◌
+abbrev pub ◌∣◌ {a} : {A : Type a} → A → Type 0 → Type 0
+x ∣ B = Unit {0}
+"#;
+    check_later_import(header, ops, "◌∣◌", "K ∣ U ∣ U", "∣ U ∣");
+}
+
+#[test]
+fn two_later_operators_can_change_which_one_takes_the_middle_word() {
+    let header = r#"abbrev U : Type 0
+U = Unit {0}
+infixl 7 ◌⊗◌
+abbrev ◌⊗◌ : Type 0 → Type 0 → Type 0
+A ⊗ B = ⊥
+infixl 6 ◌⊢◌of◌
+abbrev ◌⊢◌of◌ : Type 0 → Type 0 → Type 0 → Type 0
+A ⊢ B of C = ⊥
+mod _ where
+"#;
+    let ops = r#"infixl 7 ◌⊗◌of◌
+abbrev pub ◌⊗◌of◌ : Type 0 → Type 0 → Type 0 → Type 0
+A ⊗ B of C = Unit {0}
+infixl 6 ◌⊢◌
+abbrev pub ◌⊢◌ : Type 0 → Type 0 → Type 0
+A ⊢ B = B
+"#;
+    check_later_import(header, ops, "◌⊢◌, ◌⊗◌of◌", "U ⊢ U ⊗ U of U", "⊢");
 }
 
 #[test]

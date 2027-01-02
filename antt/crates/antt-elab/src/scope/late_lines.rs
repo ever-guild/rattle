@@ -667,6 +667,38 @@ impl<'a, 't> Scoper<'a, 't> {
         self.late_leaves_from((table, at), (&leaves, [in_the_body, false, rooted]), admit)
     }
 
+    /// Look up the exported spelling even when the line renames it.
+    /// The regular line reader still checks access and installs the name.
+    pub(super) fn later_fixity(&self, token: TokIx) -> Option<Fixity> {
+        let leaves = self.later_operators.get_or_init(|| {
+            let mut leaves = crate::hash::Map::default();
+            for decl in &self.cst.decls {
+                if let cst::Decl::Use(line) = decl
+                    && line.in_the_body
+                {
+                    for leaf in line.leaves(false, false) {
+                        if !leaf.groups.is_empty()
+                            && fixity::is_operator_name(self.last_name(leaf.local()))
+                        {
+                            leaves.insert(leaf.local(), leaf);
+                        }
+                    }
+                }
+            }
+            leaves
+        });
+        let leaf = leaves.get(&token)?;
+        let rooted = leaf.rooted(self.src, self.toks);
+        let private = self.came_by_a_private_row.get();
+        let row = self.named.came_by_a_row.get();
+        let result = self.path_of_a_late_leaf(leaf, [true, rooted]);
+        self.came_by_a_private_row.set(private);
+        self.named.came_by_a_row.set(row);
+        let (table, _, _, _) = result.ok()?;
+        let rows = self.asked.named(&table, self.last_name(leaf.path));
+        rows.first()?.fixity
+    }
+
     /// The table from which a leaf of a line among declarations takes, if the line applies nothing; with what is taken, and the place of the path to it, which is read as a term's is.
     fn path_of_a_late_leaf(
         &self,

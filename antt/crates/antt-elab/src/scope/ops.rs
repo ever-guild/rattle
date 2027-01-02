@@ -372,6 +372,7 @@ impl<'a, 't> Scoper<'a, 't> {
             return Ok(());
         }
         let ops = self.ops_at(watermark);
+        let mut hidden_ops = Vec::new();
         for hidden in hidden_names {
             // A record field can bind the spelling of the record being declared.
             // Match the winner at this depth before looking at any shared parts.
@@ -397,27 +398,18 @@ impl<'a, 't> Scoper<'a, 't> {
                 continue;
             }
 
-            // Infix and postfix siblings share a fixity. A prefix shares
-            // its level only with other prefixes. A later import may have
-            // no local declaration yet, so allow it in a tight operand.
-            let shared = ops
-                .starting_with(led, first)
-                .find(|&id| led || matches!(ops.pattern(id).last(), Some(Hole)))
-                .and_then(|id| ops.fixity(id));
+            let imported = self
+                .covered_below(hidden)
+                .and_then(|(token, _, _)| self.later_fixity(token));
             let declared = self
                 .frames
                 .outward()
                 .find_map(|(i, _)| self.frames.fixity(i, hidden));
-            let fixity = declared.or(shared).unwrap_or(Fixity {
-                level: u32::MAX,
-                assoc: crate::cst::Assoc::Non,
+            let fixity = imported.or(declared).or_else(|| {
+                ops.starting_with(led, first)
+                    .find(|&id| led || matches!(ops.pattern(id).last(), Some(Hole)))
+                    .and_then(|id| ops.fixity(id))
             });
-
-            // The visible reading can assign a different role to the
-            // preceding sign or take a closing part for an outer name.
-            // Let the same resolver choose again with the hidden spelling.
-            let mut candidates = ops.qualified.to_vec();
-            let id = OpId(QUALIFIED + candidates.len() as u32);
             let candidate = Qualified {
                 name: hidden.to_owned(),
                 path: None,
@@ -425,31 +417,56 @@ impl<'a, 't> Scoper<'a, 't> {
                 covered: None,
                 info: OpInfo {
                     head: Head::Placeholder,
-                    fixity: Some(fixity),
+                    fixity,
                     declarable: fixity::Declarable::Declaration,
                 },
                 sites: Vec::new(),
             };
+            hidden_ops.push(candidate);
+        }
+        let check = |extra: &[Qualified]| -> SResult<()> {
+            let mut candidates = ops.qualified.to_vec();
+            let first = OpId(QUALIFIED + candidates.len() as u32);
+            candidates.extend_from_slice(extra);
             let mut probe = items.clone();
+            let mut bare = None;
             for (i, item) in probe.iter_mut().enumerate() {
-                if matches!(item, SeqItem::Joins(..) | SeqItem::Operand(_))
-                    && let Some((text, span)) = part_at(i)
-                    && (matches!(item, SeqItem::Joins(..)) || candidate.has_part(text))
-                {
-                    *item = SeqItem::Part {
-                        text: text.to_owned(),
-                        span,
-                    };
+                if !matches!(item, SeqItem::Joins(..) | SeqItem::Operand(_)) {
+                    continue;
                 }
+                let Some((text, at)) = part_at(i) else {
+                    continue;
+                };
+                if matches!(item, SeqItem::Operand(_)) {
+                    let Some(k) = extra.iter().position(|op| op.has_part(text)) else {
+                        continue;
+                    };
+                    bare.get_or_insert((OpId(first.0 + k as u32), at));
+                }
+                *item = SeqItem::Part {
+                    text: text.to_owned(),
+                    span: at,
+                };
             }
-            candidates.push(candidate);
             let table = OpsHere {
                 qualified: &candidates,
                 ..self.ops_at(watermark)
             };
-            if let Some(at) = fixity::hidden_use(&table, probe, id, span, self.stack)? {
-                self.refuse_hidden(hidden, hidden, at)?;
+            if let Some((id, at)) =
+                fixity::hidden_use(&table, probe, first, bare, span, self.stack)?
+            {
+                let name = &extra[(id.0 - first.0) as usize].name;
+                self.refuse_hidden(name, name, at)?;
             }
+            Ok(())
+        };
+        // One spelling can supply the operand or closing part of another.
+        // An unrelated name must not mask a refusal that stands on its own.
+        if hidden_ops.len() > 1 {
+            check(&hidden_ops)?;
+        }
+        for op in &hidden_ops {
+            check(std::slice::from_ref(op))?;
         }
         Ok(())
     }

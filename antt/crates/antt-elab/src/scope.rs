@@ -1082,6 +1082,8 @@ pub struct Scoper<'a, 't> {
     lifts: Vec<Lift<'t>>,
     /// the operators written behind a module in the open sequences, and where the innermost one's begin
     qualified: (Vec<ops::Qualified>, usize),
+    /// The original path of an operator imported later, keyed by its local spelling's token.
+    later_operators: std::cell::OnceCell<crate::hash::Map<TokIx, cst::UseLeaf>>,
     /// inside a `mutual` block: data sorts and constructors stay pending after their declaration
     in_mutual: bool,
     /// the group's names were checked fresh (and made pending) by `mutual` already
@@ -1509,6 +1511,7 @@ impl<'a, 't> Scoper<'a, 't> {
             lift_from: (0, 0),
             lifts: Vec::new(),
             qualified: Default::default(),
+            later_operators: Default::default(),
             in_mutual: false,
             skip_fresh: false,
             declared_again: std::cell::Cell::new(None),
